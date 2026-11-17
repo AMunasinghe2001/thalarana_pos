@@ -5,16 +5,19 @@ Android tablet point-of-sale app for a Rice & Koththu restaurant.
 ## Run locally
 
 Obtain the **anon/public** key from Supabase Dashboard > Project Settings > API,
-then run without committing it:
+then replace the placeholder SUPABASE_ANON_KEY in the root `.env` file.
+For a fresh checkout, copy `.env.example` to `.env` first. Then run:
 
 ```powershell
 flutter pub get
-flutter run --dart-define=SUPABASE_ANON_KEY="your-supabase-anon-key"
+flutter run
 ```
 
-For Android release builds, pass the same value to `flutter build apk` or store
-it in your CI secret manager. The Supabase URL is in
-`lib/core/config/supabase_config.dart`.
+`main.dart` loads `.env` before initializing Supabase. Missing values and the
+placeholder key stop startup with a configuration error. Restart the app after
+editing `.env`. CI must create `.env` before building, because it is ignored by Git.
+The file is bundled as an app asset, so use only a Supabase public/anon key;
+never place service-role keys or other server secrets in it.
 
 ## Project structure
 

@@ -10,7 +10,7 @@ Read this file before project work and update it after each task that changes th
 
 - Flutter restaurant POS for Thalarana Rice & Koththu; intended device is an Android tablet. Windows platform files are also present.
 - Feature folders: auth, pos, orders, printer; shared configuration/theme under core.
-- Dependencies: supabase_flutter, flutter_bloc, blue_thermal_printer, esc_pos_utils, shared_preferences.
+- Dependencies: supabase_flutter, flutter_bloc, blue_thermal_printer, esc_pos_utils, shared_preferences, flutter_dotenv.
 - Git initialized with initial commit 3f40148 on main. Current workspace contains further uncommitted changes; preserve them.
 
 ## Implemented
@@ -25,10 +25,12 @@ Read this file before project work and update it after each task that changes th
 
 ## Supabase configuration — actual current behavior
 
-- Project URL is configured in lib/core/config/supabase_config.dart: https://pouffxheivnbzbguqdkv.supabase.co.
-- Public key uses String.fromEnvironment('SUPABASE_ANON_KEY'), supplied via --dart-define at build/run time.
-- .env.example exists; no .env file or dotenv loader exists. Flutter does not read .env.example automatically.
-- No actual key or live connection verification was inspected. Do not claim the connection works merely because initialization code exists.
+- main.dart loads the root .env asset with flutter_dotenv before Supabase.initialize.
+- SUPABASE_URL and SUPABASE_ANON_KEY come from dotenv.env. The obsolete compile-time SupabaseConfig file was removed.
+- .env exists locally with the project URL and the user-supplied publishable key. .env.example retains placeholders; never copy the actual key into memory or tracked source.
+- Startup rejects missing values and the placeholder key. Restart after changing .env.
+- .env is bundled into the app; it must contain only public client configuration, not server secrets. Fresh checkouts and CI must create .env before building.
+- Read-only categories REST request using the configured publishable key returned HTTP 200. This verifies endpoint/key access, not authenticated checkout or persistence.
 - .gitignore excludes .env and .env.* except .env.example.
 - Use a public/publishable or anon key in the client; never use a service_role key.
 
@@ -41,7 +43,7 @@ Read this file before project work and update it after each task that changes th
 
 ## Verification and remaining work
 
-- Last flutter analyze after account registration changes: no issues found.
+- Last flutter analyze after configuring the publishable key: successful, no issues. git check-ignore confirms .env is excluded.
 - Actual sign-in, registration, database checkout and physical Xprinter output have not been verified in this session.
 - Supabase registration settings, RLS policies and RPC permissions must match the intended staff access model; not remotely inspected.
 - Password reset currently sends an email; an in-app recovery/password update flow is not implemented.
@@ -51,5 +53,5 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Added this memory record and parent AGENTS.md instructions so future agent changes include a memory update.
-- Inspected Supabase initialization and confirmed it uses compile-time configuration, not a .env loader. No credentials changed.
+- Updated only the local .env with the user-supplied publishable key; confirmed main.dart loads dotenv before Supabase.initialize and passes the key via publishableKey.
+- flutter analyze passed; a read-only categories request returned HTTP 200. Order writes and checkout RPC remain unverified.
