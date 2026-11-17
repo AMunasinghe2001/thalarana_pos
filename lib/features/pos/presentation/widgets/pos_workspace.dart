@@ -34,12 +34,14 @@ class PosWorkspace extends StatelessWidget {
     required this.onPrinter,
     required this.onRefresh,
     this.error,
+    this.onAccounts,
   });
   final List<Category> categories;
   final List<MenuItem> items;
   final CartState cart;
   final bool loading, busy;
   final String? categoryId, error;
+  final VoidCallback? onAccounts;
   final String search, payment;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
@@ -82,6 +84,18 @@ class PosWorkspace extends StatelessWidget {
                   ),
                 ),
                 actions: [
+                  if (onAccounts != null && box.maxWidth > 950)
+                    TextButton.icon(
+                      onPressed: busy ? null : onAccounts,
+                      icon: const Icon(Icons.analytics_outlined),
+                      label: const Text('Reports'),
+                    ),
+                  if (onAccounts != null && box.maxWidth <= 950)
+                    IconButton(
+                      tooltip: 'Sales & Accounts',
+                      onPressed: busy ? null : onAccounts,
+                      icon: const Icon(Icons.analytics_outlined),
+                    ),
                   if (box.maxWidth > 650)
                     TextButton.icon(
                       onPressed: busy ? null : onClear,

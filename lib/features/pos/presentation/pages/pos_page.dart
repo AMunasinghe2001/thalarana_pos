@@ -9,6 +9,7 @@ import '../bloc/cart_cubit.dart';
 import '../../../inventory/presentation/inventory_page.dart';
 import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
+import '../../../accounts/presentation/accounts_page.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -258,6 +259,9 @@ class _PosPageState extends State<PosPage> {
       onCheckout: _checkout,
       onPrinter: _choosePrinter,
       onRefresh: _load,
+      onAccounts: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const AccountsPage())),
       onInventory: () async {
         await Navigator.of(
           context,

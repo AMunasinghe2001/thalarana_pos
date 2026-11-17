@@ -10,7 +10,7 @@ Read this file before project work and update it after each task that changes th
 
 - Flutter restaurant POS for Thalarana Rice & Koththu; intended device is an Android tablet. Windows platform files are also present.
 - Feature folders: auth, pos, orders, printer; shared configuration/theme under core.
-- Dependencies: supabase_flutter, flutter_bloc, blue_thermal_printer, esc_pos_utils, shared_preferences, flutter_dotenv.
+- Dependencies: supabase_flutter, flutter_bloc, blue_thermal_printer, esc_pos_utils, shared_preferences, flutter_dotenv, uuid.
 - Git initialized with initial commit 3f40148 on main. Current workspace contains further uncommitted changes; preserve them.
 
 ## Implemented
@@ -59,6 +59,8 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Corrected misleading food representations with CategorySymbol/FoodSymbolPainter: 22 purpose-drawn vector symbols for regional meals, meats, snacks and drinks. Biryani is rice/egg/chicken instead of soup; hoppers, string hoppers, pittu, roti, rice/curry and koththu now have specific drawings. Added devilled pan/chilli, chicken, fish, prawn, beef, pork and actual soup choices (51 total).
-- All category visuals use the shared renderer, including picker, POS, Inventory and item category dropdown (PosSelectOption now supports a custom leading widget). No persisted keys removed; existing category selections automatically display corrected artwork.
-- flutter analyze --no-pub: no issues. Eighteen focused icon/picker/workspace/selector/repository/cart tests passed. Rendered and visually inspected the vector contact sheet at build/category-symbol-preview.png (generated ignored artifact). No new dependency, SQL migration or backend writes.
+- Added Sales & Accounts feature under features/accounts with models/repository/Cubit and dark responsive UI. POS toolbar Reports/chart action opens it. Today/current week/month/year presets, historical day/week/month/year chooser, previous/next and custom inclusive date ranges use Sri Lankan calendar dates (Monday-start weeks); long ranges aggregate monthly.
+- Prepared business_accounts.sql: finance_entries ledger (income/expense, entry_date, category, amount, note, created_at, voided_at, unique request_id) and add/report/void RPCs. SECURITY INVOKER and ledger RLS; existing orders read/staff ledger policies needed. Separate business_accounts_access_development.sql permits public-key report reads and ledger insert/void for the currently login-bypassed app; explicitly development-only. No migration applied remotely.
+- Reports sum completed orders' net totals (discount not subtracted twice); other income is separate. Net balance = net sales + other income - recorded expenses, not inventory-cost profit. Summary, daily/monthly movement, payment/order-type breakdowns and latest 100 manual entries shown; server aggregates all rows in one SQL snapshot, avoiding REST row truncation. Voids retain history and remove amounts from totals.
+- Added uuid dependency for per-dialog request IDs. Same-form finance retries use SQL ON CONFLICT plus payload verification to avoid duplicate ledger records. Reopening a form creates a new ID; uncertain saves still require checking history.
+- flutter analyze --no-pub passed; 13 focused report/repository/date/money/Cubit/dashboard/POS widget tests passed. Backend SQL and real financial writes remain unverified; README includes staging checks/setup and accounting scope.

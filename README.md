@@ -202,6 +202,54 @@ change merely by applying this policy script.
 
 ## Feature tree
 
+## Sales & Accounts
+
+Apply `supabase/business_accounts.sql` after `checkout_order.sql`. It creates the
+income/expense ledger and three SECURITY INVOKER RPCs: get_business_report,
+add_finance_entry and void_finance_entry. The report requires orders SELECT and
+ledger SELECT; adding entries requires ledger INSERT/SELECT; voiding requires
+UPDATE(voided_at)/SELECT with matching RLS policies. Ledger RLS is enabled.
+
+For the currently login-bypassed development app only,
+`business_accounts_access_development.sql` supplies anonymous/authenticated read,
+insert and void policies. This exposes sales/ledger data and permits manual
+entries to anyone with the public key. Replace development grants/policies with
+approved staff authorization before production. Neither migration has been
+applied remotely by the coding agent.
+
+Open **Reports** from the POS toolbar (chart icon on narrow screens). Today,
+This week, This month and This year reset the range to the current Sri Lankan
+calendar period; Choose day/week/month/year selects a date in a historical period,
+arrows move between periods, and Custom range accepts an inclusive start/end.
+Weeks run Monday–Sunday. Reporting uses Asia/Colombo regardless of device timezone.
+Long ranges use monthly buckets; shorter ranges use daily buckets.
+
+Net sales sums completed orders' already-discounted total_amount. Cancelled or
+other statuses are excluded. Discounts are displayed separately and never
+subtracted twice. Total income = net sales + manually recorded other income.
+Net balance = total income − recorded expenses; this is not cost-of-goods profit,
+because item purchase costs, stock valuation and inventory consumption costs are
+not tracked. Record actual spending (e.g. purchases/rent/salaries/utilities) as
+expenses. Do not re-enter POS sales under Other income. Taxes are not calculated.
+
+Manual entries have an entry date, type, category, amount and note. A UUID per
+form submission prevents duplicate inserts when retrying the same form after a
+network error. Reopening a new form generates a new ID; check history before
+re-entering an uncertain save. Voiding preserves history but removes an entry
+from totals. Backdated entries affect their recorded date, not their creation
+timestamp. The history panel shows the latest 100 entries in the selected range,
+including voided entries; aggregate totals cover every matching row, not just
+the visible history or PostgREST's 1000-row page limit.
+
+The database report aggregates sales and ledger rows in one SQL snapshot.
+Financial amounts are returned as integer cents. Date bounds use half-open UTC
+timestamps derived from Sri Lankan dates. No remote ledger writes or production
+financial data were used for verification. Test the SQL on a staging database:
+check midnight boundaries, all order types/payments, cancelled orders, discounts,
+more than 1000 sales, duplicate request IDs, backdated entries and void/reports.
+
+## Source folders
+
 ```text
 lib/
   core/       # shared config, theme, reusable widgets
