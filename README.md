@@ -250,6 +250,44 @@ more than 1000 sales, duplicate request IDs, backdated entries and void/reports.
 
 ## Source folders
 
+## Demo financial history for report previews
+
+After the accounts migrations, run `supabase/sample_accounts_data.sql` in SQL
+Editor. Existing menu items are required (`sample_data.sql` supplies a sample
+catalog if needed). The script inserts roughly 13 months through the current
+Sri Lankan day: varied takeaway/dining/party orders, cash/card/transfer,
+discounts, cancelled examples, and dated ledger income/expenses such as delivery
+fees, ingredients, beverages, transport, gas, utilities, rent and wages. Voided
+ledger examples demonstrate exclusions. Counts depend on the day and available
+menu, typically over 5000 orders and 1200 ledger entries.
+
+Every inserted order/ledger record has `demo_batch = thalarana_accounts_demo_v1`;
+ledger notes also start with `[DEMO]`. These fictitious records are included in
+normal report totals for preview. Do not treat them as actual revenue. Historical
+order items use current menu prices only as illustrative prices. The seed does
+not call checkout or deduct current stock. Existing records are not overwritten.
+Deterministic date/slot IDs make re-running skip existing demo records. New dates
+can be added on a later run. Financial IDs are checked against conflicting
+non-demo records before inserting. The entire seed is one transaction.
+
+Open Reports and refresh, then try Today/This week/This month/This year or dates
+inside the seeded window. SQL output includes demo counts and the Today report.
+The database's current Sri Lankan date controls the seed window, not a hardcoded
+screenshot date.
+
+When finished previewing, run `remove_sample_accounts_data.sql` to remove only
+the tagged demo bills, their lines and demo ledger entries. Menu, current stock
+and non-demo records stay intact. Receipt sequence numbers are not reset; demo
+inserts/cleanup can leave receipt-number gaps. Cleanup is optional and was not
+run against the connected project.
+
+Seed/report SQL was executed in an isolated local PostgreSQL engine (PGlite),
+checking bill/line agreement, report arithmetic, rerun idempotency, unchanged
+stock and cleanup preserving non-demo records. This is not live Supabase/RLS
+verification: no SQL admin connection is available to apply the seed remotely.
+
+## App structure
+
 ```text
 lib/
   core/       # shared config, theme, reusable widgets
