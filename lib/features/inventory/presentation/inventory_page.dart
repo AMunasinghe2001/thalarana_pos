@@ -6,6 +6,9 @@ import '../data/inventory_repository.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import 'inventory_workspace.dart';
+import '../../../core/presentation/category_icons.dart';
+import '../../../core/presentation/category_symbol.dart';
+import '../../../core/widgets/category_icon_picker.dart';
 
 class InventoryPage extends StatefulWidget {
   const InventoryPage({super.key});
@@ -47,7 +50,11 @@ class _InventoryPageState extends State<InventoryPage> {
     }
   }
 
-  Future<void> _open(_FormMode mode, [MenuItem? item]) async {
+  Future<void> _open(
+    _FormMode mode, {
+    MenuItem? item,
+    Category? category,
+  }) async {
     if (mode == _FormMode.stock &&
         (item == null || item.stockQuantity == null)) {
       return;
@@ -60,6 +67,7 @@ class _InventoryPageState extends State<InventoryPage> {
         child: _InventoryForm(
           mode: mode,
           item: item,
+          editingCategory: category,
           categories: _categories,
           repository: _repository,
           onSaved: () {
@@ -75,6 +83,46 @@ class _InventoryPageState extends State<InventoryPage> {
     }
   }
 
+  Future<void> _manageCategories() async {
+    final category = await showDialog<Category>(
+      context: context,
+      builder: (context) => Theme(
+        data: AppTheme.pos,
+        child: AlertDialog(
+          title: const Text('Choose a category to edit'),
+          content: SizedBox(
+            width: 460,
+            height: 360,
+            child: ListView(
+              children: _categories
+                  .map(
+                    (category) => ListTile(
+                      leading: CategorySymbol(
+                        iconKey: category.iconKey,
+                        color: AppTheme.posGreen,
+                      ),
+                      title: Text(category.name),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: () => Navigator.pop(context, category),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && category != null) {
+      await _open(_FormMode.category, category: category);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => InventoryWorkspace(
     items: _items,
@@ -84,7 +132,8 @@ class _InventoryPageState extends State<InventoryPage> {
     onRefresh: _load,
     onNewItem: () => _open(_FormMode.item),
     onNewCategory: () => _open(_FormMode.category),
-    onAddStock: (item) => _open(_FormMode.stock, item),
+    onAddStock: (item) => _open(_FormMode.stock, item: item),
+    onManageCategories: _manageCategories,
   );
 }
 
@@ -97,12 +146,14 @@ class _InventoryForm extends StatefulWidget {
     required this.repository,
     required this.onSaved,
     this.item,
+    this.editingCategory,
   });
   final _FormMode mode;
   final List<Category> categories;
   final InventoryRepository repository;
   final VoidCallback onSaved;
   final MenuItem? item;
+  final Category? editingCategory;
   @override
   State<_InventoryForm> createState() => _InventoryFormState();
 }
@@ -113,9 +164,17 @@ class _InventoryFormState extends State<_InventoryForm> {
   final _price = TextEditingController();
   final _quantity = TextEditingController();
   String? _category;
+  String _iconKey = CategoryIcons.defaultKey;
   bool _trackStock = false;
   bool _saving = false;
   String? _error;
+  @override
+  void initState() {
+    super.initState();
+    _name.text = widget.editingCategory?.name ?? '';
+    _iconKey = CategoryIcons.resolve(widget.editingCategory?.iconKey).key;
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -133,7 +192,17 @@ class _InventoryFormState extends State<_InventoryForm> {
     try {
       switch (widget.mode) {
         case _FormMode.category:
-          await widget.repository.createCategory(_name.text);
+          if (widget.editingCategory != null) {
+            await widget.repository.updateCategoryIcon(
+              widget.editingCategory!.id,
+              _iconKey,
+            );
+          } else {
+            await widget.repository.createCategory(
+              _name.text,
+              iconKey: _iconKey,
+            );
+          }
         case _FormMode.item:
           await widget.repository.createItem(
             name: _name.text,
@@ -152,7 +221,11 @@ class _InventoryFormState extends State<_InventoryForm> {
     } on PostgrestException catch (e) {
       if (mounted) {
         setState(
-          () => _error = e.code == 'PGRST202'
+          () => _error =
+              (e.code == 'PGRST204' || e.code == '42703') &&
+                  e.message.contains('icon_key')
+              ? 'Category icons are not installed yet. Run supabase/category_icons.sql in Supabase SQL Editor.'
+              : e.code == 'PGRST202'
               ? 'Stock service is not installed in Supabase. Run supabase/inventory.sql in SQL Editor, then try again.'
               : e.code == '42501'
               ? 'Your account does not have permission to save inventory. Check Supabase access policies.'
@@ -183,20 +256,34 @@ class _InventoryFormState extends State<_InventoryForm> {
               ? 'Add stock · ${widget.item!.name}'
               : item
               ? 'New menu item'
+              : widget.editingCategory != null
+              ? 'Edit category icon'
               : 'New category',
         ),
         content: SizedBox(
-          width: 460,
+          width: widget.mode == _FormMode.category ? 560 : 460,
           child: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 12, bottom: 6),
             child: Form(
               key: _form,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!stock)
+                  if (widget.editingCategory != null) ...[
+                    Text(
+                      widget.editingCategory!.name,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (!stock && widget.editingCategory == null)
                     TextFormField(
                       controller: _name,
+                      readOnly: widget.editingCategory != null,
                       enabled: !_saving,
                       decoration: const InputDecoration(
                         labelText: 'Name',
@@ -206,6 +293,15 @@ class _InventoryFormState extends State<_InventoryForm> {
                       validator: (v) =>
                           (v?.trim().isEmpty ?? true) ? 'Enter a name' : null,
                     ),
+                  if (widget.mode == _FormMode.category) ...[
+                    const SizedBox(height: 12),
+                    CategoryIconPicker(
+                      value: _iconKey,
+                      onChanged: _saving
+                          ? null
+                          : (key) => setState(() => _iconKey = key),
+                    ),
+                  ],
                   if (item) ...[
                     const SizedBox(height: 12),
                     PosSelectField<String>(
@@ -217,7 +313,12 @@ class _InventoryFormState extends State<_InventoryForm> {
                             (c) => PosSelectOption(
                               c.id,
                               c.name,
-                              Icons.restaurant_menu_rounded,
+                              CategoryIcons.resolve(c.iconKey).icon,
+                              leading: CategorySymbol(
+                                iconKey: c.iconKey,
+                                size: 18,
+                                color: AppTheme.posGreen,
+                              ),
                             ),
                           )
                           .toList(),

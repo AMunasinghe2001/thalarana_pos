@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/presentation/category_symbol.dart';
 import '../../pos/data/models/menu_models.dart';
 
 enum _StockFilter { all, tracked, low, soldOut, untracked }
@@ -14,6 +15,7 @@ class InventoryWorkspace extends StatefulWidget {
     required this.onNewItem,
     required this.onNewCategory,
     required this.onAddStock,
+    this.onManageCategories,
     this.error,
   });
   final List<MenuItem> items;
@@ -22,6 +24,7 @@ class InventoryWorkspace extends StatefulWidget {
   final String? error;
   final VoidCallback onRefresh, onNewItem, onNewCategory;
   final ValueChanged<MenuItem> onAddStock;
+  final VoidCallback? onManageCategories;
   @override
   State<InventoryWorkspace> createState() => _InventoryWorkspaceState();
 }
@@ -187,6 +190,20 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                               spacing: 10,
                               runSpacing: 8,
                               children: [
+                                if (widget.onManageCategories != null)
+                                  OutlinedButton.icon(
+                                    onPressed:
+                                        widget.loading ||
+                                            widget.error != null ||
+                                            widget.categories.isEmpty
+                                        ? null
+                                        : widget.onManageCategories,
+                                    icon: const Icon(
+                                      Icons.palette_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Category icons'),
+                                  ),
                                 if (!wide)
                                   OutlinedButton.icon(
                                     onPressed:
@@ -363,7 +380,15 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
     selected: _category == id,
     selectedColor: AppTheme.posGreen,
     selectedTileColor: AppTheme.posGreen.withValues(alpha: .12),
-    leading: Icon(id == null ? Icons.apps : Icons.restaurant_menu, size: 20),
+    leading: id == null
+        ? const Icon(Icons.apps, size: 20)
+        : CategorySymbol(
+            iconKey: widget.categories
+                .where((c) => c.id == id)
+                .firstOrNull
+                ?.iconKey,
+            size: 20,
+          ),
     title: Text(name, style: const TextStyle(fontSize: 13)),
     trailing: Text(
       '${id == null ? widget.items.length : widget.items.where((i) => i.categoryId == id).length}',
@@ -431,7 +456,13 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                   color: color.withValues(alpha: .1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(Icons.inventory_2_outlined, color: color),
+                child: CategorySymbol(
+                  iconKey: widget.categories
+                      .where((c) => c.id == item.categoryId)
+                      .firstOrNull
+                      ?.iconKey,
+                  color: color,
+                ),
               ),
               const SizedBox(width: 14),
             ],

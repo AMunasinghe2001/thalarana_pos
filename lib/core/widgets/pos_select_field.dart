@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class PosSelectOption<T> {
-  const PosSelectOption(this.value, this.label, this.icon);
+  const PosSelectOption(this.value, this.label, this.icon, {this.leading});
   final T value;
   final String label;
   final IconData icon;
+  final Widget? leading;
 }
 
 /// Controlled, form-aware tablet selector with an anchored, scrollable menu.
@@ -90,13 +91,14 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        option.icon,
-                        size: 18,
-                        color: active
-                            ? AppTheme.posGreen
-                            : const Color(0xFF9CAB9F),
-                      ),
+                      option.leading ??
+                          Icon(
+                            option.icon,
+                            size: 18,
+                            color: active
+                                ? AppTheme.posGreen
+                                : const Color(0xFF9CAB9F),
+                          ),
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(
@@ -160,11 +162,12 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                 child: Row(
                   children: [
                     if (box.maxWidth >= 180 && selected != null) ...[
-                      Icon(
-                        selected.icon,
-                        size: 18,
-                        color: enabled ? AppTheme.posGreen : Colors.grey,
-                      ),
+                      selected.leading ??
+                          Icon(
+                            selected.icon,
+                            size: 18,
+                            color: enabled ? AppTheme.posGreen : Colors.grey,
+                          ),
                       const SizedBox(width: 9),
                     ],
                     Expanded(

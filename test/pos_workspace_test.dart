@@ -32,7 +32,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: PosWorkspace(
-            categories: const [Category(id: 'food', name: 'Fried Rice')],
+            categories: const [
+              Category(id: 'food', name: 'Fried Rice', iconKey: 'coffee'),
+            ],
             items: const [item],
             cart: state,
             loading: false,
@@ -57,6 +59,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.coffee_rounded), findsWidgets);
       await tester.tap(find.text('Chicken Fried Rice').first);
       expect(added, 1);
       if (size.width < 950) {

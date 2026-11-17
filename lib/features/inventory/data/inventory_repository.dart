@@ -13,12 +13,27 @@ class InventoryRepository {
     return rows.map(MenuItem.fromJson).toList();
   }
 
-  Future<void> createCategory(String name) async {
+  Future<void> createCategory(String name, {required String iconKey}) async {
     await client
         .from('categories')
-        .insert({'name': name.trim()})
+        .insert({'name': name.trim(), 'icon_key': iconKey})
         .select('id')
         .single();
+  }
+
+  Future<void> updateCategoryIcon(String categoryId, String iconKey) async {
+    final rows = await client
+        .from('categories')
+        .update({'icon_key': iconKey})
+        .eq('id', categoryId)
+        .select('id');
+    if (rows.length != 1) {
+      throw const PostgrestException(
+        message:
+            'Category icon was not saved. The category may no longer exist or UPDATE access is denied. Refresh inventory and check Supabase category permissions.',
+        code: 'POS_CATEGORY_NOT_UPDATED',
+      );
+    }
   }
 
   Future<void> createItem({

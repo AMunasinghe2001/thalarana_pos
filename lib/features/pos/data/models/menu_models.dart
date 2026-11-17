@@ -1,9 +1,13 @@
 class Category {
-  const Category({required this.id, required this.name});
+  const Category({required this.id, required this.name, this.iconKey = 'food'});
   final String id;
   final String name;
-  factory Category.fromJson(Map<String, dynamic> json) =>
-      Category(id: json['id'] as String, name: json['name'] as String);
+  final String iconKey;
+  factory Category.fromJson(Map<String, dynamic> json) => Category(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    iconKey: json['icon_key'] as String? ?? 'food',
+  );
 }
 
 class MenuItem {

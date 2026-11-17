@@ -19,7 +19,7 @@ Read this file before project work and update it after each task that changes th
 - Auth UI: cream/orange/dark-green tablet layout, vector food illustration, sign-in, create-account mode with password confirmation, email confirmation messaging, password reset email request.
 - Account creation returns to sign-in; an immediate registration session is signed out to preserve this workflow.
 - POS: category filters, search, menu grid, cart quantity/remove controls, subtotal/total, payment method and Takeaway/Dining/Party selector. CartCubit owns immutable cart/order-type state and totals in integer cents.
-- Ordering UI now uses dark/green three-column tablet workspace: expandable category/item sidebar, large searchable icon cards, bill with quantity/remove controls and totals. Below 950 logical pixels uses Menu/Bill tabs and category drawer. Schema has no photo field; cards use category artwork/icons.
+- Ordering UI uses dark/green three-column tablet workspace with categories, menu cards and bill. Below 950 logical pixels uses Menu/Bill tabs and category drawer. Icons now come from persisted categories.icon_key using CategoryIcons catalog, not category-name matching. Items inherit category icons; schema has no photo field.
 - Cart supports validated fixed-rupee discount; UI can convert percentages to a fixed amount at the current subtotal, rounded to cents. Discount clamps when subtotal falls and resets on clear. Updated checkout SQL adds orders.discount_amount, accepts p_discount_amount, validates bounds, stores net total, retains gross order-item subtotals. Receipts show subtotal/discount/net total. SQL requires reapplication; not remotely executed.
 - Repositories read categories/items and call checkout_order RPC.
 - supabase/checkout_order.sql is an atomic migration adding orders.order_type and nullable items.stock_quantity, replacing the old RPC with locked stock validation/deduction, current-menu-price validation and transactional order/line writes. Returns order_number; remote deployment is not confirmed.
@@ -42,7 +42,7 @@ Read this file before project work and update it after each task that changes th
 
 ## Database schema supplied by user
 
-- categories: id uuid, name text, created_at timestamptz.
+- categories: id uuid, name text, created_at timestamptz; category_icons.sql adds icon_key text not null default food.
 - items: id uuid, category_id uuid, name text, price decimal(10,2), is_available boolean, created_at timestamptz.
 - orders: id uuid, order_number serial, total_amount decimal(10,2), payment_method text, status text, created_at timestamptz. Prepared migration adds order_type text default takeaway.
 - order_items: id uuid, order_id uuid, item_id uuid, quantity int, unit_price decimal(10,2), subtotal decimal(10,2).
@@ -59,5 +59,6 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Fixed Track stock layout in New menu item: added an 18px gap from price field, a separate rounded/bordered dark Material panel with clipped hover ink, 16px horizontal inset, compact title/helper typography and space before opening-stock input.
-- Toggle and stock validation semantics unchanged. No SQL/backend changes. flutter analyze --no-pub: no issues.
+- Corrected misleading food representations with CategorySymbol/FoodSymbolPainter: 22 purpose-drawn vector symbols for regional meals, meats, snacks and drinks. Biryani is rice/egg/chicken instead of soup; hoppers, string hoppers, pittu, roti, rice/curry and koththu now have specific drawings. Added devilled pan/chilli, chicken, fish, prawn, beef, pork and actual soup choices (51 total).
+- All category visuals use the shared renderer, including picker, POS, Inventory and item category dropdown (PosSelectOption now supports a custom leading widget). No persisted keys removed; existing category selections automatically display corrected artwork.
+- flutter analyze --no-pub: no issues. Eighteen focused icon/picker/workspace/selector/repository/cart tests passed. Rendered and visually inspected the vector contact sheet at build/category-symbol-preview.png (generated ignored artifact). No new dependency, SQL migration or backend writes.

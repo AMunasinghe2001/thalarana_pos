@@ -145,6 +145,63 @@ applied remotely in this session.
 
 ## Folder layout
 
+## Category icon selection
+
+Apply `supabase/category_icons.sql` in Supabase SQL Editor before running this
+version. It adds `categories.icon_key` (default `food`) and reloads the API schema.
+Existing categories receive a generic food icon; no category-name guessing is used.
+
+In Inventory, **New category** includes a selectable grid of 51 offline food
+symbols (Material icons plus purpose-drawn regional dishes). **Category icons**
+opens existing categories so their icons can be changed.
+Every item automatically inherits its category icon on POS cards, category lists,
+inventory rows and the item-creation category selector. An icon change refreshes
+Inventory and the POS reloads on return. Item-level icon selection is intentionally
+not included. Unknown/missing icon keys display the generic food icon.
+
+Keys such as `rice`, `coffee`, `drink` are persisted, not font code points or
+category names. IconData references are constants for Flutter release icon
+tree-shaking. No images, network icon downloads, or new packages are needed.
+
+The picker now has search (including selected Sinhala food-name aliases), group
+filters, a selected-icon summary, and a two-row paginated grid. Filters wrap to
+fit rather than clipping horizontally; Previous/Next buttons show more icons
+without partial card rows or an inner scrolling viewport. Koththu uses
+the new `koththu` key and a different glyph from `noodles`; the old combined
+`noodles` entry keeps its key/glyph and is labelled Noodles. Existing saved
+categories are not rewritten: choose Koththu in Category icons when appropriate.
+New choices include fried rice, rice & curry, biryani, meal packs, roti, hoppers,
+string hoppers, pittu, curries, eggs, salads, sandwiches, rolls, fries, juices,
+soft drinks, milkshakes, milk, puddings, cookies and BBQ. These are vector symbols
+rather than product photos. No new SQL migration is
+needed if category_icons.sql has already been applied.
+
+Regional food artwork uses `CategorySymbol` consistently across picker previews,
+POS cards/sidebars, Inventory rows/category lists and the item category dropdown.
+Biryani is a rice mound with egg/chicken, koththu uses chopped pieces and spatulas,
+hoppers use a bowl-shaped pancake, string hoppers use noodle nests, and pittu uses
+rice cylinders. Devilled dishes have a pan/chilli icon; chicken, fish, prawns,
+beef, pork and soup are now separate options. Roti, rice & curry, fried rice,
+rolls, sandwiches, fries, pudding, milkshakes and iced coffee also have custom
+food artwork. Persisted keys are unchanged for old options; the drawing updates
+automatically without resaving existing categories.
+
+Category creation needs INSERT/SELECT access, while changing icons needs
+UPDATE/SELECT access with appropriate RLS policies on categories. The migration
+does not grant anonymous writes. Live SQL deployment and category saves must be
+verified on your Supabase project; no administrative connection is available here.
+
+If Edit category icon reports no returned row / `Cannot coerce the result to a
+single JSON object`, UPDATE may have been filtered by RLS. Refresh first to rule
+out a removed category. For the currently login-bypassed development app,
+`supabase/category_icon_access_development.sql` adds a column-scoped icon grant
+and update policy for anon/authenticated. It allows public-key callers to edit
+category icons; replace with staff-only permissions before production. Existing
+broader grants or restrictive policies must also be audited. No category values
+change merely by applying this policy script.
+
+## Feature tree
+
 ```text
 lib/
   core/       # shared config, theme, reusable widgets

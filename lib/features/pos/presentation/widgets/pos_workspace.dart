@@ -3,6 +3,8 @@ import '../../data/models/menu_models.dart';
 import '../bloc/cart_cubit.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/pos_select_field.dart';
+import '../../../../core/presentation/category_icons.dart';
+import '../../../../core/presentation/category_symbol.dart';
 
 const _green = Color(0xFF26C778);
 const _panel = Color(0xFF202623);
@@ -50,17 +52,9 @@ class PosWorkspace extends StatelessWidget {
       onPrinter,
       onRefresh;
 
-  IconData _icon(String name) {
-    final text = name.toLowerCase();
-    if (text.contains('beverage') || text.contains('drink')) {
-      return Icons.local_drink_rounded;
-    }
-    if (text.contains('dessert')) return Icons.icecream_rounded;
-    if (text.contains('cigarette')) return Icons.inventory_2_outlined;
-    if (text.contains('koththu')) return Icons.ramen_dining_rounded;
-    if (text.contains('short')) return Icons.bakery_dining_rounded;
-    return Icons.rice_bowl_rounded;
-  }
+  String _itemIconKey(MenuItem item) => CategoryIcons.resolve(
+    categories.where((c) => c.id == item.categoryId).firstOrNull?.iconKey,
+  ).key;
 
   String _category(MenuItem item) =>
       categories.where((c) => c.id == item.categoryId).firstOrNull?.name ??
@@ -209,7 +203,7 @@ class PosWorkspace extends StatelessWidget {
                 return ExpansionTile(
                   key: ValueKey('${category.id}-${categoryId == category.id}'),
                   initiallyExpanded: categoryId == category.id,
-                  leading: Icon(_icon(category.name), size: 21),
+                  leading: CategorySymbol(iconKey: category.iconKey, size: 21),
                   title: Text(
                     category.name,
                     style: const TextStyle(
@@ -361,8 +355,8 @@ class PosWorkspace extends StatelessWidget {
                                     child: Stack(
                                       children: [
                                         Center(
-                                          child: Icon(
-                                            _icon(_category(item)),
+                                          child: CategorySymbol(
+                                            iconKey: _itemIconKey(item),
                                             size: 56,
                                             color: item.isSoldOut
                                                 ? Colors.grey

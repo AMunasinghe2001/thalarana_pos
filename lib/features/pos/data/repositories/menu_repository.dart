@@ -8,7 +8,7 @@ class MenuRepository {
   Future<List<Category>> fetchCategories() async {
     final rows = await _client
         .from('categories')
-        .select('id,name')
+        .select('id,name,icon_key')
         .order('name');
     return rows.map((row) => Category.fromJson(row)).toList();
   }
