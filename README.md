@@ -65,8 +65,9 @@ check order history after a network timeout before retrying a sale.
    category and selling price. Enable **Track stock** and enter opening stock
    for counted items; leave it disabled for made-to-order food.
 4. On any item choose **Add stock**, enter the received quantity, and save.
-   This adds to current stock. On an untracked item it explicitly enables
-   tracking starting with the entered quantity. Zero opening stock is allowed;
+   This adds to current stock only for tracked items. **Add stock** is disabled
+   for untracked items, and the RPC rejects receipts for NULL stock. Tracking is
+   chosen explicitly when creating an item. Zero opening stock is allowed;
    subsequent stock receipts must be positive whole numbers.
 5. Return to POS; categories/menu/stock refresh automatically.
 
@@ -77,6 +78,17 @@ categories/items for creation, and SELECT/UPDATE on items for stock receipts.
 No database permissions are broadened by the script. SQL has not been applied
 remotely; if saving is denied, configure access policies for your intended staff
 role in Supabase. Login remains bypassed as previously requested.
+
+If a tracked item is readable but Add stock reports `Item not found or stock
+access denied`, the invoker RPC's `SELECT ... FOR UPDATE` may be filtered by
+missing UPDATE policies. For the current login-bypassed development build only,
+`supabase/stock_access_development.sql` provides a tracked-stock UPDATE policy
+and a column-scoped stock grant. This permits public-key callers to update tracked
+stock, including direct stock updates; it is not a production staff authorization
+model. It grants no new item-name/price edits or order writes. Existing broader
+grants and restrictive policies must also be reviewed. The file includes removal
+instructions for restoring staff authentication. No quantities change when the
+script is applied.
 
 After an interrupted save, refresh inventory before submitting again; stock
 receipt retry idempotency and a stock movement audit ledger are not implemented.

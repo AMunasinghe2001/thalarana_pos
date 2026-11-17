@@ -4,6 +4,7 @@ import '../../pos/data/models/menu_models.dart';
 import '../../pos/data/repositories/menu_repository.dart';
 import '../data/inventory_repository.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_select_field.dart';
 import 'inventory_workspace.dart';
 
 class InventoryPage extends StatefulWidget {
@@ -47,6 +48,10 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 
   Future<void> _open(_FormMode mode, [MenuItem? item]) async {
+    if (mode == _FormMode.stock &&
+        (item == null || item.stockQuantity == null)) {
+      return;
+    }
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -144,11 +149,21 @@ class _InventoryFormState extends State<_InventoryForm> {
       }
       widget.onSaved();
       if (mounted) Navigator.pop(context, true);
-    } catch (e) {
+    } on PostgrestException catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e.code == 'PGRST202'
+              ? 'Stock service is not installed in Supabase. Run supabase/inventory.sql in SQL Editor, then try again.'
+              : e.code == '42501'
+              ? 'Your account does not have permission to save inventory. Check Supabase access policies.'
+              : e.message,
+        );
+      }
+    } catch (_) {
       if (mounted) {
         setState(
           () => _error =
-              'Save could not be confirmed: $e. Refresh inventory before retrying if the connection was interrupted.',
+              'Save could not be confirmed. Refresh inventory before retrying.',
         );
       }
     } finally {
@@ -193,18 +208,16 @@ class _InventoryFormState extends State<_InventoryForm> {
                     ),
                   if (item) ...[
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: _category,
-                      decoration: const InputDecoration(
-                        labelText: 'Category',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: widget.categories
+                    PosSelectField<String>(
+                      value: _category,
+                      label: 'Category',
+                      hint: 'Select a category',
+                      options: widget.categories
                           .map(
-                            (c) => DropdownMenuItem(
-                              value: c.id,
-                              child: Text(c.name),
+                            (c) => PosSelectOption(
+                              c.id,
+                              c.name,
+                              Icons.restaurant_menu_rounded,
                             ),
                           )
                           .toList(),
@@ -257,9 +270,7 @@ class _InventoryFormState extends State<_InventoryForm> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      widget.item!.stockQuantity == null
-                          ? 'Adding stock enables tracking for this item. Sales will deduct from this quantity.'
-                          : 'This quantity is added to the current stock, not used as a replacement.',
+                      'This quantity is added to the current stock. Sales deduct from this tracked quantity.',
                     ),
                     const SizedBox(height: 20),
                   ],

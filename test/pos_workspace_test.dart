@@ -94,6 +94,12 @@ void main() {
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
+      final dialogContext = tester.element(find.byType(AlertDialog));
+      expect(Theme.of(dialogContext).brightness, Brightness.dark);
+      expect(
+        Theme.of(dialogContext).colorScheme.primary,
+        const Color(0xFF26C778),
+      );
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), '10');

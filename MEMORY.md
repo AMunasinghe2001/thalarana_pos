@@ -27,7 +27,7 @@ Read this file before project work and update it after each task that changes th
 - Printer service lists paired Bluetooth devices and formats 80 mm ESC/POS receipts with cut command; checkout attempts printing after order creation.
 - Inventory toolbar entry opens a tablet-friendly inventory page with search, stock/status labels, category creation, menu-item creation with optional tracked opening stock, and Add stock dialogs. All items (including unavailable ones) are listed. POS reloads on return.
 - Inventory now shares AppTheme.pos with the ordering UI: dark/green panels, category sidebar on wide tablets (chips on narrower screens), total/tracked/low/sold-out summary cards, stock filters, category-aware search and aligned price/stock/action rows. Inventory creation/receipt dialogs explicitly use the same dark theme.
-- supabase/inventory.sql adds SECURITY INVOKER add_item_stock RPC: positive integer receipts atomically increment current stock, NULL becomes tracked on first receipt, missing/denied items raise errors. Run after checkout_order.sql; remote application not confirmed. Existing RLS/privileges remain required.
+- supabase/inventory.sql adds SECURITY INVOKER add_item_stock RPC: positive integer receipts increment tracked stock under row lock; NULL/untracked items are rejected, tracked zero-stock items can be replenished. Missing/denied items raise errors. Run after checkout_order.sql; remote application not confirmed. Existing RLS/privileges remain required.
 
 ## Supabase configuration — actual current behavior
 
@@ -59,6 +59,6 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Enabled outside-click dismissal for inventory New category/New item/Add stock forms; made dismissibility explicit for printer, discount and clear-bill dialogs too.
-- Inventory forms can also dismiss during a save. An already submitted save continues; a successful completion refreshes inventory through an onSaved callback even if the form was dismissed. Mounted checks prevent closing another route after dismissal.
-- flutter analyze --no-pub reports no issues. No SQL or backend configuration changed.
+- Replaced all three dropdown fields (POS order type/payment and inventory category) with shared core/widgets/pos_select_field.dart. Rounded dark menus anchor under the field, provide 56px options with icons and selected green/check state, and constrain long lists to a scrollable 340px menu.
+- Selector supports form validation, disabled states, controlled values and outside dismissal via Flutter PopupMenuButton. Narrow tablet fields ellipsize text; larger fields show a leading selected icon.
+- No SQL/backend changes. flutter analyze --no-pub: no issues. Eight selector/POS/inventory widget tests passed, including validation, selection, selected check mark, outside dismissal and tablet layouts.

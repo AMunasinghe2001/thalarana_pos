@@ -482,7 +482,9 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
             ],
             const SizedBox(width: 8),
             FilledButton.tonalIcon(
-              onPressed: () => widget.onAddStock(item),
+              onPressed: item.stockQuantity == null
+                  ? null
+                  : () => widget.onAddStock(item),
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.posGreen.withValues(alpha: .12),
                 foregroundColor: AppTheme.posGreen,

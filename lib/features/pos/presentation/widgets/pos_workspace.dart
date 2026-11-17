@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/menu_models.dart';
 import '../bloc/cart_cubit.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/pos_select_field.dart';
 
 const _green = Color(0xFF26C778);
 const _panel = Color(0xFF202623);
@@ -464,46 +465,51 @@ class PosWorkspace extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<OrderType>(
-                  isExpanded: true,
-                  initialValue: cart.orderType,
-                  decoration: const InputDecoration(labelText: 'Order type'),
-                  items: OrderType.values
-                      .map(
-                        (t) => DropdownMenuItem(
-                          value: t,
-                          child: Text(
-                            t.name[0].toUpperCase() + t.name.substring(1),
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: busy
-                      ? null
-                      : (v) {
-                          if (v != null) onOrderType(v);
-                        },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: payment,
-                  decoration: const InputDecoration(labelText: 'Payment'),
-                  items: const [
-                    DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                    DropdownMenuItem(value: 'card', child: Text('Card')),
-                    DropdownMenuItem(
-                      value: 'transfer',
-                      child: Text('Transfer'),
+                child: PosSelectField<OrderType>(
+                  value: cart.orderType,
+                  label: 'Order type',
+                  options: const [
+                    PosSelectOption(
+                      OrderType.takeaway,
+                      'Takeaway',
+                      Icons.takeout_dining_outlined,
+                    ),
+                    PosSelectOption(
+                      OrderType.dining,
+                      'Dining',
+                      Icons.restaurant_outlined,
+                    ),
+                    PosSelectOption(
+                      OrderType.party,
+                      'Party',
+                      Icons.celebration_outlined,
                     ),
                   ],
                   onChanged: busy
                       ? null
                       : (v) {
-                          if (v != null) onPayment(v);
+                          onOrderType(v);
+                        },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: PosSelectField<String>(
+                  value: payment,
+                  label: 'Payment',
+                  options: const [
+                    PosSelectOption('cash', 'Cash', Icons.payments_outlined),
+                    PosSelectOption('card', 'Card', Icons.credit_card_rounded),
+                    PosSelectOption(
+                      'transfer',
+                      'Transfer',
+                      Icons.account_balance_outlined,
+                    ),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (v) {
+                          onPayment(v);
                         },
                 ),
               ),

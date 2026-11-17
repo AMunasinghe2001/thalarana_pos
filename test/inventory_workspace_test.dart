@@ -56,6 +56,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Chicken Rice'), findsOneWidget);
+        final riceRow = find
+            .ancestor(of: find.text('Chicken Rice'), matching: find.byType(Row))
+            .first;
+        final riceButton = find.descendant(
+          of: riceRow,
+          matching: find.byType(FilledButton),
+        );
+        expect(tester.widget<FilledButton>(riceButton).onPressed, isNull);
         expect(tester.takeException(), isNull);
         final filter = find.widgetWithText(ChoiceChip, 'Low stock');
         await tester.ensureVisible(filter);
@@ -66,6 +74,12 @@ void main() {
         expect(find.text('Iced Coffee'), findsNothing);
         await tester.tap(find.text('Add stock'));
         expect(selected?.id, 'cola');
+        final soldOutFilter = find.widgetWithText(ChoiceChip, 'Sold out');
+        await tester.ensureVisible(soldOutFilter);
+        await tester.tap(soldOutFilter);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add stock'));
+        expect(selected?.id, 'coffee');
         expect(tester.takeException(), isNull);
       },
     );
