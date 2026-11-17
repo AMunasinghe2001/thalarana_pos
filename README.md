@@ -217,7 +217,7 @@ entries to anyone with the public key. Replace development grants/policies with
 approved staff authorization before production. Neither migration has been
 applied remotely by the coding agent.
 
-Open **Reports** from the POS toolbar (chart icon on narrow screens). Today,
+Open **Reports → Sales & Accounts** from the POS toolbar (chart icon on narrow screens). Today,
 This week, This month and This year reset the range to the current Sri Lankan
 calendar period; Choose day/week/month/year selects a date in a historical period,
 arrows move between periods, and Custom range accepts an inclusive start/end.
@@ -287,6 +287,41 @@ stock and cleanup preserving non-demo records. This is not live Supabase/RLS
 verification: no SQL admin connection is available to apply the seed remotely.
 
 ## App structure
+
+## Daily Cashier Summary
+
+Run `supabase/daily_sales_summary.sql` after the orders/order_type migration.
+It adds `get_daily_sales_summary(p_date date)`; omitting the parameter uses the
+current Sri Lankan day. It is read-only and SECURITY INVOKER, so existing orders
+SELECT grants/RLS still apply. For the login-bypassed development build, the
+orders report-read policy in `business_accounts_access_development.sql` supplies
+access; use staff-only policies in production. No remote SQL was applied here.
+
+**Reports** now opens Cashier Summary by default. Select a business date, use
+previous/next arrows, press Today to return to the current day, or Refresh for
+new orders. **Sales & Accounts** opens the existing longer-period reporting and
+income/expense page.
+
+The cream grand-total panel, orange accents and dark-green cards show cash,
+card, bank-transfer sales, completed order count, and takeaway/dining/party counts
+and revenue. Unknown/null methods or types are grouped under Other rather than
+dropped. Empty days show zero values. Only completed orders contribute; stored
+net totals already include discounts. Server aggregation covers all matching
+orders, even beyond REST row limits. Midnight boundaries are computed with
+Asia/Colombo timestamps and an exclusive end boundary.
+
+This is a calendar-day summary, not a saved open/closed shift or physical till
+reconciliation: opening floats, cash paid in/out, refunds and counted-cash
+discrepancies are not tracked. There is no destructive reset-shift control.
+Changing dates or pressing Today never deletes transactions.
+
+SQL was tested against local PGlite PostgreSQL for midnight inclusion/exclusion,
+cancelled orders, empty days, unknown groups, 1500-row aggregation and RLS
+visibility. Flutter tests cover totals, stale-response protection, responsive
+layouts and date-navigation/reset-to-today. Live Supabase deployment remains
+unverified.
+
+## App modules
 
 ```text
 lib/
