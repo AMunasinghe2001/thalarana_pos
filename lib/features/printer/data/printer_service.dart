@@ -23,6 +23,7 @@ class PrinterService {
     required DateTime dateTime,
     required List<ReceiptLine> lines,
     required double total,
+    String orderType = 'takeaway',
   }) async {
     if (!await isConnected) throw StateError('Connect a paired printer first.');
     final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
@@ -51,6 +52,7 @@ class PrinterService {
       ),
     );
     bytes.addAll(generator.text('--------------------------------'));
+    bytes.addAll(generator.text('Order type: ${orderType.toUpperCase()}'));
     for (final line in lines) {
       bytes.addAll(generator.text(line.name));
       bytes.addAll(

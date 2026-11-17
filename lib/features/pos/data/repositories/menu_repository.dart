@@ -16,7 +16,7 @@ class MenuRepository {
   Future<List<MenuItem>> fetchAvailableItems() async {
     final rows = await _client
         .from('items')
-        .select('id,category_id,name,price')
+        .select('id,category_id,name,price,stock_quantity')
         .eq('is_available', true)
         .order('name');
     return rows.map((row) => MenuItem.fromJson(row)).toList();

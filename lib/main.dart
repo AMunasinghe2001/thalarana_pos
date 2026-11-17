@@ -4,7 +4,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/pos/presentation/pages/pos_page.dart';
-import 'features/auth/presentation/pages/sign_in_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,8 +31,7 @@ class ThalaranaPosApp extends StatelessWidget {
     title: 'Thalarana POS',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
-    home: Supabase.instance.client.auth.currentSession == null
-        ? const SignInPage()
-        : const PosPage(),
+    // Temporarily open the POS directly while developing the app.
+    home: const PosPage(),
   );
 }

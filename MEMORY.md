@@ -15,12 +15,13 @@ Read this file before project work and update it after each task that changes th
 
 ## Implemented
 
-- Supabase initializes in lib/main.dart; saved session selects sign-in or POS page at startup.
+- Supabase initializes in lib/main.dart. Startup temporarily opens PosPage directly, bypassing login/registration at the user's request. Auth screens remain available in source for restoring the login gate later.
 - Auth UI: cream/orange/dark-green tablet layout, vector food illustration, sign-in, create-account mode with password confirmation, email confirmation messaging, password reset email request.
 - Account creation returns to sign-in; an immediate registration session is signed out to preserve this workflow.
-- POS: category filters, search, menu grid, cart quantity/remove controls, subtotal/total and payment method selector.
+- POS: category filters, search, menu grid, cart quantity/remove controls, subtotal/total, payment method and Takeaway/Dining/Party selector. CartCubit owns immutable cart/order-type state and totals in integer cents.
 - Repositories read categories/items and call checkout_order RPC.
-- supabase/checkout_order.sql defines atomic order/header line insertion and returns order_number. Deployment to remote Supabase is not confirmed.
+- supabase/checkout_order.sql is an atomic migration adding orders.order_type and nullable items.stock_quantity, replacing the old RPC with locked stock validation/deduction, current-menu-price validation and transactional order/line writes. Returns order_number; remote deployment is not confirmed.
+- NULL stock is untracked; zero is sold out; low-stock threshold is 5. UI blocks quantities above cached stock, server validates authoritative stock. Menu refreshes after checkout success/failure. Existing cart lines stay intact on failure; remove/re-add to use refreshed price/stock.
 - Printer service lists paired Bluetooth devices and formats 80 mm ESC/POS receipts with cut command; checkout attempts printing after order creation.
 
 ## Supabase configuration — actual current behavior
@@ -38,20 +39,21 @@ Read this file before project work and update it after each task that changes th
 
 - categories: id uuid, name text, created_at timestamptz.
 - items: id uuid, category_id uuid, name text, price decimal(10,2), is_available boolean, created_at timestamptz.
-- orders: id uuid, order_number serial, total_amount decimal(10,2), payment_method text, status text, created_at timestamptz.
+- orders: id uuid, order_number serial, total_amount decimal(10,2), payment_method text, status text, created_at timestamptz. Prepared migration adds order_type text default takeaway.
 - order_items: id uuid, order_id uuid, item_id uuid, quantity int, unit_price decimal(10,2), subtotal decimal(10,2).
 
 ## Verification and remaining work
 
-- Last flutter analyze after configuring the publishable key: successful, no issues. git check-ignore confirms .env is excluded.
+- Last flutter analyze after order-type/stock implementation: no issues. Two focused CartCubit stock/order-type/money tests pass. SQL concurrency and rollback require a database test; no SQL admin tool or psql/Supabase CLI was available.
 - Actual sign-in, registration, database checkout and physical Xprinter output have not been verified in this session.
 - Supabase registration settings, RLS policies and RPC permissions must match the intended staff access model; not remotely inspected.
 - Password reset currently sends an email; an in-app recovery/password update flow is not implemented.
 - Bluetooth runtime permissions, Android pairing flow and modern Android plugin compatibility still require device validation.
-- Checkout RPC currently accepts client unit prices; server validation/pricing, retry idempotency and durable receipt reprint handling need further work before production use.
+- Updated RPC validates client prices against authoritative menu prices and persists server prices. Retry idempotency and durable receipt reprint handling still need further work before production use.
 - Existing generated widget test predates the auth/menu UI and needs updating before relying on it.
 
 ## Latest update
 
-- Updated only the local .env with the user-supplied publishable key; confirmed main.dart loads dotenv before Supabase.initialize and passes the key via publishableKey.
-- flutter analyze passed; a read-only categories request returned HTTP 200. Order writes and checkout RPC remain unverified.
+- Implemented order types, CartCubit, tracked-stock indicators/limits, RPC order-type parameter and receipt order type.
+- Prepared atomic SQL migration with row locking, nonnegative stock constraints, duplicate/invalid line rejection, current price checks, and rollback on insufficient stock or denied stock updates. SECURITY INVOKER preserves existing RLS permissions; callers need items UPDATE privileges for tracked items. No remote migration applied.
+- README contains deployment/access notes and database verification scenarios. flutter analyze and two focused cart tests passed.

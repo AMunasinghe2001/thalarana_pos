@@ -12,15 +12,23 @@ class MenuItem {
     required this.categoryId,
     required this.name,
     required this.price,
+    this.stockQuantity,
   });
   final String id;
   final String categoryId;
   final String name;
   final double price;
+
+  /// Null means stock is not tracked; zero means sold out.
+  final int? stockQuantity;
+  bool get isSoldOut => stockQuantity != null && stockQuantity! <= 0;
+  bool get isLowStock =>
+      stockQuantity != null && stockQuantity! > 0 && stockQuantity! <= 5;
   factory MenuItem.fromJson(Map<String, dynamic> json) => MenuItem(
     id: json['id'] as String,
     categoryId: json['category_id'] as String,
     name: json['name'] as String,
     price: (json['price'] as num).toDouble(),
+    stockQuantity: (json['stock_quantity'] as num?)?.toInt(),
   );
 }

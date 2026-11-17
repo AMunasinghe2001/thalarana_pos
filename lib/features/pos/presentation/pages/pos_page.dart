@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../printer/data/printer_service.dart';
 import '../../data/models/menu_models.dart';
 import '../../data/repositories/menu_repository.dart';
 import '../../data/repositories/order_repository.dart';
+import '../bloc/cart_cubit.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -17,7 +19,9 @@ class _PosPageState extends State<PosPage> {
     Supabase.instance.client,
   );
   final _printer = PrinterService();
-  final Map<String, ({MenuItem item, int quantity})> _cart = {};
+  final _cartCubit = CartCubit();
+  Map<String, ({MenuItem item, int quantity})> get _cart =>
+      _cartCubit.state.lines;
   List<Category> _categories = [];
   List<MenuItem> _items = [];
   String? _categoryId;
@@ -25,6 +29,12 @@ class _PosPageState extends State<PosPage> {
   bool _loading = true;
   bool _checkingOut = false;
   String _payment = 'cash';
+
+  @override
+  void dispose() {
+    _cartCubit.close();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -52,23 +62,23 @@ class _PosPageState extends State<PosPage> {
     }
   }
 
-  double get _total => _cart.values.fold(
-    0,
-    (sum, value) => sum + value.item.price * value.quantity,
-  );
-  void _add(MenuItem item) => setState(() {
-    final old = _cart[item.id];
-    _cart[item.id] = (item: item, quantity: (old?.quantity ?? 0) + 1);
-  });
-  void _change(String id, int delta) => setState(() {
-    final entry = _cart[id]!;
-    final qty = entry.quantity + delta;
-    if (qty <= 0) {
-      _cart.remove(id);
-    } else {
-      _cart[id] = (item: entry.item, quantity: qty);
+  double get _total => _cartCubit.state.totalCents / 100;
+  void _add(MenuItem item) {
+    if (_checkingOut) return;
+    if (!_cartCubit.add(item)) {
+      _message('Only ${item.stockQuantity} available for ${item.name}.');
     }
-  });
+  }
+
+  void _change(String id, int delta) {
+    if (_checkingOut) return;
+    if (delta > 0) {
+      _add(_cart[id]!.item);
+    } else {
+      _cartCubit.decrease(id);
+    }
+  }
+
   void _message(String text) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -137,24 +147,34 @@ class _PosPageState extends State<PosPage> {
             ),
           )
           .toList();
-      final number = await _orders.checkout(lines, _payment);
       final receiptLines = _cart.values
           .map((v) => ReceiptLine(v.item.name, v.quantity, v.item.price))
           .toList();
-      setState(_cart.clear);
+      final orderType = _cartCubit.state.orderType;
+      final number = await _orders.checkout(
+        lines,
+        _payment,
+        orderType: orderType.name,
+      );
+      if (!mounted) return;
+      _cartCubit.clear();
+      await _load();
       try {
         await _printer.printReceipt(
           orderNumber: number,
           dateTime: DateTime.now(),
           lines: receiptLines,
           total: _totalOf(receiptLines),
+          orderType: orderType.name,
         );
         _message('Order #$number saved and printed.');
       } catch (e) {
         _message('Order #$number saved, but printing failed: $e');
       }
     } catch (e) {
-      _message('Checkout failed; order was not completed: $e');
+      _message('Checkout could not be confirmed: $e');
+      // Refresh stale stock/prices while preserving the cart for correction.
+      await _load();
     } finally {
       if (mounted) setState(() => _checkingOut = false);
     }
@@ -172,30 +192,33 @@ class _PosPageState extends State<PosPage> {
               i.name.toLowerCase().contains(_search.toLowerCase()),
         )
         .toList();
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Thalarana Rice & Koththu'),
-        actions: [
-          IconButton(
-            tooltip: 'Printer setup',
-            onPressed: _choosePrinter,
-            icon: const Icon(Icons.print_outlined),
-          ),
-        ],
-      ),
-      body: LayoutBuilder(
-        builder: (context, box) => Row(
-          children: [
-            Expanded(
-              flex: box.maxWidth < 850 ? 6 : 7,
-              child: _menuPanel(filtered),
-            ),
-            const VerticalDivider(width: 1),
-            SizedBox(
-              width: box.maxWidth < 850 ? 340 : 390,
-              child: _cartPanel(),
+    return BlocBuilder<CartCubit, CartState>(
+      bloc: _cartCubit,
+      builder: (context, state) => Scaffold(
+        appBar: AppBar(
+          title: const Text('Thalarana Rice & Koththu'),
+          actions: [
+            IconButton(
+              tooltip: 'Printer setup',
+              onPressed: _choosePrinter,
+              icon: const Icon(Icons.print_outlined),
             ),
           ],
+        ),
+        body: LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              Expanded(
+                flex: box.maxWidth < 850 ? 6 : 7,
+                child: _menuPanel(filtered),
+              ),
+              const VerticalDivider(width: 1),
+              SizedBox(
+                width: box.maxWidth < 850 ? 340 : 390,
+                child: _cartPanel(),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -250,7 +273,7 @@ class _PosPageState extends State<PosPage> {
               : GridView.builder(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 210,
-                    mainAxisExtent: 118,
+                    mainAxisExtent: 150,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),
@@ -260,7 +283,9 @@ class _PosPageState extends State<PosPage> {
                     return Card(
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () => _add(item),
+                        onTap: item.isSoldOut || _checkingOut
+                            ? null
+                            : () => _add(item),
                         child: Padding(
                           padding: const EdgeInsets.all(14),
                           child: Column(
@@ -284,6 +309,21 @@ class _PosPageState extends State<PosPage> {
                                   const Icon(Icons.add_circle_outline),
                                 ],
                               ),
+                              if (item.stockQuantity != null)
+                                Text(
+                                  item.isSoldOut
+                                      ? 'Sold out'
+                                      : '${item.stockQuantity} left${item.isLowStock ? ' · Low stock' : ''}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: item.isSoldOut
+                                        ? Colors.red
+                                        : item.isLowStock
+                                        ? Colors.orange.shade800
+                                        : Colors.green.shade700,
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -336,8 +376,9 @@ class _PosPageState extends State<PosPage> {
                             icon: const Icon(Icons.add_circle_outline),
                           ),
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _cart.remove(item.id)),
+                            onPressed: () => _checkingOut
+                                ? null
+                                : _cartCubit.remove(item.id),
                             icon: const Icon(Icons.delete_outline),
                           ),
                         ],
@@ -368,6 +409,27 @@ class _PosPageState extends State<PosPage> {
           ],
         ),
         const SizedBox(height: 12),
+        DropdownButtonFormField<OrderType>(
+          initialValue: _cartCubit.state.orderType,
+          decoration: const InputDecoration(
+            labelText: 'Order type',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: OrderType.takeaway,
+              child: Text('Takeaway'),
+            ),
+            DropdownMenuItem(value: OrderType.dining, child: Text('Dining')),
+            DropdownMenuItem(value: OrderType.party, child: Text('Party')),
+          ],
+          onChanged: _checkingOut
+              ? null
+              : (value) {
+                  if (value != null) _cartCubit.selectOrderType(value);
+                },
+        ),
+        const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: _payment,
           decoration: const InputDecoration(
@@ -379,7 +441,9 @@ class _PosPageState extends State<PosPage> {
             DropdownMenuItem(value: 'card', child: Text('Card')),
             DropdownMenuItem(value: 'transfer', child: Text('Bank transfer')),
           ],
-          onChanged: (v) => setState(() => _payment = v ?? 'cash'),
+          onChanged: _checkingOut
+              ? null
+              : (v) => setState(() => _payment = v ?? 'cash'),
         ),
         const SizedBox(height: 12),
         SizedBox(

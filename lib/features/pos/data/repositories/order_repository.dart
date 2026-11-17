@@ -20,11 +20,16 @@ class OrderRepository {
   OrderRepository(this._client);
   final SupabaseClient _client;
 
-  Future<int> checkout(List<CheckoutLine> lines, String paymentMethod) async {
+  Future<int> checkout(
+    List<CheckoutLine> lines,
+    String paymentMethod, {
+    required String orderType,
+  }) async {
     final result = await _client.rpc(
       'checkout_order',
       params: {
         'p_payment_method': paymentMethod,
+        'p_order_type': orderType,
         'p_items': lines.map((line) => line.toJson()).toList(),
       },
     );
