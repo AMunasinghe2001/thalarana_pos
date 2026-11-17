@@ -59,6 +59,5 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Replaced all three dropdown fields (POS order type/payment and inventory category) with shared core/widgets/pos_select_field.dart. Rounded dark menus anchor under the field, provide 56px options with icons and selected green/check state, and constrain long lists to a scrollable 340px menu.
-- Selector supports form validation, disabled states, controlled values and outside dismissal via Flutter PopupMenuButton. Narrow tablet fields ellipsize text; larger fields show a leading selected icon.
-- No SQL/backend changes. flutter analyze --no-pub: no issues. Eight selector/POS/inventory widget tests passed, including validation, selection, selected check mark, outside dismissal and tablet layouts.
+- Fixed Track stock layout in New menu item: added an 18px gap from price field, a separate rounded/bordered dark Material panel with clipped hover ink, 16px horizontal inset, compact title/helper typography and space before opening-stock input.
+- Toggle and stock validation semantics unchanged. No SQL/backend changes. flutter analyze --no-pub: no issues.

@@ -7,6 +7,26 @@ abstract final class AppTheme {
     brightness: Brightness.dark,
     useMaterial3: true,
     scaffoldBackgroundColor: const Color(0xFF131916),
+    hoverColor: posGreen.withValues(alpha: .06),
+    listTileTheme: ListTileThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+    expansionTileTheme: ExpansionTileThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      collapsedShape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+      ),
+      clipBehavior: Clip.antiAlias,
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: const Color(0xFF34453A),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      textStyle: const TextStyle(color: Color(0xFFE5ECE6), fontSize: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      waitDuration: const Duration(milliseconds: 600),
+    ),
     colorScheme: ColorScheme.fromSeed(
       seedColor: posGreen,
       brightness: Brightness.dark,

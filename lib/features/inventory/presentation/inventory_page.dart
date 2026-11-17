@@ -252,17 +252,46 @@ class _InventoryFormState extends State<_InventoryForm> {
                             : null;
                       },
                     ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Track stock'),
-                      subtitle: const Text(
-                        'Enable for drinks, cigarettes and counted items',
+                    const SizedBox(height: 18),
+                    Material(
+                      color: const Color(0xFF151C18),
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: .10),
+                        ),
                       ),
-                      value: _trackStock,
-                      onChanged: _saving
-                          ? null
-                          : (v) => setState(() => _trackStock = v),
+                      child: SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        title: const Text(
+                          'Track stock',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: const Padding(
+                          padding: EdgeInsets.only(top: 5),
+                          child: Text(
+                            'Enable for drinks, cigarettes and counted items',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.4,
+                              color: Color(0xFF99A69B),
+                            ),
+                          ),
+                        ),
+                        value: _trackStock,
+                        onChanged: _saving
+                            ? null
+                            : (v) => setState(() => _trackStock = v),
+                      ),
                     ),
+                    const SizedBox(height: 16),
                   ],
                   if (stock) ...[
                     Text(

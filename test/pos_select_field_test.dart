@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thalarana_pos/core/theme/app_theme.dart';
 import 'package:thalarana_pos/core/widgets/pos_select_field.dart';
@@ -40,6 +41,19 @@ void main() {
           ),
         ),
       );
+      final selector = find.byType(PopupMenuButton<String>);
+      final popup = tester.widget<PopupMenuButton<String>>(selector);
+      expect(popup.borderRadius, BorderRadius.circular(12));
+      expect(popup.clipBehavior, Clip.antiAlias);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(selector));
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.state<TooltipState>(find.byType(Tooltip)).ensureTooltipVisible(),
+        isFalse,
+      );
+      await mouse.removePointer();
       expect(form.currentState!.validate(), isFalse);
       await tester.pumpAndSettle();
       expect(find.text('Choose a payment'), findsOneWidget);
