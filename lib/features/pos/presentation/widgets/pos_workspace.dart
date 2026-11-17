@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../data/models/menu_models.dart';
 import '../bloc/cart_cubit.dart';
+import '../../../../core/theme/app_theme.dart';
 
 const _green = Color(0xFF26C778);
 const _panel = Color(0xFF202623);
@@ -67,23 +68,7 @@ class PosWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: ThemeData(
-      brightness: Brightness.dark,
-      useMaterial3: true,
-      scaffoldBackgroundColor: const Color(0xFF131916),
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: _green,
-        brightness: Brightness.dark,
-        primary: _green,
-        surface: _panel,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0xFF151C18),
-        isDense: true,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    ),
+    data: AppTheme.pos,
     child: Builder(
       builder: (context) => LayoutBuilder(
         builder: (context, box) {

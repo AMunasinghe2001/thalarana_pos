@@ -1,0 +1,73 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thalarana_pos/features/inventory/presentation/inventory_workspace.dart';
+import 'package:thalarana_pos/features/pos/data/models/menu_models.dart';
+
+void main() {
+  for (final size in [
+    const Size(1280, 800),
+    const Size(1024, 600),
+    const Size(800, 1280),
+  ]) {
+    testWidgets(
+      'inventory fits $size, filters stock and invokes receipt action',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        MenuItem? selected;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: InventoryWorkspace(
+              items: const [
+                MenuItem(
+                  id: 'rice',
+                  categoryId: 'food',
+                  name: 'Chicken Rice',
+                  price: 850,
+                ),
+                MenuItem(
+                  id: 'cola',
+                  categoryId: 'drinks',
+                  name: 'Cola 400ml',
+                  price: 200,
+                  stockQuantity: 3,
+                ),
+                MenuItem(
+                  id: 'coffee',
+                  categoryId: 'drinks',
+                  name: 'Iced Coffee',
+                  price: 250,
+                  stockQuantity: 0,
+                ),
+              ],
+              categories: const [
+                Category(id: 'food', name: 'Rice'),
+                Category(id: 'drinks', name: 'Beverages'),
+              ],
+              loading: false,
+              onRefresh: () {},
+              onNewItem: () {},
+              onNewCategory: () {},
+              onAddStock: (item) => selected = item,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Chicken Rice'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final filter = find.widgetWithText(ChoiceChip, 'Low stock');
+        await tester.ensureVisible(filter);
+        await tester.tap(filter);
+        await tester.pumpAndSettle();
+        expect(find.text('Cola 400ml'), findsOneWidget);
+        expect(find.text('Chicken Rice'), findsNothing);
+        expect(find.text('Iced Coffee'), findsNothing);
+        await tester.tap(find.text('Add stock'));
+        expect(selected?.id, 'cola');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

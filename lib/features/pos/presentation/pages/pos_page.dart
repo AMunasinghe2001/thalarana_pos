@@ -103,6 +103,7 @@ class _PosPageState extends State<PosPage> {
       final devices = await _printer.pairedDevices();
       if (!mounted) return;
       await showDialog<void>(
+        barrierDismissible: true,
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Paired Bluetooth printers'),
@@ -199,6 +200,7 @@ class _PosPageState extends State<PosPage> {
 
   Future<void> _discount() async {
     final cents = await showDialog<int>(
+      barrierDismissible: true,
       context: context,
       builder: (_) => DiscountDialog(
         subtotalCents: _cartCubit.state.totalCents,
@@ -211,6 +213,7 @@ class _PosPageState extends State<PosPage> {
   Future<void> _clearBill() async {
     if (_checkingOut || _cart.isEmpty) return;
     final result = await showDialog<bool>(
+      barrierDismissible: true,
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Clear current bill?'),

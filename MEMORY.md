@@ -26,6 +26,7 @@ Read this file before project work and update it after each task that changes th
 - NULL stock is untracked; zero is sold out; low-stock threshold is 5. UI blocks quantities above cached stock, server validates authoritative stock. Menu refreshes after checkout success/failure. Existing cart lines stay intact on failure; remove/re-add to use refreshed price/stock.
 - Printer service lists paired Bluetooth devices and formats 80 mm ESC/POS receipts with cut command; checkout attempts printing after order creation.
 - Inventory toolbar entry opens a tablet-friendly inventory page with search, stock/status labels, category creation, menu-item creation with optional tracked opening stock, and Add stock dialogs. All items (including unavailable ones) are listed. POS reloads on return.
+- Inventory now shares AppTheme.pos with the ordering UI: dark/green panels, category sidebar on wide tablets (chips on narrower screens), total/tracked/low/sold-out summary cards, stock filters, category-aware search and aligned price/stock/action rows. Inventory creation/receipt dialogs explicitly use the same dark theme.
 - supabase/inventory.sql adds SECURITY INVOKER add_item_stock RPC: positive integer receipts atomically increment current stock, NULL becomes tracked on first receipt, missing/denied items raise errors. Run after checkout_order.sql; remote application not confirmed. Existing RLS/privileges remain required.
 
 ## Supabase configuration — actual current behavior
@@ -58,7 +59,6 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- User screenshot now shows 26 seeded items in SQL Editor; remote seed appears applied by user, but the app shows zero visible categories/items.
-- Reproduced public-key REST reads: categories, unfiltered items, and available items all return HTTP 200 with [] and Content-Range */0. This is consistent with RLS visibility, not the availability filter; policy metadata could not be inspected remotely with public credentials.
-- Added supabase/menu_read_access.sql: SELECT grants and scoped menu SELECT policies for anon/authenticated, verification counts under anon and pg_policies listing. Does not disable RLS or grant writes; existing restrictive policies may still deny reads. Requires user execution in SQL Editor; no SQL admin connection available here.
-- README documents menu read access setup. No Dart changes or new Flutter tests in this diagnostic task. Last Flutter validation remains clean analysis and seven focused passing tests from workspace/discount task.
+- Enabled outside-click dismissal for inventory New category/New item/Add stock forms; made dismissibility explicit for printer, discount and clear-bill dialogs too.
+- Inventory forms can also dismiss during a save. An already submitted save continues; a successful completion refreshes inventory through an onSaved callback even if the form was dismissed. Mounted checks prevent closing another route after dismissal.
+- flutter analyze --no-pub reports no issues. No SQL or backend configuration changed.

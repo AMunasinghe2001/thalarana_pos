@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../pos/data/models/menu_models.dart';
 import '../../pos/data/repositories/menu_repository.dart';
 import '../data/inventory_repository.dart';
+import '../../../core/theme/app_theme.dart';
+import 'inventory_workspace.dart';
 
 class InventoryPage extends StatefulWidget {
   const InventoryPage({super.key});
@@ -15,7 +17,6 @@ class _InventoryPageState extends State<InventoryPage> {
   late final _menu = MenuRepository(Supabase.instance.client);
   List<Category> _categories = [];
   List<MenuItem> _items = [];
-  String _search = '';
   String? _error;
   bool _loading = true;
 
@@ -48,189 +49,38 @@ class _InventoryPageState extends State<InventoryPage> {
   Future<void> _open(_FormMode mode, [MenuItem? item]) async {
     final saved = await showDialog<bool>(
       context: context,
-      barrierDismissible: false,
-      builder: (_) => _InventoryForm(
-        mode: mode,
-        item: item,
-        categories: _categories,
-        repository: _repository,
+      barrierDismissible: true,
+      builder: (_) => Theme(
+        data: AppTheme.pos,
+        child: _InventoryForm(
+          mode: mode,
+          item: item,
+          categories: _categories,
+          repository: _repository,
+          onSaved: () {
+            if (mounted) _load();
+          },
+        ),
       ),
     );
     if (saved == true && mounted) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Saved successfully')));
-      await _load();
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final filtered = _items
-        .where(
-          (item) => item.name.toLowerCase().contains(_search.toLowerCase()),
-        )
-        .toList();
-    return Scaffold(
-      backgroundColor: const Color(0xFFF7F5EF),
-      appBar: AppBar(
-        title: const Text('Inventory & menu'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                FilledButton.icon(
-                  onPressed: _loading || _error != null
-                      ? null
-                      : () => _open(_FormMode.item),
-                  icon: const Icon(Icons.add),
-                  label: const Text('New item'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _loading || _error != null
-                      ? null
-                      : () => _open(_FormMode.category),
-                  icon: const Icon(Icons.create_new_folder_outlined),
-                  label: const Text('New category'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Add menu items, then receive stock using Add stock. Food without stock tracking stays unlimited.',
-              style: TextStyle(color: Color(0xFF67746A)),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              onChanged: (v) => setState(() => _search = v),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Search inventory',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_error!, textAlign: TextAlign.center),
-                          TextButton(
-                            onPressed: _load,
-                            child: const Text('Retry'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : filtered.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No items yet. Create a category, then add your first item.',
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, index) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final item = filtered[index];
-                        final category =
-                            _categories
-                                .where((c) => c.id == item.categoryId)
-                                .firstOrNull
-                                ?.name ??
-                            'Uncategorised';
-                        return Card(
-                          color: Colors.white,
-                          elevation: 0,
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: item.isSoldOut
-                                        ? Colors.red.shade50
-                                        : const Color(0xFFF0F2E8),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: Icon(
-                                    Icons.inventory_2_outlined,
-                                    color: item.isSoldOut
-                                        ? Colors.red
-                                        : const Color(0xFF59734B),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.name,
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Text(
-                                        '$category · Rs. ${item.price.toStringAsFixed(2)}${item.isAvailable ? '' : ' · Unavailable'}',
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Text(
-                                        item.stockQuantity == null
-                                            ? 'Stock not tracked'
-                                            : '${item.stockQuantity} in stock${item.isLowStock ? ' · Low stock' : ''}',
-                                        style: TextStyle(
-                                          color: item.isSoldOut
-                                              ? Colors.red
-                                              : item.isLowStock
-                                              ? Colors.orange.shade800
-                                              : Colors.green.shade700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                FilledButton.tonalIcon(
-                                  onPressed: () => _open(_FormMode.stock, item),
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('Add stock'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => InventoryWorkspace(
+    items: _items,
+    categories: _categories,
+    loading: _loading,
+    error: _error,
+    onRefresh: _load,
+    onNewItem: () => _open(_FormMode.item),
+    onNewCategory: () => _open(_FormMode.category),
+    onAddStock: (item) => _open(_FormMode.stock, item),
+  );
 }
 
 enum _FormMode { category, item, stock }
@@ -240,11 +90,13 @@ class _InventoryForm extends StatefulWidget {
     required this.mode,
     required this.categories,
     required this.repository,
+    required this.onSaved,
     this.item,
   });
   final _FormMode mode;
   final List<Category> categories;
   final InventoryRepository repository;
+  final VoidCallback onSaved;
   final MenuItem? item;
   @override
   State<_InventoryForm> createState() => _InventoryFormState();
@@ -290,6 +142,7 @@ class _InventoryFormState extends State<_InventoryForm> {
             int.parse(_quantity.text.trim()),
           );
       }
+      widget.onSaved();
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -308,7 +161,7 @@ class _InventoryFormState extends State<_InventoryForm> {
     final stock = widget.mode == _FormMode.stock;
     final item = widget.mode == _FormMode.item;
     return PopScope(
-      canPop: !_saving,
+      canPop: true,
       child: AlertDialog(
         title: Text(
           stock
@@ -341,6 +194,7 @@ class _InventoryFormState extends State<_InventoryForm> {
                   if (item) ...[
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _category,
                       decoration: const InputDecoration(
                         labelText: 'Category',

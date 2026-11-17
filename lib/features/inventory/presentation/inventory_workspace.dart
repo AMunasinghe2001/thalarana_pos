@@ -1,0 +1,502 @@
+import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../pos/data/models/menu_models.dart';
+
+enum _StockFilter { all, tracked, low, soldOut, untracked }
+
+class InventoryWorkspace extends StatefulWidget {
+  const InventoryWorkspace({
+    super.key,
+    required this.items,
+    required this.categories,
+    required this.loading,
+    required this.onRefresh,
+    required this.onNewItem,
+    required this.onNewCategory,
+    required this.onAddStock,
+    this.error,
+  });
+  final List<MenuItem> items;
+  final List<Category> categories;
+  final bool loading;
+  final String? error;
+  final VoidCallback onRefresh, onNewItem, onNewCategory;
+  final ValueChanged<MenuItem> onAddStock;
+  @override
+  State<InventoryWorkspace> createState() => _InventoryWorkspaceState();
+}
+
+class _InventoryWorkspaceState extends State<InventoryWorkspace> {
+  String _search = '';
+  String? _category;
+  _StockFilter _stock = _StockFilter.all;
+  bool _matches(MenuItem item) => switch (_stock) {
+    _StockFilter.all => true,
+    _StockFilter.tracked => item.stockQuantity != null,
+    _StockFilter.low => item.isLowStock,
+    _StockFilter.soldOut => item.isSoldOut,
+    _StockFilter.untracked => item.stockQuantity == null,
+  };
+  String _categoryName(MenuItem item) =>
+      widget.categories
+          .where((c) => c.id == item.categoryId)
+          .firstOrNull
+          ?.name ??
+      'Uncategorised';
+  Widget _panel(Widget child) => Container(
+    decoration: BoxDecoration(
+      color: AppTheme.posPanel,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: Colors.white.withValues(alpha: .06)),
+    ),
+    child: child,
+  );
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.pos,
+    child: Builder(
+      builder: (context) => LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 950;
+          final filtered = widget.items
+              .where(
+                (i) =>
+                    (_category == null || i.categoryId == _category) &&
+                    _matches(i) &&
+                    '${i.name} ${_categoryName(i)}'.toLowerCase().contains(
+                      _search.toLowerCase(),
+                    ),
+              )
+              .toList();
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text(
+                'INVENTORY & MENU',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                ),
+              ),
+              actions: [
+                if (box.maxWidth > 650)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: Center(
+                      child: Text(
+                        'THALARANA POS',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF8F9E94),
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'Refresh inventory',
+                  onPressed: widget.loading ? null : widget.onRefresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+                const SizedBox(width: 12),
+              ],
+            ),
+            body: Padding(
+              padding: EdgeInsets.all(wide ? 16 : 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (wide) ...[
+                    SizedBox(
+                      width: 220,
+                      child: _panel(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.all(18),
+                              child: Text(
+                                'CATEGORIES',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF9CAB9F),
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                            ),
+                            _categoryTile(null, 'All items'),
+                            Expanded(
+                              child: ListView(
+                                children: widget.categories
+                                    .map((c) => _categoryTile(c.id, c.name))
+                                    .toList(),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: OutlinedButton.icon(
+                                onPressed:
+                                    widget.loading || widget.error != null
+                                    ? null
+                                    : widget.onNewCategory,
+                                icon: const Icon(
+                                  Icons.create_new_folder_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('New category'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            const Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Your inventory',
+                                  style: TextStyle(
+                                    fontSize: 25,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(height: 5),
+                                Text(
+                                  'Manage your menu and receive new stock.',
+                                  style: TextStyle(
+                                    color: Color(0xFF99A69B),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              children: [
+                                if (!wide)
+                                  OutlinedButton.icon(
+                                    onPressed:
+                                        widget.loading || widget.error != null
+                                        ? null
+                                        : widget.onNewCategory,
+                                    icon: const Icon(
+                                      Icons.create_new_folder_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('New category'),
+                                  ),
+                                FilledButton.icon(
+                                  onPressed:
+                                      widget.loading || widget.error != null
+                                      ? null
+                                      : widget.onNewItem,
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('New item'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            _stat(
+                              'Total items',
+                              widget.items.length,
+                              Icons.inventory_2_outlined,
+                              AppTheme.posGreen,
+                            ),
+                            _stat(
+                              'Tracked',
+                              widget.items
+                                  .where((i) => i.stockQuantity != null)
+                                  .length,
+                              Icons.track_changes,
+                              Colors.lightBlueAccent,
+                            ),
+                            _stat(
+                              'Low stock',
+                              widget.items.where((i) => i.isLowStock).length,
+                              Icons.warning_amber_rounded,
+                              Colors.orangeAccent,
+                            ),
+                            _stat(
+                              'Sold out',
+                              widget.items.where((i) => i.isSoldOut).length,
+                              Icons.remove_shopping_cart_outlined,
+                              Colors.redAccent,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          onChanged: (value) => setState(() => _search = value),
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search),
+                            hintText: 'Search items or categories…',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (!wide)
+                          SizedBox(
+                            height: 48,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              children: [
+                                _categoryChip(null, 'All items'),
+                                ...widget.categories.map(
+                                  (c) => _categoryChip(c.id, c.name),
+                                ),
+                              ],
+                            ),
+                          ),
+                        SizedBox(
+                          height: 48,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: _StockFilter.values
+                                .map(
+                                  (filter) => Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(switch (filter) {
+                                        _StockFilter.all => 'All stock',
+                                        _StockFilter.tracked => 'Tracked',
+                                        _StockFilter.low => 'Low stock',
+                                        _StockFilter.soldOut => 'Sold out',
+                                        _StockFilter.untracked => 'Not tracked',
+                                      }),
+                                      selected: _stock == filter,
+                                      onSelected: (_) =>
+                                          setState(() => _stock = filter),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            '${filtered.length} items shown',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF9CAB9F),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: widget.loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : widget.error != null
+                              ? Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        widget.error!,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      TextButton(
+                                        onPressed: widget.onRefresh,
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : filtered.isEmpty
+                              ? Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.inventory_2_outlined,
+                                        size: 44,
+                                        color: Colors.grey,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        widget.items.isEmpty
+                                            ? 'Create your first category and menu item.'
+                                            : 'No items match these filters.',
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : ListView.separated(
+                                  itemCount: filtered.length,
+                                  separatorBuilder: (_, index) =>
+                                      const SizedBox(height: 8),
+                                  itemBuilder: (_, index) =>
+                                      _itemRow(filtered[index], wide),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _categoryTile(String? id, String name) => ListTile(
+    selected: _category == id,
+    selectedColor: AppTheme.posGreen,
+    selectedTileColor: AppTheme.posGreen.withValues(alpha: .12),
+    leading: Icon(id == null ? Icons.apps : Icons.restaurant_menu, size: 20),
+    title: Text(name, style: const TextStyle(fontSize: 13)),
+    trailing: Text(
+      '${id == null ? widget.items.length : widget.items.where((i) => i.categoryId == id).length}',
+      style: const TextStyle(fontSize: 11),
+    ),
+    onTap: () => setState(() => _category = id),
+  );
+  Widget _categoryChip(String? id, String name) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(name),
+      selected: _category == id,
+      onSelected: (_) => setState(() => _category = id),
+    ),
+  );
+  Widget _stat(String label, int count, IconData icon, Color color) => _panel(
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$count',
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                label,
+                style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _itemRow(MenuItem item, bool wide) {
+    final color = item.isSoldOut
+        ? Colors.redAccent
+        : item.isLowStock
+        ? Colors.orangeAccent
+        : AppTheme.posGreen;
+    final stock = item.stockQuantity == null
+        ? 'Not tracked'
+        : item.isSoldOut
+        ? 'Sold out'
+        : '${item.stockQuantity} in stock';
+    return _panel(
+      Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            if (wide) ...[
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.inventory_2_outlined, color: color),
+              ),
+              const SizedBox(width: 14),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '${_categoryName(item)}${item.isAvailable ? '' : ' · Unavailable'}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF99A69B),
+                    ),
+                  ),
+                  if (!wide) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Rs. ${item.price.toStringAsFixed(2)} · $stock',
+                      style: TextStyle(fontSize: 12, color: color),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (wide) ...[
+              SizedBox(
+                width: 110,
+                child: Text(
+                  'Rs. ${item.price.toStringAsFixed(2)}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              SizedBox(
+                width: 120,
+                child: Text(
+                  stock,
+                  style: TextStyle(color: color, fontSize: 12),
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: () => widget.onAddStock(item),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.posGreen.withValues(alpha: .12),
+                foregroundColor: AppTheme.posGreen,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                minimumSize: const Size(44, 44),
+              ),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add stock'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
