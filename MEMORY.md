@@ -1,6 +1,6 @@
 # Thalarana POS — project memory
 
-Last updated: 2026-11-17 (Asia/Colombo).
+Last updated: 2026-11-18 (Asia/Colombo).
 
 ## Working agreement
 
@@ -19,6 +19,8 @@ Read this file before project work and update it after each task that changes th
 - Auth UI: cream/orange/dark-green tablet layout, vector food illustration, sign-in, create-account mode with password confirmation, email confirmation messaging, password reset email request.
 - Account creation returns to sign-in; an immediate registration session is signed out to preserve this workflow.
 - POS: category filters, search, menu grid, cart quantity/remove controls, subtotal/total, payment method and Takeaway/Dining/Party selector. CartCubit owns immutable cart/order-type state and totals in integer cents.
+- Ordering UI now uses dark/green three-column tablet workspace: expandable category/item sidebar, large searchable icon cards, bill with quantity/remove controls and totals. Below 950 logical pixels uses Menu/Bill tabs and category drawer. Schema has no photo field; cards use category artwork/icons.
+- Cart supports validated fixed-rupee discount; UI can convert percentages to a fixed amount at the current subtotal, rounded to cents. Discount clamps when subtotal falls and resets on clear. Updated checkout SQL adds orders.discount_amount, accepts p_discount_amount, validates bounds, stores net total, retains gross order-item subtotals. Receipts show subtotal/discount/net total. SQL requires reapplication; not remotely executed.
 - Repositories read categories/items and call checkout_order RPC.
 - supabase/checkout_order.sql is an atomic migration adding orders.order_type and nullable items.stock_quantity, replacing the old RPC with locked stock validation/deduction, current-menu-price validation and transactional order/line writes. Returns order_number; remote deployment is not confirmed.
 - NULL stock is untracked; zero is sold out; low-stock threshold is 5. UI blocks quantities above cached stock, server validates authoritative stock. Menu refreshes after checkout success/failure. Existing cart lines stay intact on failure; remove/re-add to use refreshed price/stock.
@@ -56,6 +58,7 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Added sample_data.sql and matching sample_menu.json/seed_sample_menu.ps1: 7 categories, 26 items with illustrative LKR prices, untracked cooked meals and tracked drinks/short eats/desserts/cigarettes. Low and zero stock examples included. Existing matching prices/stock are preserved on rerun; no demo sales inserted.
-- Attempted authorized REST seeding using local publishable configuration. Initial reads returned no visible categories/items; first category INSERT failed HTTP 401. No successful inserts confirmed; remote seed was not applied. Run sample_data.sql via SQL Editor after schema migrations. No access policies changed.
-- Last code validation remains flutter analyze clean and two cart tests passing from inventory implementation. This task adds seed/docs only; dataset consistency checked separately.
+- User screenshot now shows 26 seeded items in SQL Editor; remote seed appears applied by user, but the app shows zero visible categories/items.
+- Reproduced public-key REST reads: categories, unfiltered items, and available items all return HTTP 200 with [] and Content-Range */0. This is consistent with RLS visibility, not the availability filter; policy metadata could not be inspected remotely with public credentials.
+- Added supabase/menu_read_access.sql: SELECT grants and scoped menu SELECT policies for anon/authenticated, verification counts under anon and pg_policies listing. Does not disable RLS or grant writes; existing restrictive policies may still deny reads. Requires user execution in SQL Editor; no SQL admin connection available here.
+- README documents menu read access setup. No Dart changes or new Flutter tests in this diagnostic task. Last Flutter validation remains clean analysis and seven focused passing tests from workspace/discount task.

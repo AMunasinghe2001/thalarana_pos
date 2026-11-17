@@ -1,0 +1,105 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thalarana_pos/features/pos/data/models/menu_models.dart';
+import 'package:thalarana_pos/features/pos/presentation/bloc/cart_cubit.dart';
+import 'package:thalarana_pos/features/pos/presentation/widgets/pos_workspace.dart';
+import 'package:thalarana_pos/features/pos/presentation/widgets/discount_dialog.dart';
+
+void main() {
+  const item = MenuItem(
+    id: 'rice',
+    categoryId: 'food',
+    name: 'Chicken Fried Rice',
+    price: 850,
+  );
+  for (final size in [
+    const Size(1280, 800),
+    const Size(1024, 600),
+    const Size(800, 1280),
+  ]) {
+    testWidgets('workspace fits $size and exposes item selection', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var added = 0;
+      final state = CartState(
+        lines: {'rice': (item: item, quantity: 1)},
+        discountCents: 5000,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PosWorkspace(
+            categories: const [Category(id: 'food', name: 'Fried Rice')],
+            items: const [item],
+            cart: state,
+            loading: false,
+            busy: false,
+            categoryId: null,
+            search: '',
+            payment: 'cash',
+            onCategory: (_) {},
+            onSearch: (_) {},
+            onAdd: (_) => added++,
+            onDecrease: (_) {},
+            onRemove: (_) {},
+            onClear: () {},
+            onDiscount: () {},
+            onOrderType: (_) {},
+            onPayment: (_) {},
+            onCheckout: () {},
+            onInventory: () {},
+            onPrinter: () {},
+            onRefresh: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chicken Fried Rice').first);
+      expect(added, 1);
+      if (size.width < 950) {
+        await tester.tap(find.text('Bill (1)'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Rs. 800.00'), findsOneWidget);
+      expect(find.byTooltip('Remove item'), findsOneWidget);
+    });
+  }
+
+  testWidgets(
+    'percentage discount rounds to cents and returns a fixed amount',
+    (tester) async {
+      int? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  result = await showDialog<int>(
+                    context: context,
+                    builder: (_) => const DiscountDialog(
+                      subtotalCents: 10005,
+                      discountCents: 0,
+                    ),
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '10');
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(result, 1001);
+    },
+  );
+}

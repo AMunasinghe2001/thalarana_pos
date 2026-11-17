@@ -29,8 +29,8 @@ The low-stock UI threshold is 5 units. To enable tracking, set a specific item's
 `stock_quantity` to a nonnegative integer in Table Editor. Set it to NULL to
 disable tracking. No categories are automatically assigned stock values.
 
-The RPC accepts `p_payment_method`, `p_items`, and `p_order_type` (defaults to
-`takeaway`). It locks items in UUID order, validates all lines and current prices,
+The RPC accepts `p_payment_method`, `p_items`, `p_order_type` (defaults to
+`takeaway`), and `p_discount_amount` (defaults to zero). It locks items in UUID order, validates all lines and current prices,
 checks stock, writes the order and lines, and deducts stock in one transaction.
 Any failure rolls back the whole transaction, including stock changes. It returns
 the order number as before. Menu prices changed since loading require a retry
@@ -100,6 +100,38 @@ the first category insert. The SQL Editor path is required with current access;
 no permissions were changed. No sample orders are inserted into sales history.
 
 ## Project folders
+
+## Tablet ordering workspace and discounts
+
+If SQL Editor shows menu records but the POS has zero categories/items, run
+`supabase/menu_read_access.sql`. It grants only menu SELECT access and creates
+read policies for anon/authenticated clients, because login is currently bypassed.
+It verifies visible row counts as anon and lists existing policies for diagnosis.
+It does not grant inventory writes or checkout permissions. Existing restrictive
+policies may still deny reads; review them if the verification counts remain zero.
+The menu including stock is publicly readable after applying this script.
+
+The POS now uses a dark three-column workspace: expandable categories and their
+items on the left, searchable large item cards in the middle, and the editable
+bill on the right. At widths below 950 logical pixels, Menu/Bill tabs and a
+category drawer keep controls accessible. Category icons are used for item art;
+the current schema has no product photo field.
+
+Choose **Add discount** to apply a fixed rupee amount or a percentage of the
+current subtotal. Percentages are converted to a fixed amount rounded to cents;
+later quantity changes retain that amount, capped at the new subtotal. Removing
+all items or clearing the bill removes the discount. New order/Clear bill asks
+for confirmation before discarding items. Order type and payment method remain
+available above the bill.
+
+Run the updated `supabase/checkout_order.sql` again before checking out with this
+app version. It adds `orders.discount_amount`, replaces the previous RPC overload,
+validates the discount against the subtotal, and persists `total_amount` as the
+discounted amount. `order_items.subtotal` remains the gross line amount. Receipts
+include subtotal, discount and payable total. This SQL update has not been
+applied remotely in this session.
+
+## Folder layout
 
 ```text
 lib/

@@ -4,6 +4,9 @@ begin;
 
 alter table public.orders add column if not exists order_type text not null default 'takeaway';
 alter table public.items add column if not exists stock_quantity integer default null;
+alter table public.orders add column if not exists discount_amount numeric(10,2) not null default 0;
+alter table public.orders drop constraint if exists orders_discount_amount_check;
+alter table public.orders add constraint orders_discount_amount_check check (discount_amount >= 0);
 alter table public.orders drop constraint if exists orders_order_type_check;
 alter table public.orders add constraint orders_order_type_check check (order_type in ('takeaway', 'dining', 'party'));
 alter table public.items drop constraint if exists items_stock_quantity_check;
@@ -11,11 +14,13 @@ alter table public.items add constraint items_stock_quantity_check check (stock_
 
 -- Remove the old overload so old clients cannot bypass stock deduction.
 drop function if exists public.checkout_order(text, jsonb);
+drop function if exists public.checkout_order(text, jsonb, text);
 
 create or replace function public.checkout_order(
   p_payment_method text,
   p_items jsonb,
-  p_order_type text default 'takeaway'
+  p_order_type text default 'takeaway',
+  p_discount_amount numeric default 0
 ) returns integer
 language plpgsql
 security invoker
@@ -67,8 +72,12 @@ begin
     v_total := v_total + v_item.price * v_line.quantity;
   end loop;
 
-  insert into public.orders(total_amount, payment_method, status, order_type)
-    values (v_total, p_payment_method, 'completed', p_order_type)
+  if p_discount_amount is null or p_discount_amount < 0 or p_discount_amount > v_total
+    or p_discount_amount <> round(p_discount_amount, 2) then
+    raise exception 'Discount must be between zero and subtotal, with at most 2 decimals';
+  end if;
+  insert into public.orders(total_amount, payment_method, status, order_type, discount_amount)
+    values (v_total - p_discount_amount, p_payment_method, 'completed', p_order_type, p_discount_amount)
     returning id, order_number into v_order_id, v_number;
 
   for v_line in select * from jsonb_to_recordset(p_items)

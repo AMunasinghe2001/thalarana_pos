@@ -3,6 +3,29 @@ import 'package:thalarana_pos/features/pos/data/models/menu_models.dart';
 import 'package:thalarana_pos/features/pos/presentation/bloc/cart_cubit.dart';
 
 void main() {
+  test('discount cannot exceed subtotal and clamps after removal', () async {
+    final cart = CartCubit();
+    const item = MenuItem(
+      id: 'rice',
+      categoryId: 'food',
+      name: 'Rice',
+      price: 100,
+    );
+    cart.add(item);
+    cart.add(item);
+    expect(cart.setDiscount(-1), isFalse);
+    expect(cart.setDiscount(20001), isFalse);
+    expect(cart.setDiscount(15000), isTrue);
+    expect(cart.state.payableCents, 5000);
+    cart.selectOrderType(OrderType.dining);
+    expect(cart.state.discountCents, 15000);
+    cart.decrease(item.id);
+    expect(cart.state.discountCents, 10000);
+    expect(cart.state.payableCents, 0);
+    cart.clear();
+    expect(cart.state.discountCents, 0);
+    await cart.close();
+  });
   test(
     'tracked stock caps quantity and is reusable after removing a line',
     () async {

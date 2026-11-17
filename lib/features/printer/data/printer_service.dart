@@ -24,6 +24,7 @@ class PrinterService {
     required List<ReceiptLine> lines,
     required double total,
     String orderType = 'takeaway',
+    double discount = 0,
   }) async {
     if (!await isConnected) throw StateError('Connect a paired printer first.');
     final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
@@ -70,6 +71,10 @@ class PrinterService {
       );
     }
     bytes.addAll(generator.text('--------------------------------'));
+    bytes.addAll(
+      generator.text('Subtotal: ${(total + discount).toStringAsFixed(2)}'),
+    );
+    bytes.addAll(generator.text('Discount: ${discount.toStringAsFixed(2)}'));
     bytes.addAll(
       generator.row([
         PosColumn(text: 'TOTAL', width: 6, styles: const PosStyles(bold: true)),

@@ -24,12 +24,14 @@ class OrderRepository {
     List<CheckoutLine> lines,
     String paymentMethod, {
     required String orderType,
+    int discountCents = 0,
   }) async {
     final result = await _client.rpc(
       'checkout_order',
       params: {
         'p_payment_method': paymentMethod,
         'p_order_type': orderType,
+        'p_discount_amount': discountCents / 100,
         'p_items': lines.map((line) => line.toJson()).toList(),
       },
     );
