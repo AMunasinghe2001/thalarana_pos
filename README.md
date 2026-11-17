@@ -56,6 +56,51 @@ check order history after a network timeout before retrying a sale.
 
 ## Feature folders
 
+## Adding items and receiving stock
+
+1. Apply `supabase/checkout_order.sql` first, then `supabase/inventory.sql` in
+   Supabase SQL Editor. The second file installs the atomic `add_item_stock` RPC.
+2. Restart the app and choose **Inventory** in the POS toolbar.
+3. Choose **New category** (e.g. Beverages), then **New item**. Enter the name,
+   category and selling price. Enable **Track stock** and enter opening stock
+   for counted items; leave it disabled for made-to-order food.
+4. On any item choose **Add stock**, enter the received quantity, and save.
+   This adds to current stock. On an untracked item it explicitly enables
+   tracking starting with the entered quantity. Zero opening stock is allowed;
+   subsequent stock receipts must be positive whole numbers.
+5. Return to POS; categories/menu/stock refresh automatically.
+
+Inventory lists all items, including unavailable ones. Receipt additions use an
+atomic SQL increment so concurrent checkouts and receipts do not overwrite each
+other's stock counts. Existing RLS and caller privileges apply: SELECT/INSERT on
+categories/items for creation, and SELECT/UPDATE on items for stock receipts.
+No database permissions are broadened by the script. SQL has not been applied
+remotely; if saving is denied, configure access policies for your intended staff
+role in Supabase. Login remains bypassed as previously requested.
+
+After an interrupted save, refresh inventory before submitting again; stock
+receipt retry idempotency and a stock movement audit ledger are not implemented.
+
+## Source layout
+
+## Sample menu
+
+Apply `supabase/sample_data.sql` in Supabase SQL Editor after the schema
+migrations. It inserts 7 categories and 26 realistic Sri Lankan shop menu entries
+with illustrative LKR prices. Re-running preserves existing matching records.
+Food is untracked; short eats, bottled drinks, desserts and cigarettes have
+opening stock. Two low-stock examples and a sold-out iced coffee demonstrate UI
+states. These are demo values, not current price recommendations.
+
+`supabase/sample_menu.json` is the equivalent seed dataset for
+`supabase/seed_sample_menu.ps1`. The REST script reads local `.env` and preserves
+existing records; use it only when the configured caller has INSERT/SELECT
+permissions. The attempted seed in this session was rejected with HTTP 401 on
+the first category insert. The SQL Editor path is required with current access;
+no permissions were changed. No sample orders are inserted into sales history.
+
+## Project folders
+
 ```text
 lib/
   core/       # shared config, theme, reusable widgets

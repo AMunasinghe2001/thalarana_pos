@@ -23,6 +23,8 @@ Read this file before project work and update it after each task that changes th
 - supabase/checkout_order.sql is an atomic migration adding orders.order_type and nullable items.stock_quantity, replacing the old RPC with locked stock validation/deduction, current-menu-price validation and transactional order/line writes. Returns order_number; remote deployment is not confirmed.
 - NULL stock is untracked; zero is sold out; low-stock threshold is 5. UI blocks quantities above cached stock, server validates authoritative stock. Menu refreshes after checkout success/failure. Existing cart lines stay intact on failure; remove/re-add to use refreshed price/stock.
 - Printer service lists paired Bluetooth devices and formats 80 mm ESC/POS receipts with cut command; checkout attempts printing after order creation.
+- Inventory toolbar entry opens a tablet-friendly inventory page with search, stock/status labels, category creation, menu-item creation with optional tracked opening stock, and Add stock dialogs. All items (including unavailable ones) are listed. POS reloads on return.
+- supabase/inventory.sql adds SECURITY INVOKER add_item_stock RPC: positive integer receipts atomically increment current stock, NULL becomes tracked on first receipt, missing/denied items raise errors. Run after checkout_order.sql; remote application not confirmed. Existing RLS/privileges remain required.
 
 ## Supabase configuration — actual current behavior
 
@@ -54,6 +56,6 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Implemented order types, CartCubit, tracked-stock indicators/limits, RPC order-type parameter and receipt order type.
-- Prepared atomic SQL migration with row locking, nonnegative stock constraints, duplicate/invalid line rejection, current price checks, and rollback on insufficient stock or denied stock updates. SECURITY INVOKER preserves existing RLS permissions; callers need items UPDATE privileges for tracked items. No remote migration applied.
-- README contains deployment/access notes and database verification scenarios. flutter analyze and two focused cart tests passed.
+- Added sample_data.sql and matching sample_menu.json/seed_sample_menu.ps1: 7 categories, 26 items with illustrative LKR prices, untracked cooked meals and tracked drinks/short eats/desserts/cigarettes. Low and zero stock examples included. Existing matching prices/stock are preserved on rerun; no demo sales inserted.
+- Attempted authorized REST seeding using local publishable configuration. Initial reads returned no visible categories/items; first category INSERT failed HTTP 401. No successful inserts confirmed; remote seed was not applied. Run sample_data.sql via SQL Editor after schema migrations. No access policies changed.
+- Last code validation remains flutter analyze clean and two cart tests passing from inventory implementation. This task adds seed/docs only; dataset consistency checked separately.

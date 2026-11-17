@@ -6,6 +6,7 @@ import '../../data/models/menu_models.dart';
 import '../../data/repositories/menu_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../bloc/cart_cubit.dart';
+import '../../../inventory/presentation/inventory_page.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -198,6 +199,20 @@ class _PosPageState extends State<PosPage> {
         appBar: AppBar(
           title: const Text('Thalarana Rice & Koththu'),
           actions: [
+            TextButton.icon(
+              onPressed: _checkingOut
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const InventoryPage(),
+                        ),
+                      );
+                      if (mounted) await _load();
+                    },
+              icon: const Icon(Icons.inventory_2_outlined),
+              label: const Text('Inventory'),
+            ),
             IconButton(
               tooltip: 'Printer setup',
               onPressed: _choosePrinter,

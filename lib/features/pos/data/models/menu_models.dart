@@ -13,11 +13,13 @@ class MenuItem {
     required this.name,
     required this.price,
     this.stockQuantity,
+    this.isAvailable = true,
   });
   final String id;
   final String categoryId;
   final String name;
   final double price;
+  final bool isAvailable;
 
   /// Null means stock is not tracked; zero means sold out.
   final int? stockQuantity;
@@ -30,5 +32,6 @@ class MenuItem {
     name: json['name'] as String,
     price: (json['price'] as num).toDouble(),
     stockQuantity: (json['stock_quantity'] as num?)?.toInt(),
+    isAvailable: json['is_available'] as bool? ?? true,
   );
 }
