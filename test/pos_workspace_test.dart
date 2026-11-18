@@ -27,6 +27,8 @@ void main() {
       var added = 0;
       var cashDrawerOpened = 0;
       var adminOpened = 0;
+      var refreshed = 0;
+      var printerOpened = 0;
       final state = CartState(
         lines: {'rice': (item: item, quantity: 1)},
         discountCents: 5000,
@@ -54,9 +56,8 @@ void main() {
             onOrderType: (_) {},
             onPayment: (_) {},
             onCheckout: () {},
-            onInventory: () {},
-            onPrinter: () {},
-            onRefresh: () {},
+            onPrinter: () => printerOpened++,
+            onRefresh: () => refreshed++,
             onCashDrawer: () => cashDrawerOpened++,
             onAdmin: () => adminOpened++,
           ),
@@ -74,6 +75,15 @@ void main() {
       expect(cashDrawerOpened, 1);
       expect(adminOpened, 1);
       expect(find.text('Reports'), findsNothing);
+      expect(find.text('Inventory'), findsNothing);
+      expect(find.byTooltip('Inventory'), findsNothing);
+      final refresh = find.widgetWithIcon(IconButton, Icons.refresh);
+      final printer = find.widgetWithIcon(IconButton, Icons.print_outlined);
+      expect(tester.getRect(refresh).right, tester.getRect(printer).left);
+      await tester.tap(refresh);
+      await tester.tap(printer);
+      expect(refreshed, 1);
+      expect(printerOpened, 1);
       expect(find.byIcon(Icons.coffee_rounded), findsWidgets);
       await tester.tap(find.text('Chicken Fried Rice').first);
       expect(added, 1);

@@ -60,7 +60,7 @@ check order history after a network timeout before retrying a sale.
 
 1. Apply `supabase/checkout_order.sql` first, then `supabase/inventory.sql` in
    Supabase SQL Editor. The second file installs the atomic `add_item_stock` RPC.
-2. Restart the app and choose **Inventory** in the POS toolbar.
+2. Restart the app and choose **Admin → PIN → Inventory & Menu**.
 3. Choose **New category** (e.g. Beverages), then **New item**. Enter the name,
    category and selling price. Enable **Track stock** and enter opening stock
    for counted items; leave it disabled for made-to-order food.
@@ -217,7 +217,7 @@ entries to anyone with the public key. Replace development grants/policies with
 approved staff authorization before production. Neither migration has been
 applied remotely by the coding agent.
 
-Open **Admin** from the POS toolbar and enter the admin PIN. Today,
+Open **Admin → Sales & Accounts** from the POS toolbar after entering the admin PIN. Today,
 This week, This month and This year reset the range to the current Sri Lankan
 calendar period; Choose day/week/month/year selects a date in a historical period,
 arrows move between periods, and Custom range accepts an inclusive start/end.
@@ -300,7 +300,8 @@ access; use staff-only policies in production. No remote SQL was applied here.
 **Cash Drawer** opens the cashier's daily summary directly without a PIN. Select
 a business date, use previous/next arrows, press Today to return to the current
 day, or Refresh for new orders. The separate **Admin** navbar action requires a
-PIN and opens historical Sales & Accounts and income/expense management. The
+PIN and opens Admin Home, with separate Sales & Accounts, Order History and
+Inventory & Menu cards. The
 cash drawer has no link into the admin page. The old Reports label is removed.
 
 The cream grand-total panel, orange accents and dark-green cards show cash,
@@ -326,10 +327,16 @@ unverified.
 
 ## Admin PIN navigation gate
 
-Inventory and Admin navbar actions require a four-digit PIN via the
+The POS Admin navbar action requires a four-digit PIN via the
 reusable `showAdminPasscodeDialog(context)`. Billing and Cash Drawer stay open without a PIN.
 Each fresh entry from POS prompts again; there is no permanently unlocked admin
-flag. Sales & Accounts is reached directly through the protected Admin route;
+flag. Admin Home is the protected entry, with independent Sales & Accounts,
+Order History and Inventory & Menu sections. Back from any section returns to
+Admin Home; Back to POS ends the visit. Sections do not prompt for the PIN again
+within that visit. Leaving Admin reloads the POS menu to include inventory changes.
+Inventory is reached only through Admin Home; there is no POS toolbar or overflow-menu shortcut.
+Refresh and Printer setup remain adjacent on the POS toolbar. Sales & Accounts no
+longer links to Order History;
 there is no unguarded link from Cash Drawer. Cancel, Back and outside dismissal
 leave the user on POS. Repeated navbar
 taps cannot stack multiple PIN prompts.
@@ -358,7 +365,7 @@ development backend only, `order_history_access_development.sql` supplies sales
 and receipt-line read access to public-key callers. Replace it with approved
 staff RLS in production. No remote migration was applied by the agent.
 
-Open **Admin (PIN) → Order History** (history icon on smaller screens). Cash
+Open **Admin (PIN) → Admin Home → Order History**. Cash
 Drawer has no link to this page. Like Business Overview, Today/This week/This
 month/This year presets reset to the current Sri Lankan calendar period.
 Previous/Next period arrows move through historical days, Monday–Sunday weeks,

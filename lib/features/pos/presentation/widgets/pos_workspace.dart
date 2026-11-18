@@ -31,7 +31,6 @@ class PosWorkspace extends StatelessWidget {
     required this.onOrderType,
     required this.onPayment,
     required this.onCheckout,
-    required this.onInventory,
     required this.onPrinter,
     required this.onRefresh,
     this.error,
@@ -49,12 +48,7 @@ class PosWorkspace extends StatelessWidget {
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
   final ValueChanged<MenuItem> onAdd;
   final ValueChanged<OrderType> onOrderType;
-  final VoidCallback onClear,
-      onDiscount,
-      onCheckout,
-      onInventory,
-      onPrinter,
-      onRefresh;
+  final VoidCallback onClear, onDiscount, onCheckout, onPrinter, onRefresh;
 
   String _itemIconKey(MenuItem item) => CategoryIcons.resolve(
     categories.where((c) => c.id == item.categoryId).firstOrNull?.iconKey,
@@ -108,10 +102,6 @@ class PosWorkspace extends StatelessWidget {
                             child: const Text('Admin'),
                           ),
                         PopupMenuItem(
-                          value: onInventory,
-                          child: const Text('Inventory'),
-                        ),
-                        PopupMenuItem(
                           value: onRefresh,
                           child: const Text('Refresh menu'),
                         ),
@@ -157,18 +147,6 @@ class PosWorkspace extends StatelessWidget {
                       onPressed: busy ? null : onRefresh,
                       icon: const Icon(Icons.refresh),
                     ),
-                    if (box.maxWidth > 950)
-                      TextButton.icon(
-                        onPressed: busy ? null : onInventory,
-                        icon: const Icon(Icons.inventory_2_outlined),
-                        label: const Text('Inventory'),
-                      ),
-                    if (box.maxWidth <= 950)
-                      IconButton(
-                        tooltip: 'Inventory',
-                        onPressed: busy ? null : onInventory,
-                        icon: const Icon(Icons.inventory_2_outlined),
-                      ),
                     IconButton(
                       tooltip: 'Printer setup',
                       onPressed: busy ? null : onPrinter,
@@ -388,7 +366,10 @@ class PosWorkspace extends StatelessWidget {
                   )
                 : filtered.isEmpty
                 ? const Center(
-                    child: Text('No items found. Add items in Inventory.'),
+                    child: Text(
+                      'No items found. Add items in Admin → Inventory & Menu.',
+                      textAlign: TextAlign.center,
+                    ),
                   )
                 : GridView.builder(
                     key: const PageStorageKey('pos-menu'),

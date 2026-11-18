@@ -8,7 +8,6 @@ import '../data/business_report.dart';
 import 'accounts_cubit.dart';
 import 'finance_entry_dialog.dart';
 import 'report_dashboard.dart';
-import '../../orders/presentation/order_history_page.dart';
 
 class AccountsPage extends StatefulWidget {
   const AccountsPage({super.key, this.repository});
@@ -184,26 +183,6 @@ class _AccountsPageState extends State<AccountsPage> {
               ),
             ),
             actions: [
-              if (MediaQuery.sizeOf(context).width >= 760)
-                TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const OrderHistoryPage(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.history_rounded),
-                  label: const Text('Order History'),
-                )
-              else
-                IconButton(
-                  tooltip: 'Order History',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const OrderHistoryPage(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.history_rounded),
-                ),
               IconButton(
                 tooltip: 'Refresh report',
                 onPressed: state.loading ? null : () => _cubit.load(),

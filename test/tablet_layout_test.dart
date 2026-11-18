@@ -43,7 +43,6 @@ Widget workspace(
   onOrderType: (_) {},
   onPayment: (_) {},
   onCheckout: () {},
-  onInventory: () {},
   onPrinter: () {},
   onRefresh: () {},
   onAdmin: () {},
@@ -76,6 +75,25 @@ Widget app(Widget home, {double scale = 1.3}) => MaterialApp(
 );
 
 void main() {
+  testWidgets(
+    'narrow POS actions omit Inventory and keep refresh beside printer',
+    (tester) async {
+      viewport(tester, const Size(480, 800));
+      addTearDown(() => resetViewport(tester));
+      await tester.pumpWidget(app(workspace(CartState())));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('POS actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inventory'), findsNothing);
+      expect(find.text('Admin'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('Refresh menu')).top,
+        lessThan(tester.getRect(find.text('Printer setup')).top),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'empty bill and inventory loading/error fit short keyboard viewports',
     (tester) async {

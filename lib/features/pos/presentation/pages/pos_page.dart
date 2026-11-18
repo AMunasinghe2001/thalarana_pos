@@ -6,11 +6,10 @@ import '../../data/models/menu_models.dart';
 import '../../data/repositories/menu_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../bloc/cart_cubit.dart';
-import '../../../inventory/presentation/inventory_page.dart';
 import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
 import '../../../accounts/presentation/daily_summary_page.dart';
-import '../../../accounts/presentation/accounts_page.dart';
+import '../../../admin/presentation/admin_home_page.dart';
 import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
 import '../../../printer/presentation/printer_setup_dialog.dart';
@@ -211,10 +210,9 @@ class _PosPageState extends State<PosPage> {
       onCheckout: _checkout,
       onPrinter: _choosePrinter,
       onRefresh: _load,
-      onAdmin: () => _openAdmin((_) => const AccountsPage()),
+      onAdmin: () =>
+          _openAdmin((_) => const AdminHomePage(), refreshMenu: true),
       onCashDrawer: _openCashDrawer,
-      onInventory: () =>
-          _openAdmin((_) => const InventoryPage(), refreshMenu: true),
     ),
   );
 
