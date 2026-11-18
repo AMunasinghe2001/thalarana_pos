@@ -1,0 +1,111 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../accounts/data/business_report.dart';
+import '../data/order_history_repository.dart';
+
+class OrderHistoryState {
+  const OrderHistoryState(
+    this.filter, {
+    this.orders = const [],
+    this.loading = true,
+    this.loadingMore = false,
+    this.hasMore = false,
+    this.error,
+  });
+  final HistoryFilter filter;
+  final List<PastOrder> orders;
+  final bool loading, loadingMore, hasMore;
+  final String? error;
+}
+
+class OrderHistoryCubit extends Cubit<OrderHistoryState> {
+  OrderHistoryCubit(this.repository)
+    : super(
+        OrderHistoryState(
+          HistoryFilter(
+            range: ReportRange.forPeriod(
+              ReportPeriod.day,
+              BusinessDate.today(),
+            ),
+          ),
+        ),
+      );
+  final OrderHistoryRepository repository;
+  int _generation = 0;
+  Future<void> load([HistoryFilter? filter]) async {
+    final selected = filter ?? state.filter;
+    final generation = ++_generation;
+    emit(OrderHistoryState(selected));
+    try {
+      final page = await repository.fetch(selected);
+      if (!isClosed && generation == _generation) {
+        emit(
+          OrderHistoryState(
+            selected,
+            loading: false,
+            orders: page.orders,
+            hasMore: page.hasMore,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!isClosed && generation == _generation) {
+        emit(
+          OrderHistoryState(selected, loading: false, error: historyError(e)),
+        );
+      }
+    }
+  }
+
+  Future<void> more() async {
+    if (state.loading ||
+        state.loadingMore ||
+        !state.hasMore ||
+        state.orders.isEmpty) {
+      return;
+    }
+    final previous = state;
+    final generation = _generation;
+    emit(
+      OrderHistoryState(
+        previous.filter,
+        loading: false,
+        loadingMore: true,
+        orders: previous.orders,
+        hasMore: true,
+      ),
+    );
+    try {
+      final page = await repository.fetch(
+        previous.filter,
+        before: previous.orders.last,
+      );
+      if (!isClosed && generation == _generation) {
+        emit(
+          OrderHistoryState(
+            previous.filter,
+            loading: false,
+            orders: List.unmodifiable([
+              ...previous.orders,
+              ...page.orders.where(
+                (next) => !previous.orders.any((old) => old.id == next.id),
+              ),
+            ]),
+            hasMore: page.hasMore,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!isClosed && generation == _generation) {
+        emit(
+          OrderHistoryState(
+            previous.filter,
+            loading: false,
+            orders: previous.orders,
+            hasMore: true,
+            error: historyError(e),
+          ),
+        );
+      }
+    }
+  }
+}

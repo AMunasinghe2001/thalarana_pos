@@ -34,14 +34,15 @@ class PosWorkspace extends StatelessWidget {
     required this.onPrinter,
     required this.onRefresh,
     this.error,
-    this.onAccounts,
+    this.onAdmin,
+    this.onCashDrawer,
   });
   final List<Category> categories;
   final List<MenuItem> items;
   final CartState cart;
   final bool loading, busy;
   final String? categoryId, error;
-  final VoidCallback? onAccounts;
+  final VoidCallback? onAdmin, onCashDrawer;
   final String search, payment;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
@@ -84,17 +85,29 @@ class PosWorkspace extends StatelessWidget {
                   ),
                 ),
                 actions: [
-                  if (onAccounts != null && box.maxWidth > 950)
+                  if (onCashDrawer != null && box.maxWidth > 950)
                     TextButton.icon(
-                      onPressed: busy ? null : onAccounts,
-                      icon: const Icon(Icons.analytics_outlined),
-                      label: const Text('Reports'),
+                      onPressed: busy ? null : onCashDrawer,
+                      icon: const Icon(Icons.point_of_sale_rounded),
+                      label: const Text('Cash Drawer'),
                     ),
-                  if (onAccounts != null && box.maxWidth <= 950)
+                  if (onCashDrawer != null && box.maxWidth <= 950)
                     IconButton(
-                      tooltip: 'Sales & Accounts',
-                      onPressed: busy ? null : onAccounts,
-                      icon: const Icon(Icons.analytics_outlined),
+                      tooltip: 'Cash Drawer',
+                      onPressed: busy ? null : onCashDrawer,
+                      icon: const Icon(Icons.point_of_sale_rounded),
+                    ),
+                  if (onAdmin != null && box.maxWidth > 950)
+                    TextButton.icon(
+                      onPressed: busy ? null : onAdmin,
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                      label: const Text('Admin'),
+                    ),
+                  if (onAdmin != null && box.maxWidth <= 950)
+                    IconButton(
+                      tooltip: 'Admin',
+                      onPressed: busy ? null : onAdmin,
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
                     ),
                   if (box.maxWidth > 650)
                     TextButton.icon(
@@ -107,11 +120,18 @@ class PosWorkspace extends StatelessWidget {
                     onPressed: busy ? null : onRefresh,
                     icon: const Icon(Icons.refresh),
                   ),
-                  TextButton.icon(
-                    onPressed: busy ? null : onInventory,
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('Inventory'),
-                  ),
+                  if (box.maxWidth > 950)
+                    TextButton.icon(
+                      onPressed: busy ? null : onInventory,
+                      icon: const Icon(Icons.inventory_2_outlined),
+                      label: const Text('Inventory'),
+                    ),
+                  if (box.maxWidth <= 950)
+                    IconButton(
+                      tooltip: 'Inventory',
+                      onPressed: busy ? null : onInventory,
+                      icon: const Icon(Icons.inventory_2_outlined),
+                    ),
                   IconButton(
                     tooltip: 'Printer setup',
                     onPressed: busy ? null : onPrinter,

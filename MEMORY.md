@@ -45,7 +45,7 @@ Read this file before project work and update it after each task that changes th
 - categories: id uuid, name text, created_at timestamptz; category_icons.sql adds icon_key text not null default food.
 - items: id uuid, category_id uuid, name text, price decimal(10,2), is_available boolean, created_at timestamptz.
 - orders: id uuid, order_number serial, total_amount decimal(10,2), payment_method text, status text, created_at timestamptz. Prepared migration adds order_type text default takeaway.
-- order_items: id uuid, order_id uuid, item_id uuid, quantity int, unit_price decimal(10,2), subtotal decimal(10,2).
+- order_items: id uuid, order_id uuid, item_id uuid, quantity int, unit_price decimal(10,2), subtotal decimal(10,2). Updated checkout_order.sql/order_history.sql add item_name text and line_position integer for future receipt snapshots.
 
 ## Verification and remaining work
 
@@ -59,8 +59,8 @@ Read this file before project work and update it after each task that changes th
 
 ## Latest update
 
-- Added daily_sales_summary.sql with read-only SECURITY INVOKER get_daily_sales_summary(p_date), defaulting to today's Asia/Colombo date. Aggregates completed orders' net sales and counts by canonical cash/card/transfer/other and takeaway/dining/party/other. All rows aggregated server-side; zero-valued dimensions returned for empty days. No new table/policies or sales mutations.
-- Reports navbar now opens DailySummaryPage (Cashier Summary) with cream grand-total panel, orange accents, dark-green metrics, selected day/previous/next/Today/refresh and stale-response-safe Cubit. Sales & Accounts button preserves access to existing period reports and ledger.
-- Calendar-day summary only; no destructive reset or persistent shift/till-reconciliation feature. Cash sales exclude opening float/cash movements/refund handling/counted cash. Existing orders SELECT/RLS permissions required; remote migration not applied.
-- flutter analyze --no-pub: no issues. Nineteen targeted daily-summary/accounts/POS tests passed, including seven daily tests. Local PGlite SQL verification passed for Sri Lanka midnight bounds, cancelled exclusion, Other buckets, zero-day results, 1500-row aggregation and invoker RLS visibility. Ignored harness: build/accounts-seed-check/verify_daily.mjs.
-- README updated for navigation/setup/accounting scope. No live database records changed.
+- Corrected calendar hover implementation after user feedback: hover must animate rather than disappear. Four single-date picker call sites now use shared showPosDatePicker/PosDatePickerDialog with a label-sized, 12px rounded month/year TextButton, green hover/pressed/focus feedback, 180ms button/chevron transitions. Removed the calendar-wide transparent hover/NoSplash overrides. Date-range pickers keep the shared palette and standard controls. Single-date calendar includes bounded month navigation, Flutter YearPicker, localized weekday/day labels, selected/today indicators, manual date entry, cancel/OK and outside-click dismissal; no SQL changes.
+- Calendar verification: flutter analyze --no-pub reports no issues; 18 focused calendar/history/daily-summary tests pass. Tests cover hover styling plus year/day selection, 360px layout, leap-day bounds, manual entry and outside dismissal. Widget-test hover preview inspected at build/calendar-hover.png (test font placeholders); actual Windows/Android appearance remains unverified.
+- Order History date controls now match Business Overview: Today/This week/This month/This year presets, previous/next period arrows, calendar Choose day/week/month/year and custom/Edit range. Weeks are Monday–Sunday; month/year selection uses any date in that period. Future period stepping is prevented; custom range supports full current periods crossing today's boundary.
+- Existing search/type selections are preserved while dates change; list pagination resets via Cubit load. No SQL/schema/receipt changes.
+- flutter analyze --no-pub: no issues. Nine history tests pass, including period bounds, previous/next month, preserved search, calendar/custom picker opening and cancellation, Today reset, historical printing and responsive receipt UI. README updated.

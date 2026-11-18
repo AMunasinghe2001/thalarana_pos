@@ -1,16 +1,25 @@
 import 'dart:typed_data';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:esc_pos_utils/esc_pos_utils.dart';
+import '../../../core/presentation/business_time.dart';
+import '../../orders/data/order_history_repository.dart';
 
 class ReceiptLine {
-  const ReceiptLine(this.name, this.quantity, this.unitPrice);
+  const ReceiptLine(
+    this.name,
+    this.quantity,
+    this.unitPrice, {
+    this.storedSubtotal,
+  });
   final String name;
   final int quantity;
   final double unitPrice;
-  double get subtotal => quantity * unitPrice;
+  final double? storedSubtotal;
+  double get subtotal => storedSubtotal ?? quantity * unitPrice;
 }
 
 class PrinterService {
+  static bool _writing = false;
   final BlueThermalPrinter _printer = BlueThermalPrinter.instance;
   Future<List<BluetoothDevice>> pairedDevices() => _printer.getBondedDevices();
   Future<void> connect(BluetoothDevice device) async =>
@@ -25,8 +34,70 @@ class PrinterService {
     required double total,
     String orderType = 'takeaway',
     double discount = 0,
+    String paymentMethod = 'cash',
+    double? subtotal,
   }) async {
-    if (!await isConnected) throw StateError('Connect a paired printer first.');
+    if (_writing) {
+      throw StateError('Printer is busy. Wait before printing again.');
+    }
+    _writing = true;
+    try {
+      if (!await isConnected) {
+        throw StateError('Connect a paired printer first.');
+      }
+      final bytes = await buildReceiptBytes(
+        orderNumber: orderNumber,
+        dateTime: dateTime,
+        lines: lines,
+        total: total,
+        orderType: orderType,
+        discount: discount,
+        paymentMethod: paymentMethod,
+        subtotal: subtotal,
+      );
+      await _printer.writeBytes(bytes);
+    } finally {
+      _writing = false;
+    }
+  }
+
+  Future<void> printOrderReceipt(OrderReceipt receipt) async {
+    if (!receipt.canReprint) {
+      throw StateError(
+        'Receipt lines are missing or totals do not match. Check receipt read permissions.',
+      );
+    }
+    await printReceipt(
+      orderNumber: receipt.order.number,
+      dateTime: receipt.order.createdAt,
+      lines: receipt.lines
+          .map(
+            (l) => ReceiptLine(
+              l.name,
+              l.quantity,
+              l.unitCents / 100,
+              storedSubtotal: l.subtotalCents / 100,
+            ),
+          )
+          .toList(),
+      total: receipt.order.totalCents / 100,
+      discount: receipt.order.discountCents / 100,
+      subtotal: receipt.subtotalCents / 100,
+      orderType: receipt.order.type,
+      paymentMethod: receipt.order.payment,
+    );
+  }
+
+  Future<Uint8List> buildReceiptBytes({
+    required int orderNumber,
+    required DateTime dateTime,
+    required List<ReceiptLine> lines,
+    required double total,
+    String orderType = 'takeaway',
+    double discount = 0,
+    String paymentMethod = 'cash',
+    double? subtotal,
+  }) async {
     final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
     final bytes = <int>[];
     bytes.addAll(
@@ -48,12 +119,13 @@ class PrinterService {
     );
     bytes.addAll(
       generator.text(
-        dateTime.toLocal().toString().substring(0, 16),
+        sriLankaDateTime(dateTime),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
     bytes.addAll(generator.text('--------------------------------'));
     bytes.addAll(generator.text('Order type: ${orderType.toUpperCase()}'));
+    bytes.addAll(generator.text('Payment: ${paymentMethod.toUpperCase()}'));
     for (final line in lines) {
       bytes.addAll(generator.text(line.name));
       bytes.addAll(
@@ -72,7 +144,9 @@ class PrinterService {
     }
     bytes.addAll(generator.text('--------------------------------'));
     bytes.addAll(
-      generator.text('Subtotal: ${(total + discount).toStringAsFixed(2)}'),
+      generator.text(
+        'Subtotal: ${(subtotal ?? total + discount).toStringAsFixed(2)}',
+      ),
     );
     bytes.addAll(generator.text('Discount: ${discount.toStringAsFixed(2)}'));
     bytes.addAll(
@@ -94,6 +168,6 @@ class PrinterService {
     );
     bytes.addAll(generator.feed(3));
     bytes.addAll(generator.cut());
-    await _printer.writeBytes(Uint8List.fromList(bytes));
+    return Uint8List.fromList(bytes);
   }
 }

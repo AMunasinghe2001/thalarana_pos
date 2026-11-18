@@ -217,7 +217,7 @@ entries to anyone with the public key. Replace development grants/policies with
 approved staff authorization before production. Neither migration has been
 applied remotely by the coding agent.
 
-Open **Reports → Sales & Accounts** from the POS toolbar (chart icon on narrow screens). Today,
+Open **Admin** from the POS toolbar and enter the admin PIN. Today,
 This week, This month and This year reset the range to the current Sri Lankan
 calendar period; Choose day/week/month/year selects a date in a historical period,
 arrows move between periods, and Custom range accepts an inclusive start/end.
@@ -270,7 +270,7 @@ Deterministic date/slot IDs make re-running skip existing demo records. New date
 can be added on a later run. Financial IDs are checked against conflicting
 non-demo records before inserting. The entire seed is one transaction.
 
-Open Reports and refresh, then try Today/This week/This month/This year or dates
+Open Admin and refresh, then try Today/This week/This month/This year or dates
 inside the seeded window. SQL output includes demo counts and the Today report.
 The database's current Sri Lankan date controls the seed window, not a hardcoded
 screenshot date.
@@ -297,10 +297,11 @@ SELECT grants/RLS still apply. For the login-bypassed development build, the
 orders report-read policy in `business_accounts_access_development.sql` supplies
 access; use staff-only policies in production. No remote SQL was applied here.
 
-**Reports** now opens Cashier Summary by default. Select a business date, use
-previous/next arrows, press Today to return to the current day, or Refresh for
-new orders. **Sales & Accounts** opens the existing longer-period reporting and
-income/expense page.
+**Cash Drawer** opens the cashier's daily summary directly without a PIN. Select
+a business date, use previous/next arrows, press Today to return to the current
+day, or Refresh for new orders. The separate **Admin** navbar action requires a
+PIN and opens historical Sales & Accounts and income/expense management. The
+cash drawer has no link into the admin page. The old Reports label is removed.
 
 The cream grand-total panel, orange accents and dark-green cards show cash,
 card, bank-transfer sales, completed order count, and takeaway/dining/party counts
@@ -322,6 +323,84 @@ layouts and date-navigation/reset-to-today. Live Supabase deployment remains
 unverified.
 
 ## App modules
+
+## Admin PIN navigation gate
+
+Inventory and Admin navbar actions require a four-digit PIN via the
+reusable `showAdminPasscodeDialog(context)`. Billing and Cash Drawer stay open without a PIN.
+Each fresh entry from POS prompts again; there is no permanently unlocked admin
+flag. Sales & Accounts is reached directly through the protected Admin route;
+there is no unguarded link from Cash Drawer. Cancel, Back and outside dismissal
+leave the user on POS. Repeated navbar
+taps cannot stack multiple PIN prompts.
+
+Configure `ADMIN_PIN` in local `.env` (default initial PIN is `1234`), then fully
+restart the app to reload it. Use exactly four digits; leading zeroes are valid.
+An explicitly malformed configured value fails closed. The field masks input,
+allows digits only, limits to four characters, and disables copy/selection and
+keyboard suggestions. Five incorrect attempts cause a 30-second in-memory
+cooldown shared across dialog reopenings; app restart resets this local state.
+
+This is a local convenience gate, not backend authorization. `.env` is packaged
+as an app asset and a determined user can inspect it; do not rely on this PIN to
+secure Supabase data. Keep approved staff authentication/RLS in production and
+remove the temporary anonymous development policies when deploying. No database
+schema or Supabase policy is changed by this feature.
+
+## Order History & Receipt Reprint
+
+Apply the **updated** `supabase/checkout_order.sql`, then `supabase/order_history.sql`
+in SQL Editor. They add receipt-name snapshots and line positions to order_items,
+update checkout to store those values, and install get_order_history and
+get_order_receipt. Both read RPCs are SECURITY INVOKER. Existing SELECT policies
+for orders/order_items/items are required. For the current login-bypassed
+development backend only, `order_history_access_development.sql` supplies sales
+and receipt-line read access to public-key callers. Replace it with approved
+staff RLS in production. No remote migration was applied by the agent.
+
+Open **Admin (PIN) → Order History** (history icon on smaller screens). Cash
+Drawer has no link to this page. Like Business Overview, Today/This week/This
+month/This year presets reset to the current Sri Lankan calendar period.
+Previous/Next period arrows move through historical days, Monday–Sunday weeks,
+calendar months or years. Choose day/week/month/year opens a calendar; select any
+date within the desired period. Custom range accepts inclusive start/end dates;
+Edit range reopens that selection. Search/type filters persist while changing
+periods, and every new period resets list pagination. Search a numeric receipt number (optionally prefixed #), a full
+or nonnumeric partial order UUID, or an order type. A separate type selector
+filters takeaway/dining/party. Only completed orders are returned. Indexed
+keyset pagination returns 25 headers at a time; Load more uses created_at + UUID
+to handle tied timestamps. Receipt lines are fetched on demand when an order is
+opened, avoiding downloading every receipt for the history listing.
+
+Details show the full UUID, receipt number, Sri Lankan timestamp, payment/type,
+quantities, historical unit prices/subtotals, discount and total. Reprint Receipt
+uses the existing 80mm ESC/POS printer pipeline with the saved data, feeds and
+cuts paper. Printer setup lists paired Android Bluetooth devices. Reprinting
+never calls checkout, changes sales, or deducts stock. Incomplete receipts or
+financial mismatches disable reprinting rather than printing an incorrect bill.
+Concurrent print submissions are rejected while bytes are being sent.
+
+New checkout printing now fetches its saved receipt too, ensuring the original
+and reprint share the same timestamp, snapshots, prices and formatter. If saving
+succeeds but receipt retrieval/printing fails, the cart is cleared and the app
+reports the saved order number; retry from Order History rather than creating a
+second order. Menu renames/prices do not affect new receipt snapshots.
+
+Legacy orders had no name snapshots or line ordering; their original item names
+cannot be reconstructed. Their saved financial amounts/time remain original,
+but details explicitly warn that names come from the current menu and ordering
+may differ. The migration does not backfill current names as false originals.
+Receipt bytes/layout versions are not archived; duplicates use the current
+shared layout, not a historical binary copy. Default ESC/POS text encoding may
+not support every script; physical printer/codepage validation is still required.
+
+Validated locally against PostgreSQL/PGlite for snapshot persistence after menu
+rename/price changes, checkout stock deduction only once, original line order,
+Sri Lankan date bounds, cancelled exclusion, ID/number/type search, tied-cursor
+pagination and RLS visibility. Flutter tests verify print payloads, deterministic
+receipt bytes, incomplete receipt rejection, responsive detail/history UI and
+stale-pagination protection. Live Supabase/RLS and physical printing were not
+tested in this workspace.
 
 ```text
 lib/

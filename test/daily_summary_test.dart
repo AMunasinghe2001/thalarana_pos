@@ -128,7 +128,8 @@ void main() {
     await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
     expect(repository.requests.last, today);
-    expect(find.text('Sales & Accounts'), findsOneWidget);
+    expect(find.text('Sales & Accounts'), findsNothing);
+    expect(find.text('CASH DRAWER'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => client.dispose());

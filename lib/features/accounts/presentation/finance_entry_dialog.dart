@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pos_date_picker.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/accounts_repository.dart';
@@ -88,10 +89,8 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
                   onPressed: _saving
                       ? null
                       : () async {
-                          final selected = await showDatePicker(
+                          final selected = await showPosDatePicker(
                             context: context,
-                            builder: (context, child) =>
-                                Theme(data: AppTheme.pos, child: child!),
                             initialDate: _date,
                             firstDate: DateTime(2000),
                             lastDate: BusinessDate.today(),

@@ -3,6 +3,49 @@ import 'package:flutter/material.dart';
 abstract final class AppTheme {
   static const posGreen = Color(0xFF26C778);
   static const posPanel = Color(0xFF202623);
+
+  /// Shared calendar palette. Individual controls retain shaped hover,
+  /// pressed and keyboard feedback, including the custom month/year button.
+  static Widget datePickerBuilder(BuildContext context, Widget? child) => Theme(
+    data: pos.copyWith(
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: posPanel,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        headerBackgroundColor: const Color(0xFF19211C),
+        headerForegroundColor: const Color(0xFFE5ECE6),
+        subHeaderForegroundColor: posGreen,
+        toggleButtonTextStyle: const TextStyle(
+          color: posGreen,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
+        dayOverlayColor: WidgetStateProperty.resolveWith(_calendarOverlay),
+        yearOverlayColor: WidgetStateProperty.resolveWith(_calendarOverlay),
+        rangeSelectionOverlayColor: WidgetStateProperty.resolveWith(
+          _calendarOverlay,
+        ),
+        dayShape: const WidgetStatePropertyAll(CircleBorder()),
+        yearShape: const WidgetStatePropertyAll(StadiumBorder()),
+      ),
+    ),
+    child: child ?? const SizedBox.shrink(),
+  );
+
+  static Color? _calendarOverlay(Set<WidgetState> states) {
+    if (states.contains(WidgetState.disabled)) return Colors.transparent;
+    if (states.contains(WidgetState.pressed)) {
+      return posGreen.withValues(alpha: .20);
+    }
+    if (states.contains(WidgetState.focused)) {
+      return posGreen.withValues(alpha: .18);
+    }
+    if (states.contains(WidgetState.hovered)) {
+      return posGreen.withValues(alpha: .10);
+    }
+    return Colors.transparent;
+  }
+
   static ThemeData get pos => ThemeData(
     brightness: Brightness.dark,
     useMaterial3: true,

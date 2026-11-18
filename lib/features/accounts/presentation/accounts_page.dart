@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_date_picker.dart';
 import '../data/accounts_repository.dart';
 import '../data/business_report.dart';
 import 'accounts_cubit.dart';
 import 'finance_entry_dialog.dart';
 import 'report_dashboard.dart';
+import '../../orders/presentation/order_history_page.dart';
 
 class AccountsPage extends StatefulWidget {
   const AccountsPage({super.key});
@@ -36,6 +38,7 @@ class _AccountsPageState extends State<AccountsPage> {
     if (period == ReportPeriod.custom) {
       final range = await showDateRangePicker(
         context: context,
+        builder: AppTheme.datePickerBuilder,
         // A week selected at a year boundary can straddle the picker limits.
         firstDate: DateTime(1999),
         lastDate: DateTime(BusinessDate.today().year + 2, 12, 31),
@@ -52,7 +55,7 @@ class _AccountsPageState extends State<AccountsPage> {
       setState(() => _period = period);
       _cubit.load(ReportRange(range.start, range.end));
     } else {
-      final date = await showDatePicker(
+      final date = await showPosDatePicker(
         context: context,
         helpText: 'Pick any date in the ${period.name}',
         initialDate: _anchor,
@@ -160,7 +163,7 @@ class _AccountsPageState extends State<AccountsPage> {
         builder: (_, state) => Scaffold(
           appBar: AppBar(
             title: const Text(
-              'SALES & ACCOUNTS',
+              'ADMIN · SALES & ACCOUNTS',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -168,6 +171,26 @@ class _AccountsPageState extends State<AccountsPage> {
               ),
             ),
             actions: [
+              if (MediaQuery.sizeOf(context).width >= 760)
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const OrderHistoryPage(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.history_rounded),
+                  label: const Text('Order History'),
+                )
+              else
+                IconButton(
+                  tooltip: 'Order History',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const OrderHistoryPage(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.history_rounded),
+                ),
               IconButton(
                 tooltip: 'Refresh report',
                 onPressed: state.loading ? null : () => _cubit.load(),

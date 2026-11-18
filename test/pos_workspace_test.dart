@@ -25,6 +25,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       var added = 0;
+      var cashDrawerOpened = 0;
+      var adminOpened = 0;
       final state = CartState(
         lines: {'rice': (item: item, quantity: 1)},
         discountCents: 5000,
@@ -55,10 +57,23 @@ void main() {
             onInventory: () {},
             onPrinter: () {},
             onRefresh: () {},
+            onCashDrawer: () => cashDrawerOpened++,
+            onAdmin: () => adminOpened++,
           ),
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(
+        size.width > 950
+            ? find.text('Cash Drawer')
+            : find.byTooltip('Cash Drawer'),
+      );
+      await tester.tap(
+        size.width > 950 ? find.text('Admin') : find.byTooltip('Admin'),
+      );
+      expect(cashDrawerOpened, 1);
+      expect(adminOpened, 1);
+      expect(find.text('Reports'), findsNothing);
       expect(find.byIcon(Icons.coffee_rounded), findsWidgets);
       await tester.tap(find.text('Chicken Fried Rice').first);
       expect(added, 1);

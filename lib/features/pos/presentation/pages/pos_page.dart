@@ -10,6 +10,10 @@ import '../../../inventory/presentation/inventory_page.dart';
 import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
 import '../../../accounts/presentation/daily_summary_page.dart';
+import '../../../accounts/presentation/accounts_page.dart';
+import '../../../../core/widgets/admin_passcode_dialog.dart';
+import '../../../orders/data/order_history_repository.dart';
+import '../../../printer/presentation/printer_setup_dialog.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -33,6 +37,8 @@ class _PosPageState extends State<PosPage> {
   bool _loading = true;
   String? _loadError;
   bool _checkingOut = false;
+  bool _adminNavigationPending = false;
+  bool _cashDrawerNavigationPending = false;
   String _payment = 'cash';
 
   @override
@@ -99,55 +105,7 @@ class _PosPageState extends State<PosPage> {
     }
   }
 
-  Future<void> _choosePrinter() async {
-    try {
-      final devices = await _printer.pairedDevices();
-      if (!mounted) return;
-      await showDialog<void>(
-        barrierDismissible: true,
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Paired Bluetooth printers'),
-          content: SizedBox(
-            width: 420,
-            child: devices.isEmpty
-                ? const Text(
-                    'No paired devices. Pair your Xprinter in Android Bluetooth settings first.',
-                  )
-                : ListView(
-                    shrinkWrap: true,
-                    children: devices
-                        .map(
-                          (d) => ListTile(
-                            leading: const Icon(Icons.print),
-                            title: Text(d.name ?? 'Printer'),
-                            subtitle: Text(d.address ?? ''),
-                            onTap: () async {
-                              Navigator.pop(context);
-                              try {
-                                await _printer.connect(d);
-                                _message('Connected to ${d.name}');
-                              } catch (e) {
-                                _message('Printer connection failed: $e');
-                              }
-                            },
-                          ),
-                        )
-                        .toList(),
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      );
-    } catch (e) {
-      _message('Bluetooth unavailable: $e');
-    }
-  }
+  Future<void> _choosePrinter() => showPrinterSetupDialog(context, _printer);
 
   Future<void> _checkout() async {
     if (_cart.isEmpty || _checkingOut) return;
@@ -162,12 +120,8 @@ class _PosPageState extends State<PosPage> {
             ),
           )
           .toList();
-      final receiptLines = _cart.values
-          .map((v) => ReceiptLine(v.item.name, v.quantity, v.item.price))
-          .toList();
       final orderType = _cartCubit.state.orderType;
       final discountCents = _cartCubit.state.discountCents;
-      final payableCents = _cartCubit.state.payableCents;
       final number = await _orders.checkout(
         lines,
         _payment,
@@ -178,17 +132,15 @@ class _PosPageState extends State<PosPage> {
       _cartCubit.clear();
       await _load();
       try {
-        await _printer.printReceipt(
-          orderNumber: number,
-          dateTime: DateTime.now(),
-          lines: receiptLines,
-          total: payableCents / 100,
-          discount: discountCents / 100,
-          orderType: orderType.name,
-        );
-        _message('Order #$number saved and printed.');
+        final receipt = await OrderHistoryRepository(
+          Supabase.instance.client,
+        ).receipt(number: number);
+        await _printer.printOrderReceipt(receipt);
+        _message('Order #$number saved; receipt sent to printer.');
       } catch (e) {
-        _message('Order #$number saved, but printing failed: $e');
+        _message(
+          'Order #$number saved. Receipt not sent: ${e is PostgrestException ? historyError(e) : 'check the printer and retry from Order History.'}',
+        );
       }
     } catch (e) {
       _message('Checkout could not be confirmed: $e');
@@ -259,15 +211,44 @@ class _PosPageState extends State<PosPage> {
       onCheckout: _checkout,
       onPrinter: _choosePrinter,
       onRefresh: _load,
-      onAccounts: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const DailySummaryPage())),
-      onInventory: () async {
-        await Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => const InventoryPage()));
-        if (mounted) await _load();
-      },
+      onAdmin: () => _openAdmin((_) => const AccountsPage()),
+      onCashDrawer: _openCashDrawer,
+      onInventory: () =>
+          _openAdmin((_) => const InventoryPage(), refreshMenu: true),
     ),
   );
+
+  Future<void> _openAdmin(
+    WidgetBuilder builder, {
+    bool refreshMenu = false,
+  }) async {
+    if (_checkingOut ||
+        _adminNavigationPending ||
+        _cashDrawerNavigationPending) {
+      return;
+    }
+    _adminNavigationPending = true;
+    try {
+      final opened = await openAdminProtectedPage(context, builder: builder);
+      if (mounted && opened && refreshMenu) await _load();
+    } finally {
+      _adminNavigationPending = false;
+    }
+  }
+
+  Future<void> _openCashDrawer() async {
+    if (_checkingOut ||
+        _cashDrawerNavigationPending ||
+        _adminNavigationPending) {
+      return;
+    }
+    _cashDrawerNavigationPending = true;
+    try {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const DailySummaryPage()));
+    } finally {
+      _cashDrawerNavigationPending = false;
+    }
+  }
 }

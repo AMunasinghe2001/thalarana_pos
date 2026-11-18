@@ -5,6 +5,8 @@ begin;
 alter table public.orders add column if not exists order_type text not null default 'takeaway';
 alter table public.items add column if not exists stock_quantity integer default null;
 alter table public.orders add column if not exists discount_amount numeric(10,2) not null default 0;
+alter table public.order_items add column if not exists item_name text;
+alter table public.order_items add column if not exists line_position integer;
 alter table public.orders drop constraint if exists orders_discount_amount_check;
 alter table public.orders add constraint orders_discount_amount_check check (discount_amount >= 0);
 alter table public.orders drop constraint if exists orders_order_type_check;
@@ -80,7 +82,10 @@ begin
     values (v_total - p_discount_amount, p_payment_method, 'completed', p_order_type, p_discount_amount)
     returning id, order_number into v_order_id, v_number;
 
-  for v_line in select * from jsonb_to_recordset(p_items)
+  for v_line in select l.*, (
+    select position::integer from jsonb_array_elements(p_items) with ordinality as input(line, position)
+      where (input.line->>'item_id')::uuid = l.item_id
+  ) as line_position from jsonb_to_recordset(p_items)
     as l(item_id uuid, quantity integer, unit_price numeric) order by l.item_id
   loop
     select * into strict v_item from public.items where id = v_line.item_id;
@@ -90,8 +95,8 @@ begin
       get diagnostics v_count = row_count;
       if v_count <> 1 then raise exception 'Stock update denied or insufficient stock'; end if;
     end if;
-    insert into public.order_items(order_id, item_id, quantity, unit_price, subtotal)
-      values (v_order_id, v_line.item_id, v_line.quantity, v_item.price, v_line.quantity * v_item.price);
+    insert into public.order_items(order_id, item_id, quantity, unit_price, subtotal, item_name, line_position)
+      values (v_order_id, v_line.item_id, v_line.quantity, v_item.price, v_line.quantity * v_item.price, v_item.name, v_line.line_position);
   end loop;
   return v_number;
 end;

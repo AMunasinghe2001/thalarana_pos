@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pos_date_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/business_report.dart';
 import '../data/daily_summary_repository.dart';
-import 'accounts_page.dart';
 import 'daily_summary_cubit.dart';
 import 'daily_summary_dashboard.dart';
 
@@ -32,7 +32,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
   }
 
   Future<void> _pick(BuildContext context) async {
-    final selected = await showDatePicker(
+    final selected = await showPosDatePicker(
       context: context,
       initialDate: _cubit.state.date,
       firstDate: DateTime(2000),
@@ -51,7 +51,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
         builder: (_, state) => Scaffold(
           appBar: AppBar(
             title: const Text(
-              'CASHIER SUMMARY',
+              'CASH DRAWER',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -96,15 +96,6 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
                           ),
                         ),
                       ],
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const AccountsPage(),
-                        ),
-                      ),
-                      icon: const Icon(Icons.analytics_outlined),
-                      label: const Text('Sales & Accounts'),
                     ),
                   ],
                 ),

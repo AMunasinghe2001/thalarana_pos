@@ -1,0 +1,510 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../../core/widgets/pos_date_picker.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/presentation/business_time.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_select_field.dart';
+import '../../accounts/data/business_report.dart';
+import '../data/order_history_repository.dart';
+import 'order_detail_dialog.dart';
+import 'order_history_cubit.dart';
+
+/// Reachable from the PIN-authorized Admin area, never from Cash Drawer.
+class OrderHistoryPage extends StatefulWidget {
+  const OrderHistoryPage({super.key, this.repository});
+  final OrderHistoryRepository? repository;
+  @override
+  State<OrderHistoryPage> createState() => _OrderHistoryPageState();
+}
+
+class _OrderHistoryPageState extends State<OrderHistoryPage> {
+  late final _repository =
+      widget.repository ?? OrderHistoryRepository(Supabase.instance.client);
+  late final _cubit = OrderHistoryCubit(_repository);
+  final _search = TextEditingController();
+  Timer? _debounce;
+  ReportRange _range = ReportRange.forPeriod(
+    ReportPeriod.day,
+    BusinessDate.today(),
+  );
+  String _type = 'all';
+  ReportPeriod _period = ReportPeriod.day;
+  DateTime _anchor = BusinessDate.today();
+  @override
+  void initState() {
+    super.initState();
+    _apply();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    _cubit.close();
+    super.dispose();
+  }
+
+  void _apply() {
+    _debounce?.cancel();
+    _cubit.load(
+      HistoryFilter(
+        range: _range,
+        search: _search.text,
+        type: _type == 'all' ? null : _type,
+      ),
+    );
+  }
+
+  Future<void> _pickRange(BuildContext context) async {
+    final picked = await showDateRangePicker(
+      context: context,
+      builder: AppTheme.datePickerBuilder,
+      firstDate: DateTime(1999),
+      lastDate: DateTime(BusinessDate.today().year + 1, 12, 31),
+      initialDateRange: DateTimeRange(start: _range.start, end: _range.end),
+    );
+    if (!mounted || !context.mounted || picked == null) return;
+    if (picked.end.difference(picked.start).inDays > 3660) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a range of 10 years or less.')),
+      );
+      return;
+    }
+    setState(() {
+      _period = ReportPeriod.custom;
+      _range = ReportRange(picked.start, picked.end);
+    });
+    _apply();
+  }
+
+  void _preset(ReportPeriod period) {
+    setState(() {
+      _period = period;
+      _anchor = BusinessDate.today();
+      _range = ReportRange.forPeriod(period, _anchor);
+    });
+    _apply();
+  }
+
+  void _stepPeriod(int step) {
+    if (_period == ReportPeriod.custom) return;
+    final next = switch (_period) {
+      ReportPeriod.day => _range.start.add(Duration(days: step)),
+      ReportPeriod.week => _range.start.add(Duration(days: step * 7)),
+      ReportPeriod.month => DateTime.utc(
+        _range.start.year,
+        _range.start.month + step,
+      ),
+      ReportPeriod.year => DateTime.utc(_range.start.year + step),
+      ReportPeriod.custom => _anchor,
+    };
+    final range = ReportRange.forPeriod(_period, next);
+    if (range.end.isBefore(DateTime.utc(2000)) ||
+        range.start.isAfter(BusinessDate.today())) {
+      return;
+    }
+    setState(() {
+      _anchor = next;
+      _range = range;
+    });
+    _apply();
+  }
+
+  Future<void> _choosePeriod(BuildContext context) async {
+    if (_period == ReportPeriod.custom) {
+      await _pickRange(context);
+      return;
+    }
+    final date = await showPosDatePicker(
+      context: context,
+      helpText: 'Choose a date in the ${_period.name}',
+      initialDate: _anchor.isAfter(BusinessDate.today())
+          ? BusinessDate.today()
+          : _anchor,
+      firstDate: DateTime(1999),
+      lastDate: BusinessDate.today(),
+    );
+    if (!mounted || date == null) return;
+    setState(() {
+      _anchor = BusinessDate.date(date);
+      _range = ReportRange.forPeriod(_period, _anchor);
+    });
+    _apply();
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.pos,
+    child: Builder(
+      builder: (context) => BlocBuilder<OrderHistoryCubit, OrderHistoryState>(
+        bloc: _cubit,
+        builder: (_, state) => Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'ADMIN · ORDER HISTORY',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Refresh orders',
+                onPressed: state.loading ? null : _apply,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Past orders & receipts',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        SizedBox(height: 5),
+                        Text(
+                          'Completed bills · Reprints never create a new sale',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF99A69B),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _pickRange(context),
+                          icon: const Icon(Icons.date_range),
+                          label: const Text('Custom range'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final period in ReportPeriod.values.where(
+                      (p) => p != ReportPeriod.custom,
+                    ))
+                      ChoiceChip(
+                        label: Text(switch (period) {
+                          ReportPeriod.day => 'Today',
+                          ReportPeriod.week => 'This week',
+                          ReportPeriod.month => 'This month',
+                          _ => 'This year',
+                        }),
+                        selected: _period == period,
+                        onSelected: (_) => _preset(period),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_period != ReportPeriod.custom)
+                      IconButton(
+                        tooltip: 'Previous period',
+                        onPressed: _range.start.year > 1999
+                            ? () => _stepPeriod(-1)
+                            : null,
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                    Text(
+                      '${BusinessDate.iso(_range.start)} → ${BusinessDate.iso(_range.end)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (_period != ReportPeriod.custom)
+                      IconButton(
+                        tooltip: 'Next period',
+                        onPressed: _range.end.isBefore(BusinessDate.today())
+                            ? () => _stepPeriod(1)
+                            : null,
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    TextButton.icon(
+                      onPressed: () => _choosePeriod(context),
+                      icon: const Icon(Icons.edit_calendar_outlined),
+                      label: Text(
+                        _period == ReportPeriod.custom
+                            ? 'Edit range'
+                            : 'Choose ${_period.name}',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (_, box) {
+                    final search = TextField(
+                      controller: _search,
+                      onChanged: (_) {
+                        _debounce?.cancel();
+                        _debounce = Timer(
+                          const Duration(milliseconds: 350),
+                          _apply,
+                        );
+                      },
+                      onSubmitted: (_) => _apply(),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Receipt #, order UUID or order type',
+                      ),
+                    );
+                    final types = PosSelectField<String>(
+                      label: 'Order type',
+                      value: _type,
+                      options: const [
+                        PosSelectOption('all', 'All types', Icons.apps),
+                        PosSelectOption(
+                          'takeaway',
+                          'Takeaway',
+                          Icons.takeout_dining_outlined,
+                        ),
+                        PosSelectOption(
+                          'dining',
+                          'Dining',
+                          Icons.restaurant_outlined,
+                        ),
+                        PosSelectOption(
+                          'party',
+                          'Party',
+                          Icons.celebration_outlined,
+                        ),
+                      ],
+                      onChanged: (value) {
+                        setState(() => _type = value);
+                        _apply();
+                      },
+                    );
+                    return box.maxWidth >= 650
+                        ? Row(
+                            children: [
+                              Expanded(child: search),
+                              const SizedBox(width: 12),
+                              SizedBox(width: 210, child: types),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              search,
+                              const SizedBox(height: 12),
+                              types,
+                            ],
+                          );
+                  },
+                ),
+                const SizedBox(height: 14),
+                if (!state.loading)
+                  Text(
+                    '${state.orders.length} orders loaded${state.hasMore ? ' · more available' : ''}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF99A69B),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: state.loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : state.orders.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.receipt_long_outlined,
+                                size: 40,
+                                color: Colors.grey,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                state.error ??
+                                    'No completed orders match these filters.',
+                                textAlign: TextAlign.center,
+                              ),
+                              if (state.error != null)
+                                TextButton(
+                                  onPressed: _apply,
+                                  child: const Text('Retry'),
+                                ),
+                            ],
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: state.orders.length + 1,
+                          separatorBuilder: (_, index) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            if (index == state.orders.length) {
+                              return Column(
+                                children: [
+                                  if (state.error != null)
+                                    Text(
+                                      state.error!,
+                                      style: const TextStyle(
+                                        color: Colors.orangeAccent,
+                                      ),
+                                    ),
+                                  if (state.hasMore)
+                                    Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: OutlinedButton(
+                                        onPressed: state.loadingMore
+                                            ? null
+                                            : _cubit.more,
+                                        child: Text(
+                                          state.loadingMore
+                                              ? 'Loading…'
+                                              : 'Load more',
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            }
+                            final order = state.orders[index];
+                            return Card(
+                              color: AppTheme.posPanel,
+                              elevation: 0,
+                              clipBehavior: Clip.antiAlias,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: InkWell(
+                                onTap: () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) => OrderDetailDialog(
+                                    orderId: order.id,
+                                    repository: _repository,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: LayoutBuilder(
+                                    builder: (_, box) {
+                                      final identity = Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Order #${order.number}',
+                                            style: const TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            order.id,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              color: Color(0xFF99A69B),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                      if (box.maxWidth >= 900) {
+                                        return Row(
+                                          children: [
+                                            Expanded(flex: 3, child: identity),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Text(
+                                                sriLankaDateTime(
+                                                  order.createdAt,
+                                                ),
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(child: Text(order.type)),
+                                            Expanded(
+                                              child: Text(order.payment),
+                                            ),
+                                            Text(
+                                              money(order.totalCents),
+                                              style: const TextStyle(
+                                                color: AppTheme.posGreen,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            const Icon(Icons.chevron_right),
+                                          ],
+                                        );
+                                      }
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          identity,
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            '${sriLankaDateTime(order.createdAt)} · ${order.type} · ${order.payment}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Color(0xFF99A69B),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  money(order.totalCents),
+                                                  style: const TextStyle(
+                                                    fontSize: 18,
+                                                    color: AppTheme.posGreen,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                              const Icon(Icons.chevron_right),
+                                            ],
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
