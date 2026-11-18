@@ -7,6 +7,7 @@ import '../../accounts/presentation/business_date_controls.dart';
 import '../../accounts/presentation/income_expenses_panel.dart';
 import '../../inventory/presentation/inventory_page.dart';
 import '../../orders/presentation/order_history_page.dart';
+import '../../orders/data/order_history_repository.dart';
 import 'admin_dashboard.dart';
 
 /// Opened through the POS PIN gate; leaving for POS ends the admin visit.
@@ -18,12 +19,14 @@ class AdminHomePage extends StatefulWidget {
     this.inventoryBuilder,
     this.reportLoader,
     this.repository,
+    this.historyRepository,
     this.initialFinance = false,
     this.initialPeriod = ReportPeriod.month,
   });
   final WidgetBuilder? accountsBuilder, historyBuilder, inventoryBuilder;
   final Future<BusinessReport> Function(ReportRange)? reportLoader;
   final AccountsRepository? repository;
+  final OrderHistoryRepository? historyRepository;
   final bool initialFinance;
   final ReportPeriod initialPeriod;
   @override
@@ -38,6 +41,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   int _request = 0;
   late ReportRange _range;
   bool _finance = false;
+  bool _history = false, _historyOpened = false;
+  final _historyKey = GlobalKey<OrderHistoryPageState>();
   @override
   void initState() {
     super.initState();
@@ -90,8 +95,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
     if (mounted) await _load();
   }
 
-  bool _selected(String label) =>
-      _finance ? label == 'Income & Expenses' : label == 'Dashboard';
+  bool _selected(String label) => _history
+      ? label == 'Order History'
+      : _finance
+      ? label == 'Income & Expenses'
+      : label == 'Dashboard';
 
   Widget _navigation({required bool compact}) {
     final entries = [
@@ -101,11 +109,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
         Icons.account_balance_wallet_outlined,
         widget.accountsBuilder,
       ),
-      (
-        'Order History',
-        Icons.history_rounded,
-        widget.historyBuilder ?? (_) => const OrderHistoryPage(),
-      ),
+      ('Order History', Icons.history_rounded, widget.historyBuilder),
       (
         'Inventory & Menu',
         Icons.inventory_2_outlined,
@@ -135,11 +139,23 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 ),
               ),
               onPressed: () {
+                FocusManager.instance.primaryFocus?.unfocus();
                 if (entry.$1 == 'Dashboard') {
-                  setState(() => _finance = false);
+                  setState(() {
+                    _finance = false;
+                    _history = false;
+                  });
                 } else if (entry.$1 == 'Income & Expenses' &&
                     entry.$3 == null) {
-                  setState(() => _finance = true);
+                  setState(() {
+                    _finance = true;
+                    _history = false;
+                  });
+                } else if (entry.$1 == 'Order History' && entry.$3 == null) {
+                  setState(() {
+                    _history = true;
+                    _historyOpened = true;
+                  });
                 } else {
                   _open(entry.$3!);
                 }
@@ -179,7 +195,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 icon: const Icon(Icons.arrow_back),
               ),
               title: Text(
-                _finance ? 'ADMIN · INCOME & EXPENSES' : 'ADMIN DASHBOARD',
+                _history
+                    ? 'ADMIN · ORDER HISTORY'
+                    : _finance
+                    ? 'ADMIN · INCOME & EXPENSES'
+                    : 'ADMIN DASHBOARD',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
@@ -187,8 +207,16 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ),
               actions: [
                 IconButton(
-                  tooltip: _finance ? 'Refresh entries' : 'Refresh dashboard',
-                  onPressed: _loading ? null : _load,
+                  tooltip: _history
+                      ? 'Refresh orders'
+                      : _finance
+                      ? 'Refresh entries'
+                      : 'Refresh dashboard',
+                  onPressed: _history
+                      ? () => _historyKey.currentState?.refresh()
+                      : _loading
+                      ? null
+                      : _load,
                   icon: const Icon(Icons.refresh),
                 ),
                 const SizedBox(width: 12),
@@ -253,86 +281,103 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     ),
                   ),
                 Expanded(
-                  child: SingleChildScrollView(
-                    key: PageStorageKey(
-                      _finance ? 'admin-ledger' : 'admin-dashboard',
-                    ),
-                    padding: EdgeInsets.all(wide ? 24 : 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          _finance
-                              ? 'Income & Expenses'
-                              : 'Your restaurant, at a glance.',
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                          ),
+                  child: IndexedStack(
+                    index: _history ? 1 : 0,
+                    sizing: StackFit.expand,
+                    children: [
+                      SingleChildScrollView(
+                        key: PageStorageKey(
+                          _finance ? 'admin-ledger' : 'admin-dashboard',
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Thalarana Rice & Koththu  •  ${BusinessDate.iso(BusinessDate.today())}',
-                          style: const TextStyle(
-                            color: Color(0xFF99A69B),
-                            fontSize: 12,
-                          ),
-                        ),
-                        if (!wide) ...[
-                          const SizedBox(height: 20),
-                          _navigation(compact: true),
-                        ],
-                        const SizedBox(height: 24),
-                        BusinessDateControls(
-                          period: _period,
-                          range: _range,
-                          onChanged: (period, range) {
-                            setState(() {
-                              _period = period;
-                              _range = range;
-                            });
-                            _load();
-                          },
-                        ),
-                        const SizedBox(height: 20),
-                        if (_loading)
-                          const Padding(
-                            padding: EdgeInsets.all(56),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        else if (_error != null)
-                          DashboardPanel(
-                            child: Column(
-                              children: [
-                                const Icon(
-                                  Icons.cloud_off_outlined,
-                                  color: Colors.orangeAccent,
-                                  size: 32,
-                                ),
-                                const SizedBox(height: 16),
-                                Text(_error!, textAlign: TextAlign.center),
-                                TextButton.icon(
-                                  onPressed: _load,
-                                  icon: const Icon(Icons.refresh),
-                                  label: const Text('Retry'),
-                                ),
-                              ],
+                        padding: EdgeInsets.all(wide ? 24 : 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              _finance
+                                  ? 'Income & Expenses'
+                                  : 'Your restaurant, at a glance.',
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          )
-                        else if (_report != null)
-                          if (_finance)
-                            IncomeExpensesPanel(
-                              report: _report!,
-                              repository: widget.repository,
-                              onChanged: _load,
-                            )
-                          else
-                            AdminDashboard(
-                              report: _report!,
-                              monthly: _range.bucket == 'month',
+                            const SizedBox(height: 8),
+                            Text(
+                              'Thalarana Rice & Koththu  •  ${BusinessDate.iso(BusinessDate.today())}',
+                              style: const TextStyle(
+                                color: Color(0xFF99A69B),
+                                fontSize: 12,
+                              ),
                             ),
-                      ],
-                    ),
+                            if (!wide) ...[
+                              const SizedBox(height: 20),
+                              _navigation(compact: true),
+                            ],
+                            const SizedBox(height: 24),
+                            BusinessDateControls(
+                              period: _period,
+                              range: _range,
+                              onChanged: (period, range) {
+                                setState(() {
+                                  _period = period;
+                                  _range = range;
+                                });
+                                _load();
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            if (_loading)
+                              const Padding(
+                                padding: EdgeInsets.all(56),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            else if (_error != null)
+                              DashboardPanel(
+                                child: Column(
+                                  children: [
+                                    const Icon(
+                                      Icons.cloud_off_outlined,
+                                      color: Colors.orangeAccent,
+                                      size: 32,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(_error!, textAlign: TextAlign.center),
+                                    TextButton.icon(
+                                      onPressed: _load,
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (_report != null)
+                              if (_finance)
+                                IncomeExpensesPanel(
+                                  report: _report!,
+                                  repository: widget.repository,
+                                  onChanged: _load,
+                                )
+                              else
+                                AdminDashboard(
+                                  report: _report!,
+                                  monthly: _range.bucket == 'month',
+                                ),
+                          ],
+                        ),
+                      ),
+                      if (_historyOpened)
+                        OrderHistoryPage(
+                          key: _historyKey,
+                          embedded: true,
+                          repository: widget.historyRepository,
+                          navigation: wide ? null : _navigation(compact: true),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                    ],
                   ),
                 ),
               ],

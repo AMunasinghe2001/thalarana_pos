@@ -13,13 +13,20 @@ import 'order_history_cubit.dart';
 
 /// Reachable from the PIN-authorized Admin area, never from Cash Drawer.
 class OrderHistoryPage extends StatefulWidget {
-  const OrderHistoryPage({super.key, this.repository});
+  const OrderHistoryPage({
+    super.key,
+    this.repository,
+    this.embedded = false,
+    this.navigation,
+  });
   final OrderHistoryRepository? repository;
+  final bool embedded;
+  final Widget? navigation;
   @override
-  State<OrderHistoryPage> createState() => _OrderHistoryPageState();
+  State<OrderHistoryPage> createState() => OrderHistoryPageState();
 }
 
-class _OrderHistoryPageState extends State<OrderHistoryPage> {
+class OrderHistoryPageState extends State<OrderHistoryPage> {
   late final _repository =
       widget.repository ?? OrderHistoryRepository(Supabase.instance.client);
   late final _cubit = OrderHistoryCubit(_repository);
@@ -55,6 +62,12 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
         type: _type == 'all' ? null : _type,
       ),
     );
+  }
+
+  /// Allows the shared admin app bar to refresh this section without a second
+  /// Scaffold/app bar. Repeated refresh taps do not stack identical requests.
+  void refresh() {
+    if (mounted && !_cubit.state.loading) _apply();
   }
 
   Future<void> _pickRange(BuildContext context) async {
@@ -148,21 +161,8 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
     child: Builder(
       builder: (context) => BlocBuilder<OrderHistoryCubit, OrderHistoryState>(
         bloc: _cubit,
-        builder: (_, state) => Scaffold(
-          appBar: AppBar(
-            title: const Text(
-              'ADMIN · ORDER HISTORY',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            actions: [
-              IconButton(
-                tooltip: 'Refresh orders',
-                onPressed: state.loading ? null : _apply,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-          body: Padding(
+        builder: (_, state) {
+          final content = Padding(
             padding: const EdgeInsets.all(20),
             child: CustomScrollView(
               key: const PageStorageKey('order-history'),
@@ -172,6 +172,11 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.navigation != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: widget.navigation,
+                        ),
                       Wrap(
                         spacing: 12,
                         runSpacing: 10,
@@ -514,8 +519,25 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
                   ),
               ],
             ),
-          ),
-        ),
+          );
+          if (widget.embedded) return content;
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text(
+                'ADMIN · ORDER HISTORY',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Refresh orders',
+                  onPressed: state.loading ? null : _apply,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            body: content,
+          );
+        },
       ),
     ),
   );
