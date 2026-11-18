@@ -276,12 +276,13 @@ class _AdminHomePageState extends State<AdminHomePage> {
                             vertical: 24,
                           ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               RestaurantLogo(size: 96),
                               SizedBox(height: 16),
                               Text(
                                 'THALARANA',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 1.5,
@@ -290,6 +291,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                               SizedBox(height: 6),
                               Text(
                                 'ADMIN WORKSPACE',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Color(0xFF99A69B),
                                   fontSize: 10,

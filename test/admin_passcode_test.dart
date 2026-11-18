@@ -77,10 +77,48 @@ void main() {
         final field = tester.widget<TextField>(find.byType(TextField));
         expect(field.obscureText, isTrue);
         expect(field.enableInteractiveSelection, isFalse);
+        await tester.enterText(find.byType(TextField), '042');
+        final controller = field.controller!;
+        final selection = controller.selection;
+        final peek = find.byKey(const Key('admin-pin-peek'));
+        final press = await tester.startGesture(tester.getCenter(peek));
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).obscureText,
+          isFalse,
+        );
+        expect(controller.text, '042');
+        expect(controller.selection, selection);
+        expect(field.focusNode!.hasFocus, isTrue);
+        await press.up();
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).obscureText,
+          isTrue,
+        );
+        expect(controller.text, '042');
+        final cancelledPress = await tester.startGesture(tester.getCenter(peek));
+        await tester.pump();
+        expect(tester.widget<TextField>(find.byType(TextField)).obscureText, isFalse);
+        await cancelledPress.cancel();
+        await tester.pump();
+        expect(tester.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
         await tester.enterText(find.byType(TextField), '9999');
+        await tester.tap(peek);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).obscureText,
+          isTrue,
+        );
+        expect(find.text('Hide PIN'), findsNothing);
         await tester.tap(find.text('Unlock'));
         await tester.pumpAndSettle();
         expect(find.text('Incorrect Passcode'), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).obscureText,
+          isTrue,
+        );
+        expect(controller.text, isEmpty);
         expect(find.text('Admin content'), findsNothing);
         await tester.enterText(find.byType(TextField), '0421');
         await tester.tap(find.text('Unlock'));
@@ -91,6 +129,10 @@ void main() {
         await tester.tap(find.text('Open $page'));
         await tester.pumpAndSettle();
         expect(find.byType(AdminPasscodeDialog), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).obscureText,
+          isTrue,
+        );
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(find.text('Admin content'), findsNothing);
@@ -159,6 +201,12 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const Key('admin-pin-peek')))
+          .onPressed,
+      isNull,
+    );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open'));

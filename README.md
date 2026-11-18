@@ -387,8 +387,13 @@ taps cannot stack multiple PIN prompts.
 
 Configure `ADMIN_PIN` in local `.env` (default initial PIN is `1234`), then fully
 restart the app to reload it. Use exactly four digits; leading zeroes are valid.
-An explicitly malformed configured value fails closed. The field masks input,
-allows digits only, limits to four characters, and disables copy/selection and
+An explicitly malformed configured value fails closed. The field masks input by
+default; press and hold the eye button to reveal it, then release to hide it.
+The action preserves the typed digits and cursor. The eye button has no hover tooltip
+that could cover the PIN field.
+Wrong submissions clear and re-mask the PIN, and each new dialog starts masked.
+The centered field uses equal lock/eye icon areas and remains scrollable with the
+tablet keyboard open. It allows digits only, limits to four characters, and disables copy/selection and
 keyboard suggestions. Five incorrect attempts cause a 30-second in-memory
 cooldown shared across dialog reopenings; app restart resets this local state.
 
