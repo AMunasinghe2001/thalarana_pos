@@ -84,7 +84,16 @@ void main() {
       expect(repository.filters.last.search, filter.search);
       expect(repository.filters.last.type, filter.type);
       expect(repository.filters.last.range.start, filter.range.start);
-      await tester.ensureVisible(find.text('Order #42'));
+      await tester.scrollUntilVisible(
+        find.text('Order #42'),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Order #42'));
       await tester.pumpAndSettle();
@@ -135,7 +144,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(nav.hitTestable(), findsOneWidget);
         expect(find.byType(Scaffold), findsOneWidget);
-        await tester.ensureVisible(find.text('Order #42'));
+        await tester.scrollUntilVisible(
+          find.text('Order #42'),
+          150,
+          scrollable: find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         await tester.pumpAndSettle();
         expect(find.text('Order #42').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);

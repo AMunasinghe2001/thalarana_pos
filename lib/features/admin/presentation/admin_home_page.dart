@@ -6,6 +6,8 @@ import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
 import '../../accounts/presentation/income_expenses_panel.dart';
 import '../../inventory/presentation/inventory_page.dart';
+import '../../inventory/data/inventory_repository.dart';
+import '../../pos/data/repositories/menu_repository.dart';
 import '../../orders/presentation/order_history_page.dart';
 import '../../orders/data/order_history_repository.dart';
 import 'admin_dashboard.dart';
@@ -20,6 +22,8 @@ class AdminHomePage extends StatefulWidget {
     this.reportLoader,
     this.repository,
     this.historyRepository,
+    this.inventoryRepository,
+    this.menuRepository,
     this.initialFinance = false,
     this.initialPeriod = ReportPeriod.month,
   });
@@ -27,6 +31,8 @@ class AdminHomePage extends StatefulWidget {
   final Future<BusinessReport> Function(ReportRange)? reportLoader;
   final AccountsRepository? repository;
   final OrderHistoryRepository? historyRepository;
+  final InventoryRepository? inventoryRepository;
+  final MenuRepository? menuRepository;
   final bool initialFinance;
   final ReportPeriod initialPeriod;
   @override
@@ -42,6 +48,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   late ReportRange _range;
   bool _finance = false;
   bool _history = false, _historyOpened = false;
+  bool _inventory = false, _inventoryOpened = false;
+  final _inventoryKey = GlobalKey<InventoryPageState>();
   final _historyKey = GlobalKey<OrderHistoryPageState>();
   @override
   void initState() {
@@ -95,7 +103,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
     if (mounted) await _load();
   }
 
-  bool _selected(String label) => _history
+  bool _selected(String label) => _inventory
+      ? label == 'Inventory & Menu'
+      : _history
       ? label == 'Order History'
       : _finance
       ? label == 'Income & Expenses'
@@ -110,11 +120,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
         widget.accountsBuilder,
       ),
       ('Order History', Icons.history_rounded, widget.historyBuilder),
-      (
-        'Inventory & Menu',
-        Icons.inventory_2_outlined,
-        widget.inventoryBuilder ?? (_) => const InventoryPage(),
-      ),
+      ('Inventory & Menu', Icons.inventory_2_outlined, widget.inventoryBuilder),
     ];
     final buttons = entries
         .map(
@@ -144,17 +150,26 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   setState(() {
                     _finance = false;
                     _history = false;
+                    _inventory = false;
                   });
                 } else if (entry.$1 == 'Income & Expenses' &&
                     entry.$3 == null) {
                   setState(() {
                     _finance = true;
                     _history = false;
+                    _inventory = false;
                   });
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
                   setState(() {
+                    _inventory = false;
                     _history = true;
                     _historyOpened = true;
+                  });
+                } else if (entry.$1 == 'Inventory & Menu' && entry.$3 == null) {
+                  setState(() {
+                    _history = false;
+                    _inventory = true;
+                    _inventoryOpened = true;
                   });
                 } else {
                   _open(entry.$3!);
@@ -195,7 +210,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 icon: const Icon(Icons.arrow_back),
               ),
               title: Text(
-                _history
+                _inventory
+                    ? 'ADMIN · INVENTORY & MENU'
+                    : _history
                     ? 'ADMIN · ORDER HISTORY'
                     : _finance
                     ? 'ADMIN · INCOME & EXPENSES'
@@ -207,12 +224,16 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ),
               actions: [
                 IconButton(
-                  tooltip: _history
+                  tooltip: _inventory
+                      ? 'Refresh inventory'
+                      : _history
                       ? 'Refresh orders'
                       : _finance
                       ? 'Refresh entries'
                       : 'Refresh dashboard',
-                  onPressed: _history
+                  onPressed: _inventory
+                      ? () => _inventoryKey.currentState?.refresh()
+                      : _history
                       ? () => _historyKey.currentState?.refresh()
                       : _loading
                       ? null
@@ -282,7 +303,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   ),
                 Expanded(
                   child: IndexedStack(
-                    index: _history ? 1 : 0,
+                    index: _inventory
+                        ? 2
+                        : _history
+                        ? 1
+                        : 0,
                     sizing: StackFit.expand,
                     children: [
                       SingleChildScrollView(
@@ -373,6 +398,16 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           key: _historyKey,
                           embedded: true,
                           repository: widget.historyRepository,
+                          navigation: wide ? null : _navigation(compact: true),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      if (_inventoryOpened)
+                        InventoryPage(
+                          key: _inventoryKey,
+                          embedded: true,
+                          repository: widget.inventoryRepository,
+                          menuRepository: widget.menuRepository,
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else

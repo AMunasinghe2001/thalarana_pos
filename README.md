@@ -366,10 +366,13 @@ section reload the selected period; rotation preserves it.
 The POS Admin navbar action requires a four-digit PIN via the
 reusable `showAdminPasscodeDialog(context)`. Billing and Cash Drawer stay open without a PIN.
 Each fresh entry from POS prompts again; there is no permanently unlocked admin
-flag. Admin Home is the protected entry. Dashboard and Income & Expenses share
-the admin shell and switch without pushing another overview page; Order History
-and Inventory & Menu open their existing routes and Back returns to the admin
-workspace. Back to POS ends the visit. Sections do not prompt for the PIN again
+flag. Admin Home is the protected entry. Dashboard, Income & Expenses, Order History
+and Inventory & Menu switch inside the same admin shell. The sidebar stays on the
+left on wide screens; narrower tablets show wrapping navigation above the page.
+Inventory categories appear in a right panel when space permits, or horizontal
+filter chips on narrow screens. History and inventory load on first opening and
+retain their search/filter state across section changes and rotation. The top
+Refresh action reloads the active section. Back to POS ends the visit. Sections do not prompt for the PIN again
 within that visit. Leaving Admin reloads the POS menu to include inventory changes.
 Inventory is reached only through Admin Home; there is no POS toolbar or overflow-menu shortcut.
 Refresh and Printer setup remain adjacent on the POS toolbar;

@@ -11,14 +11,22 @@ import '../../../core/presentation/category_symbol.dart';
 import '../../../core/widgets/category_icon_picker.dart';
 
 class InventoryPage extends StatefulWidget {
-  const InventoryPage({super.key, this.repository, this.menuRepository});
+  const InventoryPage({
+    super.key,
+    this.repository,
+    this.menuRepository,
+    this.embedded = false,
+    this.navigation,
+  });
+  final bool embedded;
+  final Widget? navigation;
   final InventoryRepository? repository;
   final MenuRepository? menuRepository;
   @override
-  State<InventoryPage> createState() => _InventoryPageState();
+  State<InventoryPage> createState() => InventoryPageState();
 }
 
-class _InventoryPageState extends State<InventoryPage> {
+class InventoryPageState extends State<InventoryPage> {
   late final _repository =
       widget.repository ?? InventoryRepository(Supabase.instance.client);
   late final _menu =
@@ -32,6 +40,10 @@ class _InventoryPageState extends State<InventoryPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  void refresh() {
+    if (mounted && !_loading) _load();
   }
 
   Future<void> _load() async {
@@ -129,6 +141,9 @@ class _InventoryPageState extends State<InventoryPage> {
 
   @override
   Widget build(BuildContext context) => InventoryWorkspace(
+    embedded: widget.embedded,
+    categoriesOnRight: widget.embedded,
+    navigation: widget.navigation,
     items: _items,
     categories: _categories,
     loading: _loading,
