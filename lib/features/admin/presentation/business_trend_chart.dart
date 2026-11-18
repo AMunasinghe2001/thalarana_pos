@@ -1,0 +1,613 @@
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../accounts/data/business_report.dart';
+
+/// Currency series use the left axis; completed-order counts use the right.
+/// Every interaction selects an actual server bucket, never an interpolated value.
+class BusinessTrendChart extends StatefulWidget {
+  const BusinessTrendChart({
+    super.key,
+    required this.points,
+    this.monthly = false,
+  });
+  final List<TrendPoint> points;
+  final bool monthly;
+  static const salesColor = AppTheme.posGreen;
+  static const incomeColor = Colors.lightBlueAccent;
+  static const expenseColor = Color(0xFFEAA263);
+  static const ordersColor = Color(0xFFB49CFF);
+  @override
+  State<BusinessTrendChart> createState() => _BusinessTrendChartState();
+}
+
+class _BusinessTrendChartState extends State<BusinessTrendChart> {
+  int? _selected;
+  static const _height = 240.0;
+  static const _inset = 8.0;
+  @override
+  void didUpdateWidget(covariant BusinessTrendChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.points != widget.points ||
+        oldWidget.monthly != widget.monthly) {
+      _selected = null;
+    }
+  }
+
+  void _select(int index) {
+    if (_selected != index) setState(() => _selected = index);
+  }
+
+  void _at(Offset position, double width) {
+    final index = widget.points.length == 1
+        ? 0
+        : ((position.dx - _inset) /
+                  math.max(1, width - _inset * 2) *
+                  (widget.points.length - 1))
+              .round()
+              .clamp(0, widget.points.length - 1);
+    _select(index);
+  }
+
+  String _date(DateTime date, MaterialLocalizations locale) =>
+      widget.monthly ? locale.formatMonthYear(date) : BusinessDate.iso(date);
+
+  @override
+  Widget build(BuildContext context) {
+    final points = widget.points;
+    final hasOrders =
+        points.isNotEmpty && points.every((p) => p.orderCount != null);
+    final moneyMax = points.fold<int>(
+      1,
+      (maximum, p) =>
+          math.max(maximum, math.max(p.sales, math.max(p.income, p.expense))),
+    );
+    final ordersMax = math.max(
+      4,
+      ((points.fold<int>(
+                    0,
+                    (maximum, p) => math.max(maximum, p.orderCount ?? 0),
+                  ) +
+                  3) ~/
+              4) *
+          4,
+    );
+    final locale = MaterialLocalizations.of(context);
+    final axisWidth = MediaQuery.textScalerOf(
+      context,
+    ).scale(44).clamp(44.0, 76.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Sales & orders overview',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        const Wrap(
+          spacing: 18,
+          runSpacing: 8,
+          children: [
+            _ChartLegend('Sales', BusinessTrendChart.salesColor),
+            _ChartLegend('Other income', BusinessTrendChart.incomeColor),
+            _ChartLegend('Expenses', BusinessTrendChart.expenseColor),
+            _ChartLegend('Orders · right axis', BusinessTrendChart.ordersColor),
+          ],
+        ),
+        if (points.isEmpty)
+          const SizedBox(
+            height: 200,
+            child: Center(child: Text('No activity in this period.')),
+          )
+        else ...[
+          if (!hasOrders)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text(
+                'Order counts are unavailable in this timeline. Other values are shown.',
+                style: TextStyle(color: Color(0xFFEAA263), fontSize: 11),
+              ),
+            ),
+          const SizedBox(height: 18),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Amount (Rs.)',
+                style: TextStyle(color: Color(0xFF99A69B), fontSize: 10),
+              ),
+              Text(
+                'Orders',
+                style: TextStyle(
+                  color: BusinessTrendChart.ordersColor,
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _Axis(
+                width: axisWidth,
+                height: _height,
+                labels: List.generate(
+                  5,
+                  (i) => _amountAxis((moneyMax * (4 - i) / 4).round()),
+                ),
+              ),
+              Expanded(
+                child: SizedBox(
+                  height: _height,
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final width = box.maxWidth;
+                      final indices = _ticks(
+                        width,
+                        points.length,
+                        MediaQuery.textScalerOf(context).scale(1),
+                      );
+                      final selected = _selected == null
+                          ? null
+                          : points[_selected!];
+                      final x = _selected == null
+                          ? 0.0
+                          : _x(_selected!, points.length, width);
+                      final tooltipWidth = math.min(250.0, width);
+                      return MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        onHover: (event) => _at(event.localPosition, width),
+                        child: GestureDetector(
+                          key: const ValueKey('business-trend-plot'),
+                          behavior: HitTestBehavior.opaque,
+                          onTapUp: (event) => _at(event.localPosition, width),
+                          onHorizontalDragStart: (event) =>
+                              _at(event.localPosition, width),
+                          onHorizontalDragUpdate: (event) =>
+                              _at(event.localPosition, width),
+                          child: Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: [
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: _BusinessTrendPainter(
+                                    points,
+                                    moneyMax,
+                                    ordersMax,
+                                    hasOrders,
+                                    _selected,
+                                    indices,
+                                  ),
+                                ),
+                              ),
+                              if (selected != null)
+                                Positioned(
+                                  left: (x - tooltipWidth / 2).clamp(
+                                    0.0,
+                                    math.max(0, width - tooltipWidth),
+                                  ),
+                                  top: 8,
+                                  width: tooltipWidth,
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      key: const ValueKey('chart-details'),
+                                      constraints: const BoxConstraints(
+                                        maxHeight: _height - 16,
+                                      ),
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF131C17),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: AppTheme.posGreen.withValues(
+                                            alpha: .55,
+                                          ),
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Colors.black38,
+                                            blurRadius: 12,
+                                          ),
+                                        ],
+                                      ),
+                                      child: SingleChildScrollView(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              _date(selected.date, locale),
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            _value(
+                                              'Sales',
+                                              money(selected.sales),
+                                              BusinessTrendChart.salesColor,
+                                            ),
+                                            _value(
+                                              'Other income',
+                                              money(selected.income),
+                                              BusinessTrendChart.incomeColor,
+                                            ),
+                                            _value(
+                                              'Expenses',
+                                              money(selected.expense),
+                                              BusinessTrendChart.expenseColor,
+                                            ),
+                                            _value(
+                                              'Orders',
+                                              selected.orderCount?.toString() ??
+                                                  'Unavailable',
+                                              BusinessTrendChart.ordersColor,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              _Axis(
+                width: axisWidth,
+                height: _height,
+                right: true,
+                labels: List.generate(
+                  5,
+                  (i) => hasOrders ? '${ordersMax * (4 - i) ~/ 4}' : '—',
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: axisWidth),
+            child: SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(26) + 14,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final width = box.maxWidth;
+                  final labelWidth = math.min(
+                    width,
+                    MediaQuery.textScalerOf(context).scale(58),
+                  );
+                  final indices = _ticks(
+                    width,
+                    points.length,
+                    MediaQuery.textScalerOf(context).scale(1),
+                  );
+                  return Stack(
+                    children: [
+                      for (final index in indices)
+                        Positioned(
+                          left:
+                              (_x(index, points.length, width) - labelWidth / 2)
+                                  .clamp(0.0, math.max(0, width - labelWidth)),
+                          top: 8,
+                          width: labelWidth,
+                          child: Text(
+                            _tickDate(
+                              points[index].date,
+                              widget.monthly,
+                              points.first.date.year != points.last.date.year,
+                            ),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: Color(0xFF99A69B),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Previous chart point',
+                onPressed: _selected == 0
+                    ? null
+                    : () => _select((_selected ?? points.length) - 1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  _selected == null
+                      ? 'Tap or hover a date to view details'
+                      : _date(points[_selected!].date, locale),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFB9C6BC),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next chart point',
+                onPressed: _selected == points.length - 1
+                    ? null
+                    : () => _select((_selected ?? -1) + 1),
+                icon: const Icon(Icons.chevron_right),
+              ),
+              if (_selected != null)
+                IconButton(
+                  tooltip: 'Hide chart details',
+                  onPressed: () => setState(() => _selected = null),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+            ],
+          ),
+          if (_selected != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _showDetails(points[_selected!]),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('View full details'),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _value(String label, String value, Color color) => Text(
+    '$label: $value',
+    style: TextStyle(color: color, fontSize: 11, height: 1.45),
+  );
+
+  Future<void> _showDetails(TrendPoint point) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(_date(point.date, MaterialLocalizations.of(context))),
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sales: ${money(point.sales)}',
+              style: const TextStyle(
+                color: BusinessTrendChart.salesColor,
+                fontSize: 15,
+                height: 1.8,
+              ),
+            ),
+            Text(
+              'Other income: ${money(point.income)}',
+              style: const TextStyle(
+                color: BusinessTrendChart.incomeColor,
+                fontSize: 15,
+                height: 1.8,
+              ),
+            ),
+            Text(
+              'Expenses: ${money(point.expense)}',
+              style: const TextStyle(
+                color: BusinessTrendChart.expenseColor,
+                fontSize: 15,
+                height: 1.8,
+              ),
+            ),
+            Text(
+              'Orders: ${point.orderCount?.toString() ?? 'Unavailable'}',
+              style: const TextStyle(
+                color: BusinessTrendChart.ordersColor,
+                fontSize: 15,
+                height: 1.8,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ChartLegend extends StatelessWidget {
+  const _ChartLegend(this.label, this.color);
+  final String label;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(Icons.circle, size: 8, color: color),
+      const SizedBox(width: 6),
+      Text(label, style: TextStyle(color: color, fontSize: 11)),
+    ],
+  );
+}
+
+class _Axis extends StatelessWidget {
+  const _Axis({
+    required this.width,
+    required this.height,
+    required this.labels,
+    this.right = false,
+  });
+  final double width, height;
+  final List<String> labels;
+  final bool right;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(right ? 6 : 0, 0, right ? 0 : 6, 0),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: right
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: labels
+            .map(
+              (label) => SizedBox(
+                height: 16,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: right
+                          ? BusinessTrendChart.ordersColor
+                          : const Color(0xFF99A69B),
+                    ),
+                  ),
+                ),
+              ),
+            )
+            .toList(),
+      ),
+    ),
+  );
+}
+
+List<int> _ticks(double width, int length, double scale) {
+  final slots = math.min(
+    length,
+    math.max(2, (width / (72 * scale)).floor() + 1),
+  );
+  if (slots <= 1) return [0];
+  return List.generate(slots, (i) => (i * (length - 1) / (slots - 1)).round());
+}
+
+double _x(int index, int length, double width) => length == 1
+    ? width / 2
+    : 8 + index * math.max(0, width - 16) / (length - 1);
+double _y(int value, int maximum, double height) =>
+    height - 8 - (value / maximum).clamp(0, 1) * (height - 16);
+String _amountAxis(int cents) => cents >= 100000000
+    ? '${(cents / 100000000).toStringAsFixed(1)}m'
+    : cents >= 100000
+    ? '${(cents / 100000).toStringAsFixed(1)}k'
+    : (cents / 100).toStringAsFixed(cents < 10000 ? 1 : 0);
+String _tickDate(DateTime date, bool monthly, bool showYear) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return monthly
+      ? '${months[date.month - 1]}\n${date.year}'
+      : '${BusinessDate.iso(date).substring(5)}${showYear ? '\n${date.year}' : ''}';
+}
+
+class _BusinessTrendPainter extends CustomPainter {
+  _BusinessTrendPainter(
+    this.points,
+    this.moneyMax,
+    this.ordersMax,
+    this.hasOrders,
+    this.selected,
+    this.ticks,
+  );
+  final List<TrendPoint> points;
+  final int moneyMax, ordersMax;
+  final bool hasOrders;
+  final int? selected;
+  final List<int> ticks;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = Colors.white.withValues(alpha: .06)
+      ..strokeWidth = 1;
+    for (var i = 0; i < 5; i++) {
+      final y = 8 + (size.height - 16) * i / 4;
+      canvas.drawLine(Offset(8, y), Offset(size.width - 8, y), grid);
+    }
+    for (final index in ticks) {
+      final x = _x(index, points.length, size.width);
+      canvas.drawLine(Offset(x, 8), Offset(x, size.height - 8), grid);
+    }
+    if (selected != null) {
+      final x = _x(selected!, points.length, size.width);
+      canvas.drawLine(
+        Offset(x, 8),
+        Offset(x, size.height - 8),
+        Paint()
+          ..color = Colors.white.withValues(alpha: .35)
+          ..strokeWidth = 1,
+      );
+    }
+    final series = <(Color, int Function(TrendPoint), int)>[
+      (BusinessTrendChart.salesColor, (p) => p.sales, moneyMax),
+      (BusinessTrendChart.incomeColor, (p) => p.income, moneyMax),
+      (BusinessTrendChart.expenseColor, (p) => p.expense, moneyMax),
+      if (hasOrders)
+        (BusinessTrendChart.ordersColor, (p) => p.orderCount!, ordersMax),
+    ];
+    for (final line in series) {
+      final path = Path();
+      for (var i = 0; i < points.length; i++) {
+        final point = Offset(
+          _x(i, points.length, size.width),
+          _y(line.$2(points[i]), line.$3, size.height),
+        );
+        if (i == 0) {
+          path.moveTo(point.dx, point.dy);
+        } else {
+          path.lineTo(point.dx, point.dy);
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = line.$1
+          ..strokeWidth = 2.5
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round,
+      );
+      if (selected != null || points.length == 1) {
+        final index = selected ?? 0;
+        final point = Offset(
+          _x(index, points.length, size.width),
+          _y(line.$2(points[index]), line.$3, size.height),
+        );
+        canvas.drawCircle(point, 5, Paint()..color = const Color(0xFF202623));
+        canvas.drawCircle(point, 3.5, Paint()..color = line.$1);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BusinessTrendPainter old) =>
+      points != old.points ||
+      selected != old.selected ||
+      moneyMax != old.moneyMax ||
+      ordersMax != old.ordersMax ||
+      hasOrders != old.hasOrders ||
+      !listEquals(ticks, old.ticks);
+}

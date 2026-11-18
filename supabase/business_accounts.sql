@@ -73,15 +73,15 @@ begin
       coalesce(sum(amount) filter(where entry_type = 'expense' and voided_at is null),0) as expense,
       count(*) as entry_count from entries
   ), events as (
-    select business_date as date, total_amount as sales, 0::numeric as income, 0::numeric as expense from sales
+    select business_date as date, total_amount as sales, 0::numeric as income, 0::numeric as expense, 1::bigint as order_count from sales
     union all select entry_date, 0, case when entry_type = 'income' then amount else 0 end,
-      case when entry_type = 'expense' then amount else 0 end from entries where voided_at is null
+      case when entry_type = 'expense' then amount else 0 end, 0::bigint from entries where voided_at is null
   ), buckets as (
     select generate_series(date_trunc(p_bucket, p_start::timestamp), date_trunc(p_bucket, p_end::timestamp),
       case when p_bucket = 'month' then interval '1 month' else interval '1 day' end)::date as date
   ), trend as (
     select b.date, coalesce(sum(e.sales),0) as sales, coalesce(sum(e.income),0) as income,
-      coalesce(sum(e.expense),0) as expense
+      coalesce(sum(e.expense),0) as expense, coalesce(sum(e.order_count),0)::bigint as order_count
     from buckets b left join events e on date_trunc(p_bucket, e.date::timestamp)::date = b.date
     group by b.date
   )
@@ -96,7 +96,8 @@ begin
     'payments', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from (
       select payment_method as label, count(*) as count, round(sum(total_amount)*100)::bigint as amount_cents from sales group by payment_method order by payment_method) x),
     'trend', (select coalesce(jsonb_agg(jsonb_build_object('date', date, 'sales_cents', round(sales*100)::bigint,
-      'income_cents', round(income*100)::bigint, 'expense_cents', round(expense*100)::bigint) order by date),'[]'::jsonb) from trend),
+      'income_cents', round(income*100)::bigint, 'expense_cents', round(expense*100)::bigint,
+      'order_count', order_count) order by date),'[]'::jsonb) from trend),
     'entries', (select coalesce(jsonb_agg(to_jsonb(x) order by x.entry_date desc, x.created_at desc, x.id), '[]'::jsonb) from (
       select id, entry_date, entry_type, round(amount*100)::bigint as amount_cents, category, note, created_at, voided_at
       from entries order by entry_date desc, created_at desc, id limit 100) x)

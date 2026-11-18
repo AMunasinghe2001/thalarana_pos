@@ -1,9 +1,49 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thalarana_pos/core/security/admin_pin_verifier.dart';
 import 'package:thalarana_pos/core/widgets/admin_passcode_dialog.dart';
 import 'package:thalarana_pos/features/admin/presentation/admin_home_page.dart';
 import 'package:thalarana_pos/main.dart';
+import 'package:thalarana_pos/features/accounts/data/business_report.dart';
+
+BusinessReport sample({int sales = 125000, bool empty = false}) =>
+    BusinessReport.fromJson({
+      'sales_cents': empty ? 0 : sales,
+      'discount_cents': 1000,
+      'income_cents': empty ? 0 : 5000,
+      'expense_cents': empty ? 0 : 40000,
+      'order_count': empty ? 0 : 8,
+      'entry_count': 0,
+      'entries': [],
+      'order_types': empty
+          ? []
+          : [
+              {'label': 'takeaway', 'count': 8, 'amount_cents': sales},
+            ],
+      'payments': empty
+          ? []
+          : [
+              {'label': 'cash', 'count': 5, 'amount_cents': 75000},
+              {'label': 'card', 'count': 3, 'amount_cents': 50000},
+            ],
+      'trend': empty
+          ? []
+          : [
+              for (var i = 1; i <= 3; i++)
+                {
+                  'date': '2026-11-0$i',
+                  'sales_cents': i == 1
+                      ? sales ~/ 5
+                      : i == 2
+                      ? sales * 2 ~/ 5
+                      : sales - sales ~/ 5 - sales * 2 ~/ 5,
+                  'income_cents': i == 1 ? 5000 : 0,
+                  'expense_cents': i == 3 ? 20000 : 10000,
+                  'order_count': i == 1 ? 2 : 3,
+                },
+            ],
+    });
 
 Widget section(String name) => Scaffold(
   appBar: AppBar(title: Text('$name page')),
@@ -11,12 +51,112 @@ Widget section(String name) => Scaffold(
 );
 
 AdminHomePage home() => AdminHomePage(
+  reportLoader: (_) async => sample(),
   accountsBuilder: (_) => section('Accounts'),
   historyBuilder: (_) => section('History'),
   inventoryBuilder: (_) => section('Inventory'),
 );
 
 void main() {
+  testWidgets('dashboard uses report totals and reloads selected periods', (
+    tester,
+  ) async {
+    final ranges = <ReportRange>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminHomePage(
+          reportLoader: (range) async {
+            ranges.add(range);
+            return sample();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rs. 1250.00'), findsNWidgets(2));
+    expect(find.text('Rs. 900.00'), findsOneWidget);
+    expect(find.text('Sales & orders overview'), findsOneWidget);
+    expect(
+      ranges.last.start,
+      DateTime.utc(BusinessDate.today().year, BusinessDate.today().month),
+    );
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(ranges.last.start, BusinessDate.today());
+    final count = ranges.length;
+    await tester.tap(find.byTooltip('Refresh dashboard'));
+    await tester.pumpAndSettle();
+    expect(ranges.length, count + 1);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Today'))
+          .selected,
+      isTrue,
+    );
+    expect(ranges.length, count + 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'failed load is retryable and empty data shows zero without fake charts',
+    (tester) async {
+      var calls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdminHomePage(
+            reportLoader: (_) async {
+              if (calls++ == 0) throw StateError('offline');
+              return sample(empty: true);
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Net sales'), findsNothing);
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Net sales'), findsOneWidget);
+      await tester.ensureVisible(find.text('No activity in this period.'));
+      expect(find.text('No activity in this period.'), findsOneWidget);
+      expect(find.text('No completed sales.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('late dashboard requests cannot overwrite a new period', (
+    tester,
+  ) async {
+    final requests = <Completer<BusinessReport>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminHomePage(
+          reportLoader: (_) {
+            final request = Completer<BusinessReport>();
+            requests.add(request);
+            return request.future;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Today'));
+    await tester.pump();
+    requests.last.complete(sample(sales: 250000));
+    await tester.pumpAndSettle();
+    expect(find.text('Rs. 2500.00'), findsNWidgets(2));
+    requests.first.complete(sample());
+    await tester.pumpAndSettle();
+    expect(find.text('Rs. 2500.00'), findsNWidgets(2));
+    expect(find.text('Rs. 1250.00'), findsNothing);
+  });
+
   for (final size in [
     const Size(1280, 800),
     const Size(800, 1280),
@@ -43,7 +183,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         for (final entry in {
-          'Sales & Accounts': 'Accounts',
+          'Income & Expenses': 'Accounts',
           'Order History': 'History',
           'Inventory & Menu': 'Inventory',
         }.entries) {
@@ -54,7 +194,7 @@ void main() {
           expect(find.text('${entry.value} page'), findsOneWidget);
           await tester.pageBack();
           await tester.pumpAndSettle();
-          expect(find.text('ADMIN HOME'), findsOneWidget);
+          expect(find.text('ADMIN DASHBOARD'), findsOneWidget);
           expect(find.byType(AdminPasscodeDialog), findsNothing);
           expect(tester.takeException(), isNull);
         }
@@ -88,7 +228,7 @@ void main() {
       await tester.enterText(find.byType(TextField), '0421');
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
-      expect(find.text('ADMIN HOME'), findsOneWidget);
+      expect(find.text('ADMIN DASHBOARD'), findsOneWidget);
       await tester.tap(find.byTooltip('Back to POS'));
       await tester.pumpAndSettle();
       expect(find.byType(AdminHomePage), findsNothing);

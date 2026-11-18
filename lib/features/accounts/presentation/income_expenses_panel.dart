@@ -1,0 +1,280 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../admin/presentation/admin_dashboard.dart';
+import '../data/accounts_repository.dart';
+import '../data/business_report.dart';
+import 'finance_entry_dialog.dart';
+
+class IncomeExpensesPanel extends StatefulWidget {
+  const IncomeExpensesPanel({
+    super.key,
+    required this.report,
+    required this.onChanged,
+    this.repository,
+  });
+  final BusinessReport report;
+  final VoidCallback onChanged;
+  final AccountsRepository? repository;
+  @override
+  State<IncomeExpensesPanel> createState() => _IncomeExpensesPanelState();
+}
+
+class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
+  String _type = 'all', _search = '';
+  bool _voiding = false;
+  AccountsRepository get _repository =>
+      widget.repository ?? AccountsRepository(Supabase.instance.client);
+
+  Future<void> _add(String type) => showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (_) => FinanceEntryDialog(
+      repository: _repository,
+      type: type,
+      onSaved: () {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Entry saved. Totals refreshed.')),
+          );
+          widget.onChanged();
+        }
+      },
+    ),
+  );
+
+  Future<void> _void(FinanceEntry entry) async {
+    if (_voiding) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Void this entry?'),
+        content: Text(
+          '${entry.category}: ${money(entry.amountCents)}\nThis entry stays in history but stops affecting totals.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Void entry'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _voiding = true);
+    try {
+      await _repository.voidEntry(entry.id);
+      if (mounted) widget.onChanged();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(accountsError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _voiding = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = widget.report;
+    final actionStyle = FilledButton.styleFrom(
+      minimumSize: const Size(180, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    );
+    final entries = report.entries
+        .where(
+          (entry) =>
+              (_type == 'all' || entry.type == _type) &&
+              '${entry.category} ${entry.note}'.toLowerCase().contains(
+                _search.toLowerCase(),
+              ),
+        )
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            FilledButton.icon(
+              style: actionStyle,
+              onPressed: _voiding ? null : () => _add('income'),
+              icon: const Icon(Icons.add_circle_outline),
+              label: const Text('Other income'),
+            ),
+            FilledButton.icon(
+              style: actionStyle,
+              onPressed: _voiding ? null : () => _add('expense'),
+              icon: const Icon(Icons.remove_circle_outline),
+              label: const Text('Add expense'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        DashboardPanel(
+          child: Wrap(
+            spacing: 40,
+            runSpacing: 16,
+            children: [
+              _total('Other income', report.income, AppTheme.posGreen),
+              _total(
+                'Recorded expenses',
+                report.expense,
+                const Color(0xFFEAA263),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        DashboardPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Income & expense history',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Latest ${report.entries.length} of ${report.entryCount} entries in the selected period. Totals include all active entries.',
+                style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: _search,
+                onChanged: (value) => setState(() => _search = value),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Search loaded entries by category or note',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final type in ['all', 'income', 'expense'])
+                    ChoiceChip(
+                      label: Text(switch (type) {
+                        'income' => 'Income',
+                        'expense' => 'Expenses',
+                        _ => 'All entries',
+                      }),
+                      selected: _type == type,
+                      onSelected: (_) => setState(() => _type = type),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (entries.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('No entries match this selection.'),
+                ),
+              for (final entry in entries)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: Colors.white.withValues(alpha: .06),
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        entry.voided
+                            ? Icons.block
+                            : entry.type == 'income'
+                            ? Icons.add_circle_outline
+                            : Icons.remove_circle_outline,
+                        color: entry.voided
+                            ? Colors.grey
+                            : entry.type == 'income'
+                            ? AppTheme.posGreen
+                            : const Color(0xFFEAA263),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.category,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                decoration: entry.voided
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '${BusinessDate.iso(entry.date)} · ${entry.type}${entry.voided ? ' · Voided' : ''}',
+                              style: const TextStyle(
+                                color: Color(0xFF99A69B),
+                                fontSize: 11,
+                              ),
+                            ),
+                            if (entry.note.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: Text(
+                                  entry.note,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            const SizedBox(height: 6),
+                            Text(
+                              money(entry.amountCents),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!entry.voided)
+                        TextButton(
+                          onPressed: _voiding ? null : () => _void(entry),
+                          child: const Text('Void'),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _total(String label, int cents, Color color) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        money(cents),
+        style: TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
+      ),
+    ],
+  );
+}

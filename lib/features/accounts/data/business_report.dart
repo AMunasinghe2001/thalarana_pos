@@ -97,9 +97,13 @@ class TrendPoint {
     : date = DateTime.parse(row['date'] as String),
       sales = (row['sales_cents'] as num).toInt(),
       income = (row['income_cents'] as num).toInt(),
-      expense = (row['expense_cents'] as num).toInt();
+      expense = (row['expense_cents'] as num).toInt(),
+      orderCount = (row['order_count'] as num?)?.toInt();
   final DateTime date;
   final int sales, income, expense;
+
+  /// Null means the reporting service has not supplied per-period counts.
+  final int? orderCount;
   int get net => sales + income - expense;
 }
 

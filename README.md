@@ -202,7 +202,7 @@ change merely by applying this policy script.
 
 ## Feature tree
 
-## Sales & Accounts
+## Dashboard and Income & Expenses
 
 Apply `supabase/business_accounts.sql` after `checkout_order.sql`. It creates the
 income/expense ledger and three SECURITY INVOKER RPCs: get_business_report,
@@ -217,7 +217,7 @@ entries to anyone with the public key. Replace development grants/policies with
 approved staff authorization before production. Neither migration has been
 applied remotely by the coding agent.
 
-Open **Admin → Sales & Accounts** from the POS toolbar after entering the admin PIN. Today,
+Open **Admin → Dashboard** from the POS toolbar after entering the admin PIN. Today,
 This week, This month and This year reset the range to the current Sri Lankan
 calendar period; Choose day/week/month/year selects a date in a historical period,
 arrows move between periods, and Custom range accepts an inclusive start/end.
@@ -232,7 +232,11 @@ because item purchase costs, stock valuation and inventory consumption costs are
 not tracked. Record actual spending (e.g. purchases/rent/salaries/utilities) as
 expenses. Do not re-enter POS sales under Other income. Taxes are not calculated.
 
-Manual entries have an entry date, type, category, amount and note. A UUID per
+Open **Income & Expenses** in the same admin sidebar to add manual income or
+expenses, search/filter the loaded history, and void incorrect entries. The
+sidebar and selected reporting range remain in the same workspace when switching
+between Dashboard and Income & Expenses; there is no duplicate Sales & Accounts
+overview. Manual entries have an entry date, type, category, amount and note. A UUID per
 form submission prevents duplicate inserts when retrying the same form after a
 network error. Reopening a new form generates a new ID; check history before
 re-entering an uncertain save. Voiding preserves history but removes an entry
@@ -300,8 +304,8 @@ access; use staff-only policies in production. No remote SQL was applied here.
 **Cash Drawer** opens the cashier's daily summary directly without a PIN. Select
 a business date, use previous/next arrows, press Today to return to the current
 day, or Refresh for new orders. The separate **Admin** navbar action requires a
-PIN and opens Admin Home, with separate Sales & Accounts, Order History and
-Inventory & Menu cards. The
+PIN and opens the Admin Dashboard, with Income & Expenses, Order History and
+Inventory & Menu navigation. The
 cash drawer has no link into the admin page. The old Reports label is removed.
 
 The cream grand-total panel, orange accents and dark-green cards show cash,
@@ -325,18 +329,50 @@ unverified.
 
 ## App modules
 
+### Admin Dashboard
+
+Admin Home uses the existing dark-green/cream/orange theme with a left navigation
+panel on wide tablets (1100+ logical pixels), wrapping navigation buttons on
+portrait/narrow screens, adaptive summary cards, an income/expense line chart,
+payment donut and service-type breakdown. All sections scroll on short screens.
+The interactive chart appears before the summary cards. Sales, other income and
+expenses are separate currency lines on the left axis; completed-order counts
+use their own right axis. Date/month ticks appear below the plot. Tap, drag or
+hover to inspect an actual bucket, use previous/next point buttons for precise
+selection, or open View full details for a larger scrollable view. Monthly
+buckets display month/year rather than presenting monthly totals as one day's sales.
+
+Existing installations must run `supabase/business_report_order_trend.sql` in
+Supabase SQL Editor once to add per-bucket `order_count` to get_business_report.
+Fresh installations of `business_accounts.sql` already include the update.
+The upgrade only replaces the report function, preserves SECURITY INVOKER/RLS
+and existing data, and can be rerun. Until the RPC supplies counts, the UI marks
+order timeline values unavailable; it never invents zero counts or derives
+daily counts from the overall total. No remote migration was run by the agent.
+Shared Today/week/month/year, previous/next period, Choose day/week/month/year and
+custom-range filters query the existing `get_business_report` RPC through
+AccountsRepository, using Sri Lankan dates. Current periods end today.
+No new SQL, dependencies or sample production figures are introduced. Summary
+cards show net sales, other income, total income, completed orders, recorded
+expenses and net balance. Discounts, average bill, payment counts and service
+breakdowns are also available;
+net balance is not stock-cost profit. Errors show Retry instead of fabricated
+zero data. Empty reports show genuine zero/empty states, and stale responses
+cannot overwrite a newly selected period. Refresh and returning from an admin
+section reload the selected period; rotation preserves it.
+
 ## Admin PIN navigation gate
 
 The POS Admin navbar action requires a four-digit PIN via the
 reusable `showAdminPasscodeDialog(context)`. Billing and Cash Drawer stay open without a PIN.
 Each fresh entry from POS prompts again; there is no permanently unlocked admin
-flag. Admin Home is the protected entry, with independent Sales & Accounts,
-Order History and Inventory & Menu sections. Back from any section returns to
-Admin Home; Back to POS ends the visit. Sections do not prompt for the PIN again
+flag. Admin Home is the protected entry. Dashboard and Income & Expenses share
+the admin shell and switch without pushing another overview page; Order History
+and Inventory & Menu open their existing routes and Back returns to the admin
+workspace. Back to POS ends the visit. Sections do not prompt for the PIN again
 within that visit. Leaving Admin reloads the POS menu to include inventory changes.
 Inventory is reached only through Admin Home; there is no POS toolbar or overflow-menu shortcut.
-Refresh and Printer setup remain adjacent on the POS toolbar. Sales & Accounts no
-longer links to Order History;
+Refresh and Printer setup remain adjacent on the POS toolbar;
 there is no unguarded link from Cash Drawer. Cancel, Back and outside dismissal
 leave the user on POS. Repeated navbar
 taps cannot stack multiple PIN prompts.

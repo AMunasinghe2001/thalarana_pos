@@ -1,28 +1,81 @@
 import 'package:flutter/material.dart';
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../accounts/presentation/accounts_page.dart';
+import '../../accounts/data/accounts_repository.dart';
+import '../../accounts/data/business_report.dart';
+import '../../accounts/presentation/business_date_controls.dart';
+import '../../accounts/presentation/income_expenses_panel.dart';
 import '../../inventory/presentation/inventory_page.dart';
 import '../../orders/presentation/order_history_page.dart';
+import 'admin_dashboard.dart';
 
-/// Entered through the POS PIN gate. Each section returns here on Back;
-/// leaving this page ends the admin visit and requires a PIN on re-entry.
+/// Opened through the POS PIN gate; leaving for POS ends the admin visit.
 class AdminHomePage extends StatefulWidget {
   const AdminHomePage({
     super.key,
     this.accountsBuilder,
     this.historyBuilder,
     this.inventoryBuilder,
+    this.reportLoader,
+    this.repository,
+    this.initialFinance = false,
+    this.initialPeriod = ReportPeriod.month,
   });
-
   final WidgetBuilder? accountsBuilder, historyBuilder, inventoryBuilder;
-
+  final Future<BusinessReport> Function(ReportRange)? reportLoader;
+  final AccountsRepository? repository;
+  final bool initialFinance;
+  final ReportPeriod initialPeriod;
   @override
   State<AdminHomePage> createState() => _AdminHomePageState();
 }
 
 class _AdminHomePageState extends State<AdminHomePage> {
-  bool _opening = false;
+  bool _opening = false, _loading = true;
+  ReportPeriod _period = ReportPeriod.month;
+  BusinessReport? _report;
+  String? _error;
+  int _request = 0;
+  late ReportRange _range;
+  bool _finance = false;
+  @override
+  void initState() {
+    super.initState();
+    _finance = widget.initialFinance;
+    _period = widget.initialPeriod;
+    final today = BusinessDate.today();
+    _range = ReportRange(ReportRange.forPeriod(_period, today).start, today);
+    _load();
+  }
+
+  Future<void> _load() async {
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _report = null;
+    });
+    try {
+      final report =
+          await (widget.reportLoader?.call(_range) ??
+              (widget.repository ??
+                      AccountsRepository(Supabase.instance.client))
+                  .fetch(_range));
+      if (mounted && request == _request) {
+        setState(() {
+          _report = report;
+          _loading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted && request == _request) {
+        setState(() {
+          _error = accountsError(error);
+          _loading = false;
+        });
+      }
+    }
+  }
 
   Future<void> _open(WidgetBuilder builder) async {
     if (_opening) return;
@@ -34,196 +87,258 @@ class _AdminHomePageState extends State<AdminHomePage> {
     } finally {
       _opening = false;
     }
+    if (mounted) await _load();
+  }
+
+  bool _selected(String label) =>
+      _finance ? label == 'Income & Expenses' : label == 'Dashboard';
+
+  Widget _navigation({required bool compact}) {
+    final entries = [
+      ('Dashboard', Icons.space_dashboard_outlined, null),
+      (
+        'Income & Expenses',
+        Icons.account_balance_wallet_outlined,
+        widget.accountsBuilder,
+      ),
+      (
+        'Order History',
+        Icons.history_rounded,
+        widget.historyBuilder ?? (_) => const OrderHistoryPage(),
+      ),
+      (
+        'Inventory & Menu',
+        Icons.inventory_2_outlined,
+        widget.inventoryBuilder ?? (_) => const InventoryPage(),
+      ),
+    ];
+    final buttons = entries
+        .map(
+          (entry) => Padding(
+            padding: EdgeInsets.only(bottom: compact ? 0 : 8),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                alignment: Alignment.centerLeft,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                foregroundColor: _selected(entry.$1)
+                    ? AppTheme.posGreen
+                    : const Color(0xFFB9C6BC),
+                backgroundColor: _selected(entry.$1)
+                    ? AppTheme.posGreen.withValues(alpha: .13)
+                    : Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () {
+                if (entry.$1 == 'Dashboard') {
+                  setState(() => _finance = false);
+                } else if (entry.$1 == 'Income & Expenses' &&
+                    entry.$3 == null) {
+                  setState(() => _finance = true);
+                } else {
+                  _open(entry.$3!);
+                }
+              },
+              icon: Icon(entry.$2, size: 21),
+              label: Text(
+                entry.$1,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        )
+        .toList();
+    return compact
+        ? Wrap(spacing: 8, runSpacing: 8, children: buttons)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: buttons,
+          );
   }
 
   @override
   Widget build(BuildContext context) => Theme(
     data: AppTheme.pos,
     child: Builder(
-      builder: (context) => Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            tooltip: 'Back to POS',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back),
-          ),
-          title: const Text(
-            'ADMIN HOME',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-          actions: const [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: Icon(
-                Icons.admin_panel_settings_outlined,
-                color: AppTheme.posGreen,
+      builder: (context) => LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 1100;
+          return Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Back to POS',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back),
               ),
+              title: Text(
+                _finance ? 'ADMIN · INCOME & EXPENSES' : 'ADMIN DASHBOARD',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: _finance ? 'Refresh entries' : 'Refresh dashboard',
+                  onPressed: _loading ? null : _load,
+                  icon: const Icon(Icons.refresh),
+                ),
+                const SizedBox(width: 12),
+              ],
             ),
-          ],
-        ),
-        body: LayoutBuilder(
-          builder: (context, box) {
-            final padding = box.maxWidth >= 900 ? 32.0 : 20.0;
-            final width = box.maxWidth - padding * 2;
-            final columns = width >= 1000
-                ? 3
-                : width >= 650
-                ? 2
-                : 1;
-            final cardWidth = (width - (columns - 1) * 16) / columns;
-            return SingleChildScrollView(
-              padding: EdgeInsets.all(padding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            body: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (wide)
                   Container(
-                    padding: const EdgeInsets.all(24),
+                    width: 230,
+                    margin: const EdgeInsets.fromLTRB(16, 16, 0, 16),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3E4),
-                      borderRadius: BorderRadius.circular(18),
+                      color: AppTheme.posPanel,
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: ListView(
                       children: [
-                        Icon(
-                          Icons.space_dashboard_outlined,
-                          color: Color(0xFFE87736),
-                          size: 30,
-                        ),
-                        SizedBox(height: 16),
-                        Text(
-                          'Manage your restaurant',
-                          style: TextStyle(
-                            color: Color(0xFF26362E),
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 24,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.restaurant_rounded,
+                                size: 32,
+                                color: AppTheme.posGreen,
+                              ),
+                              SizedBox(height: 16),
+                              Text(
+                                'THALARANA',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                              SizedBox(height: 6),
+                              Text(
+                                'ADMIN WORKSPACE',
+                                style: TextStyle(
+                                  color: Color(0xFF99A69B),
+                                  fontSize: 10,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        SizedBox(height: 8),
-                        Text(
-                          'Choose a section to get started.',
-                          style: TextStyle(color: Color(0xFF637268)),
+                        const SizedBox(height: 12),
+                        _navigation(compact: false),
+                        const Divider(height: 32),
+                        TextButton.icon(
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.point_of_sale),
+                          label: const Text('Return to POS'),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 28),
-                  const Text(
-                    'YOUR WORKSPACE',
-                    style: TextStyle(
-                      color: Color(0xFF99A69B),
-                      fontSize: 12,
-                      letterSpacing: 1.5,
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: PageStorageKey(
+                      _finance ? 'admin-ledger' : 'admin-dashboard',
+                    ),
+                    padding: EdgeInsets.all(wide ? 24 : 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _finance
+                              ? 'Income & Expenses'
+                              : 'Your restaurant, at a glance.',
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Thalarana Rice & Koththu  •  ${BusinessDate.iso(BusinessDate.today())}',
+                          style: const TextStyle(
+                            color: Color(0xFF99A69B),
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (!wide) ...[
+                          const SizedBox(height: 20),
+                          _navigation(compact: true),
+                        ],
+                        const SizedBox(height: 24),
+                        BusinessDateControls(
+                          period: _period,
+                          range: _range,
+                          onChanged: (period, range) {
+                            setState(() {
+                              _period = period;
+                              _range = range;
+                            });
+                            _load();
+                          },
+                        ),
+                        const SizedBox(height: 20),
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.all(56),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_error != null)
+                          DashboardPanel(
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.cloud_off_outlined,
+                                  color: Colors.orangeAccent,
+                                  size: 32,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(_error!, textAlign: TextAlign.center),
+                                TextButton.icon(
+                                  onPressed: _load,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (_report != null)
+                          if (_finance)
+                            IncomeExpensesPanel(
+                              report: _report!,
+                              repository: widget.repository,
+                              onChanged: _load,
+                            )
+                          else
+                            AdminDashboard(
+                              report: _report!,
+                              monthly: _range.bucket == 'month',
+                            ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 16,
-                    children: [
-                      _section(
-                        cardWidth,
-                        'Sales & Accounts',
-                        'View business performance and manage other income and expenses.',
-                        Icons.bar_chart_rounded,
-                        AppTheme.posGreen,
-                        widget.accountsBuilder ?? (_) => const AccountsPage(),
-                      ),
-                      _section(
-                        cardWidth,
-                        'Order History',
-                        'Find past bills, view order details and reprint receipts.',
-                        Icons.history_rounded,
-                        const Color(0xFFEAA263),
-                        widget.historyBuilder ??
-                            (_) => const OrderHistoryPage(),
-                      ),
-                      _section(
-                        cardWidth,
-                        'Inventory & Menu',
-                        'Manage categories, menu items, category icons and stock.',
-                        Icons.inventory_2_outlined,
-                        Colors.lightBlueAccent,
-                        widget.inventoryBuilder ?? (_) => const InventoryPage(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Cash Drawer remains available directly from the POS for cashiers.',
-                    style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    ),
-  );
-
-  Widget _section(
-    double width,
-    String title,
-    String description,
-    IconData icon,
-    Color color,
-    WidgetBuilder builder,
-  ) => SizedBox(
-    width: width,
-    child: Material(
-      color: AppTheme.posPanel,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.white.withValues(alpha: .08)),
-      ),
-      child: InkWell(
-        onTap: () => _open(builder),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: color, size: 28),
-              ),
-              const SizedBox(height: 22),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                description,
-                style: const TextStyle(
-                  color: Color(0xFF99A69B),
-                  fontSize: 13,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Text(
-                    'Open section',
-                    style: TextStyle(color: color, fontWeight: FontWeight.w600),
-                  ),
-                  const Spacer(),
-                  Icon(Icons.arrow_forward_rounded, color: color, size: 20),
-                ],
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     ),
   );
