@@ -2,6 +2,14 @@ enum ReportPeriod { day, week, month, year, custom }
 
 /// Calendar dates in Asia/Colombo, independent of the device timezone.
 abstract final class BusinessDate {
+  /// Browsing is separate from selecting a business date.
+  static DateTime get calendarEnd => DateTime.utc(today().year + 10, 12, 31);
+  static bool selectableRangeDay(
+    DateTime day,
+    DateTime? start,
+    DateTime? end,
+  ) => !date(day).isAfter(today());
+
   static DateTime today([DateTime? instant]) {
     final local = (instant ?? DateTime.now()).toUtc().add(
       const Duration(hours: 5, minutes: 30),

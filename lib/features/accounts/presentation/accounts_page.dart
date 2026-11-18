@@ -43,10 +43,15 @@ class _AccountsPageState extends State<AccountsPage> {
         builder: AppTheme.datePickerBuilder,
         // A week selected at a year boundary can straddle the picker limits.
         firstDate: DateTime(1999),
-        lastDate: DateTime(BusinessDate.today().year + 2, 12, 31),
+        lastDate: BusinessDate.calendarEnd,
+        selectableDayPredicate: BusinessDate.selectableRangeDay,
         initialDateRange: DateTimeRange(
-          start: _cubit.state.range.start,
-          end: _cubit.state.range.end,
+          start: _cubit.state.range.start.isAfter(BusinessDate.today())
+              ? BusinessDate.today()
+              : _cubit.state.range.start,
+          end: _cubit.state.range.end.isAfter(BusinessDate.today())
+              ? BusinessDate.today()
+              : _cubit.state.range.end,
         ),
       );
       if (!mounted || range == null) return;
@@ -60,9 +65,11 @@ class _AccountsPageState extends State<AccountsPage> {
       final date = await showPosDatePicker(
         context: context,
         helpText: 'Pick any date in the ${period.name}',
-        initialDate: _anchor,
+        initialDate: _anchor.isAfter(BusinessDate.today())
+            ? BusinessDate.today()
+            : _anchor,
         firstDate: DateTime(2000),
-        lastDate: DateTime(BusinessDate.today().year + 1, 12, 31),
+        lastDate: BusinessDate.today(),
       );
       if (!mounted || date == null) return;
       setState(() {
@@ -89,8 +96,12 @@ class _AccountsPageState extends State<AccountsPage> {
       ReportPeriod.year => DateTime.utc(_anchor.year + step),
       ReportPeriod.custom => _anchor,
     };
-    if (next.year < 2000 || next.year > BusinessDate.today().year + 1) {
-      _message('Choose a date from 2000 through next year.');
+    if (next.year < 2000 ||
+        ReportRange.forPeriod(
+          _period,
+          next,
+        ).start.isAfter(BusinessDate.today())) {
+      _message('Choose a date from 2000 through today.');
       return;
     }
     _anchor = next;
@@ -292,7 +303,11 @@ class _AccountsPageState extends State<AccountsPage> {
                     if (_period != ReportPeriod.custom) ...[
                       IconButton(
                         tooltip: 'Next period',
-                        onPressed: _voiding ? null : () => _step(1),
+                        onPressed:
+                            _voiding ||
+                                !state.range.end.isBefore(BusinessDate.today())
+                            ? null
+                            : () => _step(1),
                         icon: const Icon(Icons.chevron_right),
                       ),
                       TextButton.icon(

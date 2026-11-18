@@ -149,11 +149,33 @@ void main() {
       await tester.tap(find.text('Choose year'));
       await tester.pumpAndSettle();
       expect(find.byType(PosDatePickerDialog), findsOneWidget);
+      expect(
+        tester
+            .widget<PosDatePickerDialog>(find.byType(PosDatePickerDialog))
+            .lastDate,
+        DateUtils.dateOnly(today),
+      );
       Navigator.of(tester.element(find.byType(PosDatePickerDialog))).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Custom range'));
       await tester.pumpAndSettle();
       expect(find.byType(DateRangePickerDialog), findsOneWidget);
+      final rangePicker = tester.widget<DateRangePickerDialog>(
+        find.byType(DateRangePickerDialog),
+      );
+      expect(
+        rangePicker.lastDate,
+        DateUtils.dateOnly(BusinessDate.calendarEnd),
+      );
+      expect(
+        rangePicker.selectableDayPredicate!(
+          today.add(const Duration(days: 1)),
+          null,
+          null,
+        ),
+        isFalse,
+      );
+      expect(rangePicker.initialDateRange!.end, DateUtils.dateOnly(today));
       Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Today'));

@@ -44,8 +44,18 @@ void main() {
               find.widgetWithIcon(IconButton, Icons.chevron_right),
             )
             .onPressed,
-        isNull,
+        isNotNull,
       );
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_right));
+      await tester.pumpAndSettle();
+      expect(find.text('March 2024'), findsOneWidget);
+      final futureDay = find.ancestor(
+        of: find.text('1'),
+        matching: find.byType(TextButton),
+      );
+      expect(tester.widget<TextButton>(futureDay).onPressed, isNull);
+      await tester.tap(find.text('1'), warnIfMissed: false);
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.edit_outlined));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), '02/28/2024');

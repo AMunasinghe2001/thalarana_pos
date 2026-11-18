@@ -62,8 +62,16 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
       context: context,
       builder: AppTheme.datePickerBuilder,
       firstDate: DateTime(1999),
-      lastDate: DateTime(BusinessDate.today().year + 1, 12, 31),
-      initialDateRange: DateTimeRange(start: _range.start, end: _range.end),
+      lastDate: BusinessDate.calendarEnd,
+      selectableDayPredicate: BusinessDate.selectableRangeDay,
+      initialDateRange: DateTimeRange(
+        start: _range.start.isAfter(BusinessDate.today())
+            ? BusinessDate.today()
+            : _range.start,
+        end: _range.end.isAfter(BusinessDate.today())
+            ? BusinessDate.today()
+            : _range.end,
+      ),
     );
     if (!mounted || !context.mounted || picked == null) return;
     if (picked.end.difference(picked.start).inDays > 3660) {

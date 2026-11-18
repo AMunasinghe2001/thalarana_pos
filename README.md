@@ -363,7 +363,10 @@ Drawer has no link to this page. Like Business Overview, Today/This week/This
 month/This year presets reset to the current Sri Lankan calendar period.
 Previous/Next period arrows move through historical days, Monday–Sunday weeks,
 calendar months or years. Choose day/week/month/year opens a calendar; select any
-date within the desired period. Custom range accepts inclusive start/end dates;
+date within the desired period, up to today. Calendars/range pickers show future
+months/years (up to ten years ahead) with future days greyed out and unselectable;
+manual date input also rejects future dates. The report's Next-period control
+stops at the current period. Custom range accepts inclusive start/end dates;
 Edit range reopens that selection. Search/type filters persist while changing
 periods, and every new period resets list pagination. Search a numeric receipt number (optionally prefixed #), a full
 or nonnumeric partial order UUID, or an order type. A separate type selector

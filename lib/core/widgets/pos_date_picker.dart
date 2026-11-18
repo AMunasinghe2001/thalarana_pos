@@ -41,6 +41,10 @@ class PosDatePickerDialog extends StatefulWidget {
   final DateTime currentDate;
   final String? helpText;
 
+  /// Future months stay browsable while [lastDate] still limits selection and
+  /// typed input. Browsing a year/month never changes the selected bill date.
+  DateTime get displayLastDate => DateTime(lastDate.year + 10, 12, 31);
+
   @override
   State<PosDatePickerDialog> createState() => _PosDatePickerDialogState();
 }
@@ -54,14 +58,14 @@ class _PosDatePickerDialogState extends State<PosDatePickerDialog> {
 
   DateTime _clamp(DateTime date) => date.isBefore(widget.firstDate)
       ? widget.firstDate
-      : date.isAfter(widget.lastDate)
-      ? widget.lastDate
+      : date.isAfter(widget.displayLastDate)
+      ? widget.displayLastDate
       : date;
 
   bool _canStep(int offset) {
     final next = DateTime(_month.year, _month.month + offset);
     return !DateTime(next.year, next.month + 1, 0).isBefore(widget.firstDate) &&
-        !next.isAfter(widget.lastDate);
+        !next.isAfter(widget.displayLastDate);
   }
 
   void _step(int offset) =>
@@ -207,7 +211,7 @@ class _PosDatePickerDialogState extends State<PosDatePickerDialog> {
                   child: _years
                       ? YearPicker(
                           firstDate: widget.firstDate,
-                          lastDate: widget.lastDate,
+                          lastDate: widget.displayLastDate,
                           currentDate: widget.currentDate,
                           selectedDate: _month,
                           onChanged: (date) => setState(() {
