@@ -1,5 +1,10 @@
 # Thalarana POS
 
+The supplied restaurant logo is bundled at `assets/branding/thalarana_logo.jpg`.
+`RestaurantLogo` presents the original artwork in a circular viewport in the POS
+toolbar, Admin workspace, PIN dialog and authentication header. Restart the app
+after adding or replacing this asset; no network image service is required.
+
 Android tablet point-of-sale app for a Rice & Koththu restaurant.
 
 ## Run locally

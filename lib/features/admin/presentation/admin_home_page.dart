@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/restaurant_logo.dart';
 import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
@@ -209,18 +210,30 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.arrow_back),
               ),
-              title: Text(
-                _inventory
-                    ? 'ADMIN · INVENTORY & MENU'
-                    : _history
-                    ? 'ADMIN · ORDER HISTORY'
-                    : _finance
-                    ? 'ADMIN · INCOME & EXPENSES'
-                    : 'ADMIN DASHBOARD',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
+              title: Row(
+                children: [
+                  if (!wide) ...[
+                    const RestaurantLogo(size: 36),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Text(
+                      _inventory
+                          ? 'ADMIN · INVENTORY & MENU'
+                          : _history
+                          ? 'ADMIN · ORDER HISTORY'
+                          : _finance
+                          ? 'ADMIN · INCOME & EXPENSES'
+                          : 'ADMIN DASHBOARD',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               actions: [
                 IconButton(
@@ -265,11 +278,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.restaurant_rounded,
-                                size: 32,
-                                color: AppTheme.posGreen,
-                              ),
+                              RestaurantLogo(size: 96),
                               SizedBox(height: 16),
                               Text(
                                 'THALARANA',

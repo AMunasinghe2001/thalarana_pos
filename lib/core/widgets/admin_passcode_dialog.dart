@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../security/admin_pin_verifier.dart';
 import '../theme/app_theme.dart';
+import 'restaurant_logo.dart';
 
 Future<bool> showAdminPasscodeDialog(
   BuildContext context, {
@@ -105,7 +106,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
         scrollable: true,
         title: const Row(
           children: [
-            Icon(Icons.admin_panel_settings_outlined, color: Color(0xFFE87736)),
+            RestaurantLogo(size: 44),
             SizedBox(width: 12),
             Expanded(child: Text('Admin access')),
           ],

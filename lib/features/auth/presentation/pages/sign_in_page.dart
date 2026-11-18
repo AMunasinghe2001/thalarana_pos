@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../pos/presentation/pages/pos_page.dart';
+import '../../../../core/widgets/restaurant_logo.dart';
 
 const _ink = Color(0xFF26362E);
 const _orange = Color(0xFFE87736);
@@ -116,18 +117,7 @@ class _SignInPageState extends State<SignInPage> {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(11),
-                      decoration: BoxDecoration(
-                        color: _ink,
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: const Icon(
-                        Icons.restaurant_rounded,
-                        color: Colors.white,
-                        size: 26,
-                      ),
-                    ),
+                    const RestaurantLogo(size: 60),
                     const SizedBox(width: 13),
                     const Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

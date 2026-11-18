@@ -4,6 +4,7 @@ import '../bloc/cart_cubit.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/pos_select_field.dart';
 import '../../../../core/widgets/height_safe_panel.dart';
+import '../../../../core/widgets/restaurant_logo.dart';
 import '../../../../core/presentation/category_icons.dart';
 import '../../../../core/presentation/category_symbol.dart';
 
@@ -72,13 +73,23 @@ class PosWorkspace extends StatelessWidget {
             child: Scaffold(
               appBar: AppBar(
                 backgroundColor: const Color(0xFF19211C),
-                title: const Text(
-                  'THALARANA POS',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1,
-                  ),
+                title: const Row(
+                  children: [
+                    RestaurantLogo(size: 40),
+                    SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        'THALARANA POS',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 actions: [
                   if (box.maxWidth < 600)
