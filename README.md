@@ -402,6 +402,30 @@ receipt bytes, incomplete receipt rejection, responsive detail/history UI and
 stale-pagination protection. Live Supabase/RLS and physical printing were not
 tested in this workspace.
 
+## Android tablet layout
+
+The existing dark/green POS adapts to available **logical width**, including
+Android display scaling, portrait/landscape rotation and smaller windows:
+
+- 1200+ px: category sidebar, menu grid and bill side by side.
+- 950–1199 px: category drawer, menu grid and bill side by side.
+- Below 950 px: category drawer and Menu/Bill tabs with a bill item count.
+- Below 600 px: POS toolbar actions move into a menu.
+
+Search and cart values survive rotation. Inventory/history headers scroll with
+their lists when vertical space is short. The bill remains reachable by scrolling
+when the keyboard reduces its viewport. System navigation/cutouts use SafeArea;
+forms keep their input while rotating and can scroll above the keyboard.
+Orientation is not locked; the Android activity already handles configuration
+changes and uses `adjustResize`.
+
+Run `flutter test --no-pub --concurrency=1` and `flutter analyze --no-pub`.
+Tablet layout tests include 600×960, 960×600, 800×1280, 1280×800, 1024×600 and a
+600×480 window, 130% text, keyboard insets, rotation, and form/receipt dialogs.
+Before release, install the Android SDK, build/run on the target tablet, enable
+auto-rotate, and check the keyboard, gesture navigation, Bluetooth and printing.
+Widget tests do not replace physical-device validation.
+
 ```text
 lib/
   core/       # shared config, theme, reusable widgets

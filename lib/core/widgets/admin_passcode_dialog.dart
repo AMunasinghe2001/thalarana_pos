@@ -102,11 +102,12 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
     return Theme(
       data: AppTheme.pos,
       child: AlertDialog(
+        scrollable: true,
         title: const Row(
           children: [
             Icon(Icons.admin_panel_settings_outlined, color: Color(0xFFE87736)),
             SizedBox(width: 12),
-            Text('Admin access'),
+            Expanded(child: Text('Admin access')),
           ],
         ),
         content: SizedBox(

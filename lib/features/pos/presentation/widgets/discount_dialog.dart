@@ -28,11 +28,17 @@ class _DiscountDialogState extends State<DiscountDialog> {
   Widget build(BuildContext context) => Theme(
     data: AppTheme.pos,
     child: AlertDialog(
+      scrollable: true,
       title: const Row(
         children: [
           Icon(Icons.percent_rounded, color: AppTheme.posGreen),
           SizedBox(width: 12),
-          Text('Bill discount', style: TextStyle(fontWeight: FontWeight.w700)),
+          Expanded(
+            child: Text(
+              'Bill discount',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
       content: SizedBox(

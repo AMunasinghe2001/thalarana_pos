@@ -156,350 +156,354 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
           ),
           body: Padding(
             padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Past orders & receipts',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
+            child: CustomScrollView(
+              key: const PageStorageKey('order-history'),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Past orders & receipts',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              SizedBox(height: 5),
+                              Text(
+                                'Completed bills · Reprints never create a new sale',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF99A69B),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        SizedBox(height: 5),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => _pickRange(context),
+                                icon: const Icon(Icons.date_range),
+                                label: const Text('Custom range'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final period in ReportPeriod.values.where(
+                            (p) => p != ReportPeriod.custom,
+                          ))
+                            ChoiceChip(
+                              label: Text(switch (period) {
+                                ReportPeriod.day => 'Today',
+                                ReportPeriod.week => 'This week',
+                                ReportPeriod.month => 'This month',
+                                _ => 'This year',
+                              }),
+                              selected: _period == period,
+                              onSelected: (_) => _preset(period),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (_period != ReportPeriod.custom)
+                            IconButton(
+                              tooltip: 'Previous period',
+                              onPressed: _range.start.year > 1999
+                                  ? () => _stepPeriod(-1)
+                                  : null,
+                              icon: const Icon(Icons.chevron_left),
+                            ),
+                          Text(
+                            '${BusinessDate.iso(_range.start)} → ${BusinessDate.iso(_range.end)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (_period != ReportPeriod.custom)
+                            IconButton(
+                              tooltip: 'Next period',
+                              onPressed:
+                                  _range.end.isBefore(BusinessDate.today())
+                                  ? () => _stepPeriod(1)
+                                  : null,
+                              icon: const Icon(Icons.chevron_right),
+                            ),
+                          TextButton.icon(
+                            onPressed: () => _choosePeriod(context),
+                            icon: const Icon(Icons.edit_calendar_outlined),
+                            label: Text(
+                              _period == ReportPeriod.custom
+                                  ? 'Edit range'
+                                  : 'Choose ${_period.name}',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      LayoutBuilder(
+                        builder: (_, box) {
+                          final search = TextField(
+                            controller: _search,
+                            onChanged: (_) {
+                              _debounce?.cancel();
+                              _debounce = Timer(
+                                const Duration(milliseconds: 350),
+                                _apply,
+                              );
+                            },
+                            onSubmitted: (_) => _apply(),
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.search),
+                              hintText: 'Receipt #, order UUID or order type',
+                            ),
+                          );
+                          final types = PosSelectField<String>(
+                            label: 'Order type',
+                            value: _type,
+                            options: const [
+                              PosSelectOption('all', 'All types', Icons.apps),
+                              PosSelectOption(
+                                'takeaway',
+                                'Takeaway',
+                                Icons.takeout_dining_outlined,
+                              ),
+                              PosSelectOption(
+                                'dining',
+                                'Dining',
+                                Icons.restaurant_outlined,
+                              ),
+                              PosSelectOption(
+                                'party',
+                                'Party',
+                                Icons.celebration_outlined,
+                              ),
+                            ],
+                            onChanged: (value) {
+                              setState(() => _type = value);
+                              _apply();
+                            },
+                          );
+                          return box.maxWidth >= 650
+                              ? Row(
+                                  children: [
+                                    Expanded(child: search),
+                                    const SizedBox(width: 12),
+                                    SizedBox(width: 210, child: types),
+                                  ],
+                                )
+                              : Column(
+                                  children: [
+                                    search,
+                                    const SizedBox(height: 12),
+                                    types,
+                                  ],
+                                );
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      if (!state.loading)
                         Text(
-                          'Completed bills · Reprints never create a new sale',
-                          style: TextStyle(
-                            fontSize: 12,
+                          '${state.orders.length} orders loaded${state.hasMore ? ' · more available' : ''}',
+                          style: const TextStyle(
+                            fontSize: 11,
                             color: Color(0xFF99A69B),
                           ),
                         ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () => _pickRange(context),
-                          icon: const Icon(Icons.date_range),
-                          label: const Text('Custom range'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final period in ReportPeriod.values.where(
-                      (p) => p != ReportPeriod.custom,
-                    ))
-                      ChoiceChip(
-                        label: Text(switch (period) {
-                          ReportPeriod.day => 'Today',
-                          ReportPeriod.week => 'This week',
-                          ReportPeriod.month => 'This month',
-                          _ => 'This year',
-                        }),
-                        selected: _period == period,
-                        onSelected: (_) => _preset(period),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (_period != ReportPeriod.custom)
-                      IconButton(
-                        tooltip: 'Previous period',
-                        onPressed: _range.start.year > 1999
-                            ? () => _stepPeriod(-1)
-                            : null,
-                        icon: const Icon(Icons.chevron_left),
-                      ),
-                    Text(
-                      '${BusinessDate.iso(_range.start)} → ${BusinessDate.iso(_range.end)}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (_period != ReportPeriod.custom)
-                      IconButton(
-                        tooltip: 'Next period',
-                        onPressed: _range.end.isBefore(BusinessDate.today())
-                            ? () => _stepPeriod(1)
-                            : null,
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    TextButton.icon(
-                      onPressed: () => _choosePeriod(context),
-                      icon: const Icon(Icons.edit_calendar_outlined),
-                      label: Text(
-                        _period == ReportPeriod.custom
-                            ? 'Edit range'
-                            : 'Choose ${_period.name}',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                LayoutBuilder(
-                  builder: (_, box) {
-                    final search = TextField(
-                      controller: _search,
-                      onChanged: (_) {
-                        _debounce?.cancel();
-                        _debounce = Timer(
-                          const Duration(milliseconds: 350),
-                          _apply,
-                        );
-                      },
-                      onSubmitted: (_) => _apply(),
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search),
-                        hintText: 'Receipt #, order UUID or order type',
-                      ),
-                    );
-                    final types = PosSelectField<String>(
-                      label: 'Order type',
-                      value: _type,
-                      options: const [
-                        PosSelectOption('all', 'All types', Icons.apps),
-                        PosSelectOption(
-                          'takeaway',
-                          'Takeaway',
-                          Icons.takeout_dining_outlined,
-                        ),
-                        PosSelectOption(
-                          'dining',
-                          'Dining',
-                          Icons.restaurant_outlined,
-                        ),
-                        PosSelectOption(
-                          'party',
-                          'Party',
-                          Icons.celebration_outlined,
-                        ),
-                      ],
-                      onChanged: (value) {
-                        setState(() => _type = value);
-                        _apply();
-                      },
-                    );
-                    return box.maxWidth >= 650
-                        ? Row(
-                            children: [
-                              Expanded(child: search),
-                              const SizedBox(width: 12),
-                              SizedBox(width: 210, child: types),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              search,
-                              const SizedBox(height: 12),
-                              types,
-                            ],
-                          );
-                  },
-                ),
-                const SizedBox(height: 14),
-                if (!state.loading)
-                  Text(
-                    '${state.orders.length} orders loaded${state.hasMore ? ' · more available' : ''}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF99A69B),
-                    ),
+                      const SizedBox(height: 10),
+                    ],
                   ),
-                const SizedBox(height: 10),
-                Expanded(
-                  child: state.loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : state.orders.isEmpty
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.receipt_long_outlined,
-                                size: 40,
-                                color: Colors.grey,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                state.error ??
-                                    'No completed orders match these filters.',
-                                textAlign: TextAlign.center,
-                              ),
-                              if (state.error != null)
-                                TextButton(
-                                  onPressed: _apply,
-                                  child: const Text('Retry'),
+                ),
+                if (state.loading || state.orders.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: state.loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : state.orders.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 40,
+                                  color: Colors.grey,
                                 ),
-                            ],
-                          ),
-                        )
-                      : ListView.separated(
-                          itemCount: state.orders.length + 1,
-                          separatorBuilder: (_, index) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            if (index == state.orders.length) {
-                              return Column(
-                                children: [
-                                  if (state.error != null)
-                                    Text(
-                                      state.error!,
-                                      style: const TextStyle(
-                                        color: Colors.orangeAccent,
-                                      ),
-                                    ),
-                                  if (state.hasMore)
-                                    Padding(
-                                      padding: const EdgeInsets.all(12),
-                                      child: OutlinedButton(
-                                        onPressed: state.loadingMore
-                                            ? null
-                                            : _cubit.more,
-                                        child: Text(
-                                          state.loadingMore
-                                              ? 'Loading…'
-                                              : 'Load more',
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              );
-                            }
-                            final order = state.orders[index];
-                            return Card(
-                              color: AppTheme.posPanel,
-                              elevation: 0,
-                              clipBehavior: Clip.antiAlias,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                const SizedBox(height: 12),
+                                Text(
+                                  state.error ??
+                                      'No completed orders match these filters.',
+                                  textAlign: TextAlign.center,
+                                ),
+                                if (state.error != null)
+                                  TextButton(
+                                    onPressed: _apply,
+                                    child: const Text('Retry'),
+                                  ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  )
+                else
+                  SliverList.separated(
+                    itemCount: state.orders.length + 1,
+                    separatorBuilder: (_, index) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      if (index == state.orders.length) {
+                        return Column(
+                          children: [
+                            if (state.error != null)
+                              Text(
+                                state.error!,
+                                style: const TextStyle(
+                                  color: Colors.orangeAccent,
+                                ),
                               ),
-                              child: InkWell(
-                                onTap: () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) => OrderDetailDialog(
-                                    orderId: order.id,
-                                    repository: _repository,
+                            if (state.hasMore)
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: OutlinedButton(
+                                  onPressed: state.loadingMore
+                                      ? null
+                                      : _cubit.more,
+                                  child: Text(
+                                    state.loadingMore
+                                        ? 'Loading…'
+                                        : 'Load more',
                                   ),
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: LayoutBuilder(
-                                    builder: (_, box) {
-                                      final identity = Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Order #${order.number}',
+                              ),
+                          ],
+                        );
+                      }
+                      final order = state.orders[index];
+                      return Card(
+                        color: AppTheme.posPanel,
+                        elevation: 0,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: InkWell(
+                          onTap: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => OrderDetailDialog(
+                              orderId: order.id,
+                              repository: _repository,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: LayoutBuilder(
+                              builder: (_, box) {
+                                final identity = Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Order #${order.number}',
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      order.id,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Color(0xFF99A69B),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                                if (box.maxWidth >= 900) {
+                                  return Row(
+                                    children: [
+                                      Expanded(flex: 3, child: identity),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Text(
+                                          sriLankaDateTime(order.createdAt),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      Expanded(child: Text(order.type)),
+                                      Expanded(child: Text(order.payment)),
+                                      Text(
+                                        money(order.totalCents),
+                                        style: const TextStyle(
+                                          color: AppTheme.posGreen,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      const Icon(Icons.chevron_right),
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    identity,
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      '${sriLankaDateTime(order.createdAt)} · ${order.type} · ${order.payment}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF99A69B),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            money(order.totalCents),
                                             style: const TextStyle(
-                                              fontSize: 17,
+                                              fontSize: 18,
+                                              color: AppTheme.posGreen,
                                               fontWeight: FontWeight.w800,
                                             ),
                                           ),
-                                          const SizedBox(height: 5),
-                                          Text(
-                                            order.id,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 10,
-                                              color: Color(0xFF99A69B),
-                                            ),
-                                          ),
-                                        ],
-                                      );
-                                      if (box.maxWidth >= 900) {
-                                        return Row(
-                                          children: [
-                                            Expanded(flex: 3, child: identity),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Text(
-                                                sriLankaDateTime(
-                                                  order.createdAt,
-                                                ),
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ),
-                                            Expanded(child: Text(order.type)),
-                                            Expanded(
-                                              child: Text(order.payment),
-                                            ),
-                                            Text(
-                                              money(order.totalCents),
-                                              style: const TextStyle(
-                                                color: AppTheme.posGreen,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            const Icon(Icons.chevron_right),
-                                          ],
-                                        );
-                                      }
-                                      return Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          identity,
-                                          const SizedBox(height: 10),
-                                          Text(
-                                            '${sriLankaDateTime(order.createdAt)} · ${order.type} · ${order.payment}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xFF99A69B),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  money(order.totalCents),
-                                                  style: const TextStyle(
-                                                    fontSize: 18,
-                                                    color: AppTheme.posGreen,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                              const Icon(Icons.chevron_right),
-                                            ],
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                                        ),
+                                        const Icon(Icons.chevron_right),
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
                         ),
-                ),
+                      );
+                    },
+                  ),
               ],
             ),
           ),

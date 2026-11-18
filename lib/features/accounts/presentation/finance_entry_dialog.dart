@@ -64,6 +64,7 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
   Widget build(BuildContext context) => Theme(
     data: AppTheme.pos,
     child: AlertDialog(
+      scrollable: true,
       title: Text(widget.type == 'income' ? 'Add other income' : 'Add expense'),
       content: SizedBox(
         width: 430,

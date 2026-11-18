@@ -11,14 +11,18 @@ import '../../../core/presentation/category_symbol.dart';
 import '../../../core/widgets/category_icon_picker.dart';
 
 class InventoryPage extends StatefulWidget {
-  const InventoryPage({super.key});
+  const InventoryPage({super.key, this.repository, this.menuRepository});
+  final InventoryRepository? repository;
+  final MenuRepository? menuRepository;
   @override
   State<InventoryPage> createState() => _InventoryPageState();
 }
 
 class _InventoryPageState extends State<InventoryPage> {
-  late final _repository = InventoryRepository(Supabase.instance.client);
-  late final _menu = MenuRepository(Supabase.instance.client);
+  late final _repository =
+      widget.repository ?? InventoryRepository(Supabase.instance.client);
+  late final _menu =
+      widget.menuRepository ?? MenuRepository(Supabase.instance.client);
   List<Category> _categories = [];
   List<MenuItem> _items = [];
   String? _error;

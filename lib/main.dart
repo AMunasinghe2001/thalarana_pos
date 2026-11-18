@@ -24,14 +24,20 @@ Future<void> main() async {
 }
 
 class ThalaranaPosApp extends StatelessWidget {
-  const ThalaranaPosApp({super.key});
+  const ThalaranaPosApp({super.key, this.home});
+
+  final Widget? home;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Thalarana POS',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
+    // AppBar handles the status bar; protect every route and dialog against
+    // tablet cutouts and the gesture/navigation bar in either orientation.
+    builder: (context, child) =>
+        SafeArea(top: false, child: child ?? const SizedBox.shrink()),
     // Temporarily open the POS directly while developing the app.
-    home: const PosPage(),
+    home: home ?? const PosPage(),
   );
 }

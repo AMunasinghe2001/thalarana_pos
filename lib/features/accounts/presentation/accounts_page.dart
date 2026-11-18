@@ -11,13 +11,15 @@ import 'report_dashboard.dart';
 import '../../orders/presentation/order_history_page.dart';
 
 class AccountsPage extends StatefulWidget {
-  const AccountsPage({super.key});
+  const AccountsPage({super.key, this.repository});
+  final AccountsRepository? repository;
   @override
   State<AccountsPage> createState() => _AccountsPageState();
 }
 
 class _AccountsPageState extends State<AccountsPage> {
-  late final _repository = AccountsRepository(Supabase.instance.client);
+  late final _repository =
+      widget.repository ?? AccountsRepository(Supabase.instance.client);
   late final _cubit = AccountsCubit(_repository);
   ReportPeriod _period = ReportPeriod.day;
   DateTime _anchor = BusinessDate.today();

@@ -135,9 +135,13 @@ class DailySummaryDashboard extends StatelessWidget {
                                 : const Color(0xFFEAA263),
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            _label(key),
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          Expanded(
+                            child: Text(
+                              _label(key),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ],
                       ),
