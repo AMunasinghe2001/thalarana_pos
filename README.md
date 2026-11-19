@@ -237,6 +237,15 @@ because item purchase costs, stock valuation and inventory consumption costs are
 not tracked. Record actual spending (e.g. purchases/rent/salaries/utilities) as
 expenses. Do not re-enter POS sales under Other income. Taxes are not calculated.
 
+The dashboard includes a **Best-selling items** horizontal bar chart for the
+selected business-date range. It ranks up to eight products by quantity sold and
+shows the completed-sale line total beside each bar. It uses saved item-name
+snapshots, so renaming an inventory item does not rewrite older sales. Apply
+`supabase/top_selling_products.sql` after checkout and order-history migrations.
+The function uses the existing orders/order_items/items read access policies;
+without the migration or permissions, the rest of the dashboard still loads and
+the chart shows a setup hint.
+
 Open **Income & Expenses** in the same admin sidebar to add manual income or
 expenses, search/filter the loaded history, and void incorrect entries. The
 sidebar and selected reporting range remain in the same workspace when switching

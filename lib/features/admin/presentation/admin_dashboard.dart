@@ -21,9 +21,17 @@ class DashboardPanel extends StatelessWidget {
 }
 
 class AdminDashboard extends StatelessWidget {
-  const AdminDashboard({super.key, required this.report, this.monthly = false});
+  const AdminDashboard({
+    super.key,
+    required this.report,
+    this.monthly = false,
+    this.topProducts = const [],
+    this.topProductsError,
+  });
   final BusinessReport report;
   final bool monthly;
+  final List<ProductSales> topProducts;
+  final String? topProductsError;
   static const orange = Color(0xFFEAA263);
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -78,6 +86,8 @@ class AdminDashboard extends StatelessWidget {
           DashboardPanel(
             child: BusinessTrendChart(points: report.trend, monthly: monthly),
           ),
+          const SizedBox(height: 18),
+          _topProducts(),
           const SizedBox(height: 18),
           Wrap(
             spacing: 14,
@@ -174,6 +184,38 @@ class AdminDashboard extends StatelessWidget {
         ],
       );
     },
+  );
+
+  Widget _topProducts() => DashboardPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Best-selling items',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'Ranked by quantity sold in the selected period',
+          style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+        ),
+        const SizedBox(height: 18),
+        if (topProducts.isEmpty)
+          Text(
+            topProductsError == null
+                ? 'No completed item sales in this period.'
+                : 'Top items are unavailable. Apply supabase/top_selling_products.sql and check order history read access.',
+            style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          )
+        else
+          for (var i = 0; i < topProducts.length; i++)
+            _ProductSalesRow(
+              rank: i + 1,
+              product: topProducts[i],
+              maximum: topProducts.first.quantity,
+            ),
+      ],
+    ),
   );
   Widget _detail(String label, String value) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,6 +398,86 @@ class AdminDashboard extends StatelessWidget {
     'party' => 'Party',
     _ => 'Other',
   };
+}
+
+class _ProductSalesRow extends StatelessWidget {
+  const _ProductSalesRow({
+    required this.rank,
+    required this.product,
+    required this.maximum,
+  });
+  final int rank, maximum;
+  final ProductSales product;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 28,
+          child: Text(
+            rank.toString().padLeft(2, '0'),
+            style: TextStyle(
+              color: rank == 1
+                  ? AdminDashboard.orange
+                  : const Color(0xFF99A69B),
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      product.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${product.quantity} sold',
+                    style: const TextStyle(
+                      color: Color(0xFF99A69B),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              LinearProgressIndicator(
+                value: maximum <= 0
+                    ? 0
+                    : (product.quantity / maximum).clamp(0, 1),
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(8),
+                backgroundColor: Colors.white.withValues(alpha: .06),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  rank == 1 ? AdminDashboard.orange : AppTheme.posGreen,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 18),
+        SizedBox(
+          width: 112,
+          child: Text(
+            money(product.amountCents),
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _PaymentPainter extends CustomPainter {

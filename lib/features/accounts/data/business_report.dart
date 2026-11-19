@@ -92,6 +92,15 @@ class ReportBreakdown {
   final int count, amountCents;
 }
 
+class ProductSales {
+  ProductSales.fromJson(Map<String, dynamic> row)
+    : name = row['item_name'] as String,
+      quantity = (row['quantity_sold'] as num).toInt(),
+      amountCents = (row['amount_cents'] as num).toInt();
+  final String name;
+  final int quantity, amountCents;
+}
+
 class TrendPoint {
   TrendPoint.fromJson(Map<String, dynamic> row)
     : date = DateTime.parse(row['date'] as String),

@@ -46,6 +46,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _opening = false, _loading = true;
   ReportPeriod _period = ReportPeriod.month;
   BusinessReport? _report;
+  List<ProductSales> _topProducts = const [];
+  String? _topProductsError;
   String? _error;
   int _request = 0;
   late ReportRange _range;
@@ -84,14 +86,23 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _report = null;
     });
     try {
-      final report =
-          await (widget.reportLoader?.call(_range) ??
-              (widget.repository ??
-                      AccountsRepository(Supabase.instance.client))
-                  .fetch(_range));
+      final repository =
+          widget.repository ?? AccountsRepository(Supabase.instance.client);
+      final results = await Future.wait<Object>([
+        widget.reportLoader?.call(_range) ?? repository.fetch(_range),
+        if (widget.reportLoader == null)
+          _loadTopProducts(repository)
+        else
+          Future.value((const <ProductSales>[], null)),
+      ]);
+      final report = results[0] as BusinessReport;
+      final (products, productsError) =
+          results[1] as (List<ProductSales>, String?);
       if (mounted && request == _request) {
         setState(() {
           _report = report;
+          _topProducts = products;
+          _topProductsError = productsError;
           _loading = false;
         });
       }
@@ -102,6 +113,16 @@ class _AdminHomePageState extends State<AdminHomePage> {
           _loading = false;
         });
       }
+    }
+  }
+
+  Future<(List<ProductSales>, String?)> _loadTopProducts(
+    AccountsRepository repository,
+  ) async {
+    try {
+      return (await repository.fetchTopProducts(_range), null);
+    } catch (error) {
+      return (const <ProductSales>[], error.toString());
     }
   }
 
@@ -422,6 +443,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                 AdminDashboard(
                                   report: _report!,
                                   monthly: _range.bucket == 'month',
+                                  topProducts: _topProducts,
+                                  topProductsError: _topProductsError,
                                 ),
                           ],
                         ),

@@ -17,6 +17,20 @@ class AccountsRepository {
     return BusinessReport.fromJson(data as Map<String, dynamic>);
   }
 
+  Future<List<ProductSales>> fetchTopProducts(ReportRange range) async {
+    final rows = await client.rpc(
+      'get_top_selling_products',
+      params: {
+        'p_start': BusinessDate.iso(range.start),
+        'p_end': BusinessDate.iso(range.end),
+        'p_limit': 8,
+      },
+    );
+    return (rows as List)
+        .map((row) => ProductSales.fromJson(row as Map<String, dynamic>))
+        .toList(growable: false);
+  }
+
   Future<void> add({
     required String requestId,
     required DateTime date,
