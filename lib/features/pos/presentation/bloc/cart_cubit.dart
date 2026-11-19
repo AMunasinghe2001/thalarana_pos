@@ -21,6 +21,46 @@ class CartState {
 
 class CartCubit extends Cubit<CartState> {
   CartCubit() : super(CartState());
+  final Map<String, int> _originalStockAllowance = {};
+
+  /// A corrected receipt already deducted these quantities from live stock.
+  /// The server restores them before reserving the replacement bill.
+  void loadCorrection(
+    Map<String, ({MenuItem item, int quantity})> lines, {
+    required OrderType orderType,
+    required int discountCents,
+  }) {
+    _originalStockAllowance
+      ..clear()
+      ..addEntries(lines.entries.map((e) => MapEntry(e.key, e.value.quantity)));
+    final subtotal = CartState(lines: lines).totalCents;
+    emit(
+      CartState(
+        lines: lines,
+        orderType: orderType,
+        discountCents: discountCents.clamp(0, subtotal),
+      ),
+    );
+  }
+
+  void refreshCorrectionMenu(List<MenuItem> currentItems) {
+    final current = {for (final item in currentItems) item.id: item};
+    _update({
+      for (final entry in state.lines.entries)
+        entry.key: (
+          item:
+              current[entry.key] ??
+              MenuItem(
+                id: entry.key,
+                categoryId: entry.value.item.categoryId,
+                name: entry.value.item.name,
+                price: entry.value.item.price,
+                isAvailable: false,
+              ),
+          quantity: entry.value.quantity,
+        ),
+    });
+  }
 
   void selectOrderType(OrderType type) => emit(
     CartState(
@@ -56,7 +96,9 @@ class CartCubit extends Cubit<CartState> {
   /// Returns false when cached stock prevents an increase. The server is authoritative.
   bool add(MenuItem item) {
     final quantity = (state.lines[item.id]?.quantity ?? 0) + 1;
-    if (item.stockQuantity != null && quantity > item.stockQuantity!) {
+    if (item.stockQuantity != null &&
+        quantity >
+            item.stockQuantity! + (_originalStockAllowance[item.id] ?? 0)) {
       return false;
     }
     _update({...state.lines, item.id: (item: item, quantity: quantity)});

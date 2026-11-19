@@ -58,7 +58,7 @@ void main() {
       await navigate(tester, 'Income & Expenses');
       expect(find.text('ADMIN · INCOME & EXPENSES'), findsOneWidget);
       await navigate(tester, 'Order History');
-      expect(repository.filters.length, requests);
+      expect(repository.filters.length, requests + 1);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'party',
@@ -77,10 +77,10 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'party',
       );
-      expect(repository.filters.length, requests);
+      expect(repository.filters.length, requests + 1);
       await tester.tap(find.byTooltip('Refresh orders'));
       await tester.pumpAndSettle();
-      expect(repository.filters.length, requests + 1);
+      expect(repository.filters.length, requests + 2);
       expect(repository.filters.last.search, filter.search);
       expect(repository.filters.last.type, filter.type);
       expect(repository.filters.last.range.start, filter.range.start);

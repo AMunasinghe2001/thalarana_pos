@@ -405,6 +405,62 @@ schema or Supabase policy is changed by this feature.
 
 ## Order History & Receipt Reprint
 
+### Correct the last issued bill before a new order
+
+After **Place order & print**, the POS keeps the issued bill visible. Without a
+printer, database saving still completes and the bill can be printed later.
+Before starting **New order**, tap **Admin PIN · Correct bill** on the current bill,
+enter the admin PIN, remove the unwanted item and add the replacement. Tap
+**Save corrected bill**. The saved order keeps the same receipt number; its lines,
+amount, discount, service/payment selection and tracked stock are updated in one
+Postgres transaction. The previous receipt is retained in `order_corrections` for
+an audit trail. If saving fails, the editable bill stays open so it can be fixed
+and retried. **New order** leaves the corrected bill in history and clears only
+the local POS bill.
+
+### Correct an earlier bill after later orders have been placed
+
+Open **Admin (PIN) → Order History**, find the receipt by date/number and open
+its details. Tap **Correct order** and enter the Admin PIN again. A full-screen
+POS workspace opens with the selected receipt already loaded in its bill panel.
+Use the same category/menu grid and quantity/remove controls as a new bill;
+portrait tablets use Menu and Bill tabs. The editor uses current menu prices;
+unavailable items must be removed. Set the discount, payment method and service
+type, then tap **Save corrected bill**. The dark confirmation offers **Save only**
+and **Save & print**. Printing fetches the updated saved receipt and sends it to
+the connected thermal printer; if no printer is connected or printing fails,
+the corrected sale stays saved and can be reprinted from Order History. The
+original receipt number and date stay
+the same. The correction RPC atomically replaces its lines and adjusts tracked
+stock, while leaving later orders untouched. After saving, the app reads the
+receipt back and checks the items, quantities, payment, service type, discount,
+total and original receipt number. A mismatch stays visible in the bill panel;
+the Save button is locked to prevent a duplicate correction audit until the
+receipt is inspected. Saving or confirming **Back to POS** returns to the main
+POS screen. The Leave confirmation uses the same dark panel/green action style
+as the correction confirmation, including when Android Back is pressed.
+**Reprint Receipt** remains available in Order History;
+a printer is not required to save the correction. Corrections are recorded
+in `order_corrections`. This action requires the SQL migration below and remains
+unsafe for production while the app uses anonymous Supabase access.
+
+POS menu, Inventory, Order History and receipt details, Cash Drawer, and Admin
+Dashboard/Income & Expenses refresh after relevant successful writes in this
+app. While a screen remains open it also polls every 30 seconds so writes from
+another device appear without enabling Supabase Realtime. Returning to an
+admin section reloads it. Manual **Refresh** buttons remain available. These
+updates require a working connection; a failed save is shown in the correction
+bill panel rather than treated as completed.
+
+Apply `supabase/correct_issued_order.sql` in Supabase SQL Editor after the latest
+`checkout_order.sql` and `order_history.sql`. It has **not** been applied remotely.
+Authenticated staff need the table UPDATE/DELETE/INSERT RLS and grants listed in
+the migration. The current app bypasses sign-in; only for testing with that setup,
+`supabase/correct_issued_order_development.sql` grants anonymous correction rights.
+**The local Admin PIN cannot secure the Supabase RPC** against direct API calls.
+Remove the development grants/policies and use authenticated staff RLS before
+deployment to a shop. No printer is needed to test database totals and stock.
+
 Apply the **updated** `supabase/checkout_order.sql`, then `supabase/order_history.sql`
 in SQL Editor. They add receipt-name snapshots and line positions to order_items,
 update checkout to store those values, and install get_order_history and
@@ -440,9 +496,10 @@ financial mismatches disable reprinting rather than printing an incorrect bill.
 Concurrent print submissions are rejected while bytes are being sent.
 
 New checkout printing now fetches its saved receipt too, ensuring the original
-and reprint share the same timestamp, snapshots, prices and formatter. If saving
-succeeds but receipt retrieval/printing fails, the cart is cleared and the app
-reports the saved order number; retry from Order History rather than creating a
+and reprint share the same timestamp, snapshots, prices and formatter. If no printer
+is connected, the bill still saves and can be reprinted later from Order History.
+If saving succeeds but receipt retrieval/printing fails, the app keeps the issued
+bill and reports its number; retry printing from Order History rather than creating a
 second order. Menu renames/prices do not affect new receipt snapshots.
 
 Legacy orders had no name snapshots or line ordering; their original item names

@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/data/app_data_sync.dart';
 import 'business_report.dart';
 
 class AccountsRepository {
@@ -35,10 +36,12 @@ class AccountsRepository {
         'p_note': note.trim(),
       },
     );
+    AppDataSync.changed({AppDataArea.accounts});
   }
 
   Future<void> voidEntry(String id) async {
     await client.rpc('void_finance_entry', params: {'p_id': id});
+    AppDataSync.changed({AppDataArea.accounts});
   }
 }
 

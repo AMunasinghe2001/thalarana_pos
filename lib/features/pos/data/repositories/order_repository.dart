@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/data/app_data_sync.dart';
 
 class CheckoutLine {
   const CheckoutLine({
@@ -35,6 +36,28 @@ class OrderRepository {
         'p_items': lines.map((line) => line.toJson()).toList(),
       },
     );
+    AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
+    return (result as num).toInt();
+  }
+
+  Future<int> correctIssuedOrder(
+    String orderId,
+    List<CheckoutLine> lines,
+    String paymentMethod, {
+    required String orderType,
+    required int discountCents,
+  }) async {
+    final result = await _client.rpc(
+      'correct_issued_order',
+      params: {
+        'p_order_id': orderId,
+        'p_items': lines.map((line) => line.toJson()).toList(),
+        'p_payment_method': paymentMethod,
+        'p_order_type': orderType,
+        'p_discount_amount': discountCents / 100,
+      },
+    );
+    AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
     return (result as num).toInt();
   }
 }

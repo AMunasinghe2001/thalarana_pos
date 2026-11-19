@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/data/app_data_sync.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,17 +17,25 @@ class DailySummaryPage extends StatefulWidget {
 }
 
 class _DailySummaryPageState extends State<DailySummaryPage> {
+  late final AppAutoRefresh _autoRefresh;
   late final _cubit = DailySummaryCubit(
     widget.repository ?? DailySummaryRepository(Supabase.instance.client),
   );
   @override
   void initState() {
     super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {AppDataArea.orders},
+      refresh: () => _cubit.load(),
+      canRefresh: () => mounted,
+      canPoll: () => mounted && !_cubit.state.loading,
+    );
     _cubit.load();
   }
 
   @override
   void dispose() {
+    _autoRefresh.dispose();
     _cubit.close();
     super.dispose();
   }

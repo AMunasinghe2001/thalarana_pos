@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/data/app_data_sync.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../printer/data/printer_service.dart';
@@ -21,6 +22,7 @@ class PosPage extends StatefulWidget {
 }
 
 class _PosPageState extends State<PosPage> {
+  late final AppAutoRefresh _autoRefresh;
   late final MenuRepository _menu = MenuRepository(Supabase.instance.client);
   late final OrderRepository _orders = OrderRepository(
     Supabase.instance.client,
@@ -34,14 +36,19 @@ class _PosPageState extends State<PosPage> {
   String? _categoryId;
   String _search = '';
   bool _loading = true;
+  int _loadRequest = 0;
   String? _loadError;
   bool _checkingOut = false;
+  OrderReceipt? _issuedReceipt;
+  int? _issuedNumber;
+  bool _editingIssued = false;
   bool _adminNavigationPending = false;
   bool _cashDrawerNavigationPending = false;
   String _payment = 'cash';
 
   @override
   void dispose() {
+    _autoRefresh.dispose();
     _cartCubit.close();
     super.dispose();
   }
@@ -49,10 +56,24 @@ class _PosPageState extends State<PosPage> {
   @override
   void initState() {
     super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {AppDataArea.orders, AppDataArea.menu},
+      refresh: _load,
+      canRefresh: () =>
+          mounted &&
+          !_checkingOut &&
+          (ModalRoute.of(context)?.isCurrent ?? true),
+      canPoll: () =>
+          mounted &&
+          !_loading &&
+          !_checkingOut &&
+          (ModalRoute.of(context)?.isCurrent ?? true),
+    );
     _load();
   }
 
   Future<void> _load() async {
+    final request = ++_loadRequest;
     setState(() {
       _loading = true;
       _loadError = null;
@@ -62,7 +83,7 @@ class _PosPageState extends State<PosPage> {
         _menu.fetchCategories(),
         _menu.fetchAvailableItems(),
       ]);
-      if (!mounted) {
+      if (!mounted || request != _loadRequest) {
         return;
       }
       setState(() {
@@ -71,19 +92,25 @@ class _PosPageState extends State<PosPage> {
         _loading = false;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _loadRequest) {
         setState(() {
           _loading = false;
           _loadError =
               'Could not load menu. Check connection and database setup.';
         });
       }
-      _message('Could not load menu: $e');
+      if (request == _loadRequest) _message('Could not load menu: $e');
     }
   }
 
   void _add(MenuItem item) {
     if (_checkingOut) return;
+    if (_issuedNumber != null && !_editingIssued) {
+      _message(
+        'Use Admin PIN to correct this issued bill, or start a new order.',
+      );
+      return;
+    }
     if (!_cartCubit.add(item)) {
       _message('Only ${item.stockQuantity} available for ${item.name}.');
     }
@@ -91,6 +118,7 @@ class _PosPageState extends State<PosPage> {
 
   void _change(String id, int delta) {
     if (_checkingOut) return;
+    if (_issuedNumber != null && !_editingIssued) return;
     if (delta > 0) {
       _add(_cart[id]!.item);
     } else {
@@ -107,7 +135,11 @@ class _PosPageState extends State<PosPage> {
   Future<void> _choosePrinter() => showPrinterSetupDialog(context, _printer);
 
   Future<void> _checkout() async {
-    if (_cart.isEmpty || _checkingOut) return;
+    if (_cart.isEmpty ||
+        _checkingOut ||
+        (_issuedNumber != null && !_editingIssued)) {
+      return;
+    }
     setState(() => _checkingOut = true);
     try {
       final lines = _cart.values
@@ -121,24 +153,42 @@ class _PosPageState extends State<PosPage> {
           .toList();
       final orderType = _cartCubit.state.orderType;
       final discountCents = _cartCubit.state.discountCents;
-      final number = await _orders.checkout(
-        lines,
-        _payment,
-        orderType: orderType.name,
-        discountCents: discountCents,
-      );
+      final number = _editingIssued
+          ? await _orders.correctIssuedOrder(
+              _issuedReceipt!.order.id,
+              lines,
+              _payment,
+              orderType: orderType.name,
+              discountCents: discountCents,
+            )
+          : await _orders.checkout(
+              lines,
+              _payment,
+              orderType: orderType.name,
+              discountCents: discountCents,
+            );
       if (!mounted) return;
-      _cartCubit.clear();
+      setState(() {
+        _issuedNumber = number;
+        _editingIssued = false;
+      });
       await _load();
       try {
         final receipt = await OrderHistoryRepository(
           Supabase.instance.client,
         ).receipt(number: number);
-        await _printer.printOrderReceipt(receipt);
-        _message('Order #$number saved; receipt sent to printer.');
+        if (mounted) setState(() => _issuedReceipt = receipt);
+        if (await _printer.isConnected) {
+          await _printer.printOrderReceipt(receipt);
+          _message('Bill #$number saved; receipt sent to printer.');
+        } else {
+          _message(
+            'Bill #$number saved. Connect a printer later to reprint it from Order History.',
+          );
+        }
       } catch (e) {
         _message(
-          'Order #$number saved. Receipt not sent: ${e is PostgrestException ? historyError(e) : 'check the printer and retry from Order History.'}',
+          'Bill #$number saved. Printing is optional; check printer or reprint from Order History. ${e is PostgrestException ? historyError(e) : ''}',
         );
       }
     } catch (e) {
@@ -151,6 +201,7 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _discount() async {
+    if (_issuedNumber != null && !_editingIssued) return;
     final cents = await showDialog<int>(
       barrierDismissible: true,
       context: context,
@@ -163,13 +214,19 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _clearBill() async {
-    if (_checkingOut || _cart.isEmpty) return;
+    if (_checkingOut || (_cart.isEmpty && _issuedNumber == null)) return;
     final result = await showDialog<bool>(
       barrierDismissible: true,
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear current bill?'),
-        content: const Text('All items and the discount will be removed.'),
+        title: Text(
+          _issuedNumber == null ? 'Clear current bill?' : 'Start a new order?',
+        ),
+        content: Text(
+          _issuedNumber == null
+              ? 'All items and the discount will be removed.'
+              : 'Bill #$_issuedNumber stays saved. You can find it later in Order History.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -182,7 +239,36 @@ class _PosPageState extends State<PosPage> {
         ],
       ),
     );
-    if (mounted && result == true) _cartCubit.clear();
+    if (mounted && result == true) {
+      _cartCubit.clear();
+      setState(() {
+        _issuedReceipt = null;
+        _issuedNumber = null;
+        _editingIssued = false;
+      });
+    }
+  }
+
+  Future<void> _correctIssued() async {
+    if (_issuedNumber == null || _editingIssued || _checkingOut) return;
+    final allowed = await showAdminPasscodeDialog(context);
+    if (!mounted || !allowed) return;
+    if (_issuedReceipt == null) {
+      try {
+        final receipt = await OrderHistoryRepository(
+          Supabase.instance.client,
+        ).receipt(number: _issuedNumber);
+        if (!mounted) return;
+        _issuedReceipt = receipt;
+      } catch (e) {
+        _message(
+          'Could not load issued bill for correction: ${historyError(e)}',
+        );
+        return;
+      }
+    }
+    setState(() => _editingIssued = true);
+    _message('Edit bill #$_issuedNumber, then tap Save corrected bill.');
   }
 
   @override
@@ -202,12 +288,25 @@ class _PosPageState extends State<PosPage> {
       onSearch: (text) => setState(() => _search = text),
       onAdd: _add,
       onDecrease: (id) => _change(id, -1),
-      onRemove: _cartCubit.remove,
+      onRemove: (id) {
+        if (_issuedNumber == null || _editingIssued) _cartCubit.remove(id);
+      },
       onClear: _clearBill,
       onDiscount: _discount,
-      onOrderType: _cartCubit.selectOrderType,
-      onPayment: (value) => setState(() => _payment = value),
+      onOrderType: (type) {
+        if (_issuedNumber == null || _editingIssued) {
+          _cartCubit.selectOrderType(type);
+        }
+      },
+      onPayment: (value) {
+        if (_issuedNumber == null || _editingIssued) {
+          setState(() => _payment = value);
+        }
+      },
       onCheckout: _checkout,
+      issuedNumber: _issuedNumber,
+      editingIssued: _editingIssued,
+      onCorrectIssued: _correctIssued,
       onPrinter: _choosePrinter,
       onRefresh: _load,
       onAdmin: () =>
@@ -228,7 +327,43 @@ class _PosPageState extends State<PosPage> {
     _adminNavigationPending = true;
     try {
       final opened = await openAdminProtectedPage(context, builder: builder);
-      if (mounted && opened && refreshMenu) await _load();
+      if (mounted && opened && refreshMenu) {
+        await _load();
+        // Admin history can correct the same receipt while this POS keeps its
+        // issued bill on screen. Never leave that local copy editable/stale.
+        final before = _issuedReceipt;
+        if (before != null) {
+          try {
+            final latest = await OrderHistoryRepository(
+              Supabase.instance.client,
+            ).receipt(id: before.order.id);
+            if (!mounted) return;
+            final oldLines = before.lines
+                .map((l) => '${l.itemId}:${l.quantity}:${l.unitCents}')
+                .join('|');
+            final newLines = latest.lines
+                .map((l) => '${l.itemId}:${l.quantity}:${l.unitCents}')
+                .join('|');
+            if (oldLines != newLines ||
+                before.order.totalCents != latest.order.totalCents ||
+                before.order.discountCents != latest.order.discountCents ||
+                before.order.type != latest.order.type ||
+                before.order.payment != latest.order.payment) {
+              _cartCubit.clear();
+              setState(() {
+                _issuedReceipt = null;
+                _issuedNumber = null;
+                _editingIssued = false;
+              });
+              _message(
+                'The issued bill was corrected in Admin. Start a fresh order.',
+              );
+            }
+          } catch (_) {
+            // Keep the issued bill locked if its refreshed state is unknown.
+          }
+        }
+      }
     } finally {
       _adminNavigationPending = false;
     }

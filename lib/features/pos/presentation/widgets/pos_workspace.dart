@@ -32,9 +32,16 @@ class PosWorkspace extends StatelessWidget {
     required this.onOrderType,
     required this.onPayment,
     required this.onCheckout,
+    this.issuedNumber,
+    this.editingIssued = false,
+    this.onCorrectIssued,
+    this.correctionMode = false,
+    this.onCancelCorrection,
     required this.onPrinter,
     required this.onRefresh,
     this.error,
+    this.saveError,
+    this.checkoutLocked = false,
     this.onAdmin,
     this.onCashDrawer,
   });
@@ -43,6 +50,8 @@ class PosWorkspace extends StatelessWidget {
   final CartState cart;
   final bool loading, busy;
   final String? categoryId, error;
+  final String? saveError;
+  final bool checkoutLocked;
   final VoidCallback? onAdmin, onCashDrawer;
   final String search, payment;
   final ValueChanged<String?> onCategory;
@@ -50,6 +59,11 @@ class PosWorkspace extends StatelessWidget {
   final ValueChanged<MenuItem> onAdd;
   final ValueChanged<OrderType> onOrderType;
   final VoidCallback onClear, onDiscount, onCheckout, onPrinter, onRefresh;
+  final int? issuedNumber;
+  final bool editingIssued;
+  final VoidCallback? onCorrectIssued;
+  final bool correctionMode;
+  final VoidCallback? onCancelCorrection;
 
   String _itemIconKey(MenuItem item) => CategoryIcons.resolve(
     categories.where((c) => c.id == item.categoryId).firstOrNull?.iconKey,
@@ -99,8 +113,12 @@ class PosWorkspace extends StatelessWidget {
                       onSelected: (action) => action(),
                       itemBuilder: (_) => [
                         PopupMenuItem(
-                          value: onClear,
-                          child: const Text('New order'),
+                          value: correctionMode
+                              ? (onCancelCorrection ?? onClear)
+                              : onClear,
+                          child: Text(
+                            correctionMode ? 'Back to POS' : 'New order',
+                          ),
                         ),
                         if (onCashDrawer != null)
                           PopupMenuItem(
@@ -147,7 +165,19 @@ class PosWorkspace extends StatelessWidget {
                         onPressed: busy ? null : onAdmin,
                         icon: const Icon(Icons.admin_panel_settings_outlined),
                       ),
-                    if (box.maxWidth > 1100)
+                    if (correctionMode && box.maxWidth > 950)
+                      TextButton.icon(
+                        onPressed: busy ? null : onCancelCorrection,
+                        icon: const Icon(Icons.arrow_back),
+                        label: const Text('Back to POS'),
+                      )
+                    else if (correctionMode)
+                      IconButton(
+                        tooltip: 'Back to POS',
+                        onPressed: busy ? null : onCancelCorrection,
+                        icon: const Icon(Icons.arrow_back),
+                      )
+                    else if (box.maxWidth > 1100)
                       TextButton.icon(
                         onPressed: busy ? null : onClear,
                         icon: const Icon(Icons.add),
@@ -518,10 +548,10 @@ class PosWorkspace extends StatelessWidget {
                 children: [
                   const Icon(Icons.receipt_long, color: _green),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Current bill',
-                      style: TextStyle(
+                      correctionMode ? 'Correct bill' : 'Current bill',
+                      style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
@@ -774,6 +804,55 @@ class PosWorkspace extends StatelessWidget {
                     large: true,
                   ),
                   const SizedBox(height: 16),
+                  if (saveError != null) ...[
+                    Text(
+                      saveError!,
+                      style: const TextStyle(
+                        color: Colors.orangeAccent,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (issuedNumber != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _green.withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            editingIssued
+                                ? 'Correcting bill #$issuedNumber'
+                                : 'Bill #$issuedNumber issued',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: _green,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          if (correctionMode)
+                            const Text(
+                              'Use the menu to replace items. Current menu prices apply.',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                          if (!editingIssued)
+                            TextButton.icon(
+                              onPressed: busy ? null : onCorrectIssued,
+                              icon: const Icon(
+                                Icons.admin_panel_settings_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Admin PIN · Correct bill'),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -785,15 +864,31 @@ class PosWorkspace extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      onPressed: busy || cart.lines.isEmpty ? null : onCheckout,
+                      onPressed:
+                          busy ||
+                              checkoutLocked ||
+                              cart.lines.isEmpty ||
+                              (issuedNumber != null && !editingIssued)
+                          ? null
+                          : onCheckout,
                       icon: busy
                           ? const SizedBox.square(
                               dimension: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.print_outlined),
+                          : Icon(
+                              editingIssued
+                                  ? Icons.save_outlined
+                                  : Icons.print_outlined,
+                            ),
                       label: Text(
-                        busy ? 'Saving order…' : 'Place order & print',
+                        busy
+                            ? (editingIssued
+                                  ? 'Saving corrected bill…'
+                                  : 'Saving order…')
+                            : editingIssued
+                            ? 'Save corrected bill'
+                            : 'Place order & print',
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),

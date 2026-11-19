@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/data/app_data_sync.dart';
 import '../../pos/data/models/menu_models.dart';
 
 class InventoryRepository {
@@ -19,6 +20,7 @@ class InventoryRepository {
         .insert({'name': name.trim(), 'icon_key': iconKey})
         .select('id')
         .single();
+    AppDataSync.changed({AppDataArea.menu});
   }
 
   Future<void> updateCategoryIcon(String categoryId, String iconKey) async {
@@ -34,6 +36,7 @@ class InventoryRepository {
         code: 'POS_CATEGORY_NOT_UPDATED',
       );
     }
+    AppDataSync.changed({AppDataArea.menu});
   }
 
   Future<void> createItem({
@@ -53,6 +56,7 @@ class InventoryRepository {
         })
         .select('id')
         .single();
+    AppDataSync.changed({AppDataArea.menu});
   }
 
   Future<int> addStock(String itemId, int quantity) async {
@@ -60,6 +64,7 @@ class InventoryRepository {
       'add_item_stock',
       params: {'p_item_id': itemId, 'p_quantity': quantity},
     );
+    AppDataSync.changed({AppDataArea.menu});
     return (result as num).toInt();
   }
 }

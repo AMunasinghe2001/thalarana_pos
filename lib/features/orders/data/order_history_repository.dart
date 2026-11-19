@@ -17,12 +17,14 @@ class PastOrder {
 
 class PastOrderLine {
   PastOrderLine.fromJson(Map<String, dynamic> row)
-    : name = row['name'] as String,
+    : itemId = row['item_id'] as String?,
+      name = row['name'] as String,
       quantity = (row['quantity'] as num).toInt(),
       unitCents = (row['unit_price_cents'] as num).toInt(),
       subtotalCents = (row['subtotal_cents'] as num).toInt(),
       nameIsSnapshot = row['name_is_snapshot'] as bool;
   final String name;
+  final String? itemId;
   final int quantity, unitCents, subtotalCents;
   final bool nameIsSnapshot;
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:thalarana_pos/core/data/app_data_sync.dart';
 import 'package:thalarana_pos/core/widgets/pos_date_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -98,6 +99,22 @@ class CapturingPrinter extends PrinterService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('history reloads automatically after an order changes', (
+    tester,
+  ) async {
+    final client = (await tester.runAsync(
+      () async => SupabaseClient('https://example.supabase.co', 'test-key'),
+    ))!;
+    final repository = FakeHistoryRepository(client);
+    await tester.pumpWidget(
+      MaterialApp(home: OrderHistoryPage(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+    final before = repository.filters.length;
+    AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
+    await tester.pumpAndSettle();
+    expect(repository.filters.length, before + 1);
+  });
   testWidgets(
     'history period controls match overview and preserve the search',
     (tester) async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/data/app_data_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../pos/data/models/menu_models.dart';
 import '../../pos/data/repositories/menu_repository.dart';
@@ -27,6 +28,7 @@ class InventoryPage extends StatefulWidget {
 }
 
 class InventoryPageState extends State<InventoryPage> {
+  late final AppAutoRefresh _autoRefresh;
   late final _repository =
       widget.repository ?? InventoryRepository(Supabase.instance.client);
   late final _menu =
@@ -35,11 +37,24 @@ class InventoryPageState extends State<InventoryPage> {
   List<MenuItem> _items = [];
   String? _error;
   bool _loading = true;
+  int _loadRequest = 0;
 
   @override
   void initState() {
     super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {AppDataArea.menu, AppDataArea.orders},
+      refresh: _load,
+      canRefresh: () => mounted,
+      canPoll: () => mounted && !_loading,
+    );
     _load();
+  }
+
+  @override
+  void dispose() {
+    _autoRefresh.dispose();
+    super.dispose();
   }
 
   void refresh() {
@@ -47,6 +62,7 @@ class InventoryPageState extends State<InventoryPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_loadRequest;
     setState(() {
       _loading = true;
       _error = null;
@@ -54,15 +70,19 @@ class InventoryPageState extends State<InventoryPage> {
     try {
       final categories = await _menu.fetchCategories();
       final items = await _repository.fetchItems();
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _categories = categories;
         _items = items;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load inventory: $e');
+      if (mounted && request == _loadRequest) {
+        setState(() => _error = 'Could not load inventory: $e');
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && request == _loadRequest) {
+        setState(() => _loading = false);
+      }
     }
   }
 

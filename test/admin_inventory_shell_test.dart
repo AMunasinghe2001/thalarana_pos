@@ -73,7 +73,7 @@ void main() {
       await tester.pumpAndSettle();
       await navigate(tester, 'Dashboard');
       await navigate(tester, 'Inventory & Menu');
-      expect(repository.loads, 1);
+      expect(repository.loads, 2);
       expect(find.text('no matching item'), findsOneWidget);
       if (size.width >= 1600) {
         tester.view.physicalSize = const Size(800, 1280);
@@ -84,11 +84,11 @@ void main() {
         tester.view.physicalSize = size;
         await tester.pumpAndSettle();
         expect(find.text('CATEGORIES'), findsOneWidget);
-        expect(repository.loads, 1);
+        expect(repository.loads, 2);
       }
       await tester.tap(find.byTooltip('Refresh inventory'));
       await tester.pumpAndSettle();
-      expect(repository.loads, 2);
+      expect(repository.loads, 3);
       expect(find.text('no matching item'), findsOneWidget);
       await tester.enterText(search, '');
       await tester.pumpAndSettle();

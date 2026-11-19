@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../accounts/data/business_report.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
+import '../../pos/data/repositories/menu_repository.dart';
+import '../../pos/data/repositories/order_repository.dart';
 import '../data/order_history_repository.dart';
+import 'order_correction_page.dart';
 
 class OrderDetailDialog extends StatefulWidget {
   const OrderDetailDialog({
@@ -12,29 +17,51 @@ class OrderDetailDialog extends StatefulWidget {
     required this.orderId,
     required this.repository,
     this.printer,
+    this.onCorrected,
+    this.menuRepository,
+    this.orderRepository,
   });
   final String orderId;
   final OrderHistoryRepository repository;
   final PrinterService? printer;
+  final VoidCallback? onCorrected;
+  final MenuRepository? menuRepository;
+  final OrderRepository? orderRepository;
   @override
   State<OrderDetailDialog> createState() => _OrderDetailDialogState();
 }
 
 class _OrderDetailDialogState extends State<OrderDetailDialog> {
+  late final AppAutoRefresh _autoRefresh;
   late final _printer = widget.printer ?? PrinterService();
   OrderReceipt? _receipt;
   bool _loading = true, _printing = false;
+  bool _correcting = false;
   String? _error, _printMessage;
   @override
   void initState() {
     super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {AppDataArea.orders},
+      refresh: _load,
+      canRefresh: () => mounted && !_printing && !_correcting,
+      canPoll: () => mounted && !_loading && !_printing && !_correcting,
+    );
     _load();
+  }
+
+  @override
+  void dispose() {
+    _autoRefresh.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
+      _receipt = null;
+      _printMessage = null;
     });
     try {
       final receipt = await widget.repository.receipt(id: widget.orderId);
@@ -72,6 +99,46 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
     }
   }
 
+  Future<void> _correct() async {
+    final receipt = _receipt;
+    if (_correcting ||
+        receipt == null ||
+        !receipt.canReprint ||
+        receipt.lines.any((line) => line.itemId == null)) {
+      return;
+    }
+    final allowed = await showAdminPasscodeDialog(context);
+    if (!mounted || !allowed) return;
+    setState(() => _correcting = true);
+    try {
+      final outcome = await Navigator.of(context).push<OrderCorrectionOutcome>(
+        MaterialPageRoute(
+          builder: (_) => OrderCorrectionPage(
+            receipt: receipt,
+            menuRepository:
+                widget.menuRepository ??
+                MenuRepository(widget.repository.client),
+            orderRepository:
+                widget.orderRepository ??
+                OrderRepository(widget.repository.client),
+            receiptRepository: widget.repository,
+            printer: _printer,
+          ),
+        ),
+      );
+      if (!mounted || outcome == null) return;
+      if (outcome.saved) {
+        widget.onCorrected?.call();
+        // The receipt is reloaded before returning so a root-level detail
+        // route (for example in a widget test) cannot keep a stale copy.
+        await _load();
+      }
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } finally {
+      if (mounted) setState(() => _correcting = false);
+    }
+  }
+
   Widget _amount(String label, int cents, {bool total = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: Row(
@@ -92,6 +159,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
   Widget build(BuildContext context) => Theme(
     data: AppTheme.pos,
     child: AlertDialog(
+      scrollable: true,
       title: Text(
         _receipt == null
             ? 'Order details'
@@ -101,7 +169,11 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
         width: 580,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .62,
+            maxHeight:
+                (MediaQuery.sizeOf(context).height -
+                        MediaQuery.viewInsetsOf(context).bottom -
+                        190)
+                    .clamp(80.0, MediaQuery.sizeOf(context).height * .62),
           ),
           child: _loading
               ? const SizedBox(
@@ -211,6 +283,18 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),
+        ),
+        TextButton.icon(
+          onPressed:
+              _loading ||
+                  _printing ||
+                  _correcting ||
+                  _receipt?.canReprint != true ||
+                  _receipt!.lines.any((line) => line.itemId == null)
+              ? null
+              : _correct,
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Correct order'),
         ),
         TextButton.icon(
           onPressed: _printing

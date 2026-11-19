@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/data/app_data_sync.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -27,6 +28,7 @@ class OrderHistoryPage extends StatefulWidget {
 }
 
 class OrderHistoryPageState extends State<OrderHistoryPage> {
+  late final AppAutoRefresh _autoRefresh;
   late final _repository =
       widget.repository ?? OrderHistoryRepository(Supabase.instance.client);
   late final _cubit = OrderHistoryCubit(_repository);
@@ -42,11 +44,18 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
   @override
   void initState() {
     super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {AppDataArea.orders},
+      refresh: _apply,
+      canRefresh: () => mounted,
+      canPoll: () => mounted && !_cubit.state.loading,
+    );
     _apply();
   }
 
   @override
   void dispose() {
+    _autoRefresh.dispose();
     _debounce?.cancel();
     _search.dispose();
     _cubit.close();
@@ -427,6 +436,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                             builder: (_) => OrderDetailDialog(
                               orderId: order.id,
                               repository: _repository,
+                              onCorrected: _apply,
                             ),
                           ),
                           child: Padding(

@@ -96,6 +96,57 @@ void main() {
     });
   }
 
+  testWidgets('issued bill stays visible until admin correction or new order', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var requestedPin = 0;
+    var saved = 0;
+    Widget page(bool editing) => MaterialApp(
+      home: PosWorkspace(
+        categories: const [Category(id: 'food', name: 'Rice')],
+        items: const [item],
+        cart: CartState(lines: {'rice': (item: item, quantity: 1)}),
+        loading: false,
+        busy: false,
+        categoryId: null,
+        search: '',
+        payment: 'cash',
+        onCategory: (_) {},
+        onSearch: (_) {},
+        onAdd: (_) {},
+        onDecrease: (_) {},
+        onRemove: (_) {},
+        onClear: () {},
+        onDiscount: () {},
+        onOrderType: (_) {},
+        onPayment: (_) {},
+        onCheckout: () => saved++,
+        onPrinter: () {},
+        onRefresh: () {},
+        issuedNumber: 42,
+        editingIssued: editing,
+        onCorrectIssued: () => requestedPin++,
+      ),
+    );
+    await tester.pumpWidget(page(false));
+    await tester.pumpAndSettle();
+    expect(find.text('Bill #42 issued'), findsOneWidget);
+    final original = find.widgetWithText(FilledButton, 'Place order & print');
+    expect(tester.widget<FilledButton>(original).onPressed, isNull);
+    await tester.tap(find.text('Admin PIN · Correct bill'));
+    expect(requestedPin, 1);
+    expect(saved, 0);
+    await tester.pumpWidget(page(true));
+    await tester.pumpAndSettle();
+    expect(find.text('Correcting bill #42'), findsOneWidget);
+    await tester.tap(find.text('Save corrected bill'));
+    expect(saved, 1);
+  });
+
   testWidgets(
     'percentage discount rounds to cents and returns a fixed amount',
     (tester) async {

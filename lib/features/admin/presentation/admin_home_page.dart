@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/data/app_data_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/restaurant_logo.dart';
@@ -41,6 +42,7 @@ class AdminHomePage extends StatefulWidget {
 }
 
 class _AdminHomePageState extends State<AdminHomePage> {
+  late final AppAutoRefresh _autoRefresh;
   bool _opening = false, _loading = true;
   ReportPeriod _period = ReportPeriod.month;
   BusinessReport? _report;
@@ -55,11 +57,23 @@ class _AdminHomePageState extends State<AdminHomePage> {
   @override
   void initState() {
     super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {AppDataArea.orders, AppDataArea.accounts},
+      refresh: _load,
+      canRefresh: () => mounted && !_history && !_inventory,
+      canPoll: () => mounted && !_loading && !_history && !_inventory,
+    );
     _finance = widget.initialFinance;
     _period = widget.initialPeriod;
     final today = BusinessDate.today();
     _range = ReportRange(ReportRange.forPeriod(_period, today).start, today);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _autoRefresh.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -148,30 +162,38 @@ class _AdminHomePageState extends State<AdminHomePage> {
               onPressed: () {
                 FocusManager.instance.primaryFocus?.unfocus();
                 if (entry.$1 == 'Dashboard') {
+                  final wasElsewhere = _history || _inventory || _finance;
                   setState(() {
                     _finance = false;
                     _history = false;
                     _inventory = false;
                   });
+                  if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Income & Expenses' &&
                     entry.$3 == null) {
+                  final wasElsewhere = !_finance || _history || _inventory;
                   setState(() {
                     _finance = true;
                     _history = false;
                     _inventory = false;
                   });
+                  if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
+                  final wasOpened = _historyOpened;
                   setState(() {
                     _inventory = false;
                     _history = true;
                     _historyOpened = true;
                   });
+                  if (wasOpened) _historyKey.currentState?.refresh();
                 } else if (entry.$1 == 'Inventory & Menu' && entry.$3 == null) {
+                  final wasOpened = _inventoryOpened;
                   setState(() {
                     _history = false;
                     _inventory = true;
                     _inventoryOpened = true;
                   });
+                  if (wasOpened) _inventoryKey.currentState?.refresh();
                 } else {
                   _open(entry.$3!);
                 }
