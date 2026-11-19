@@ -7,6 +7,8 @@ import '../data/inventory_repository.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import 'inventory_workspace.dart';
+import 'stock_adjustment_dialog.dart';
+import 'stock_adjustment_history_dialog.dart';
 import '../../../core/presentation/category_icons.dart';
 import '../../../core/presentation/category_symbol.dart';
 import '../../../core/widgets/category_icon_picker.dart';
@@ -159,6 +161,29 @@ class InventoryPageState extends State<InventoryPage> {
     }
   }
 
+  Future<void> _adjustStock(MenuItem item) async {
+    if (item.stockQuantity == null) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) =>
+          StockAdjustmentDialog(item: item, repository: _repository),
+    );
+    if (!mounted || saved != true) return;
+    await _load();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Stock adjustment recorded')),
+      );
+    }
+  }
+
+  Future<void> _viewStockAdjustments() => showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (_) => StockAdjustmentHistoryDialog(repository: _repository),
+  );
+
   @override
   Widget build(BuildContext context) => InventoryWorkspace(
     embedded: widget.embedded,
@@ -172,6 +197,8 @@ class InventoryPageState extends State<InventoryPage> {
     onNewItem: () => _open(_FormMode.item),
     onNewCategory: () => _open(_FormMode.category),
     onAddStock: (item) => _open(_FormMode.stock, item: item),
+    onAdjustStock: _adjustStock,
+    onViewAdjustments: _viewStockAdjustments,
     onManageCategories: _manageCategories,
   );
 }

@@ -63,8 +63,9 @@ check order history after a network timeout before retrying a sale.
 
 ## Adding items and receiving stock
 
-1. Apply `supabase/checkout_order.sql` first, then `supabase/inventory.sql` in
-   Supabase SQL Editor. The second file installs the atomic `add_item_stock` RPC.
+1. Apply `supabase/checkout_order.sql`, `supabase/inventory.sql`, and
+   `supabase/stock_adjustments.sql` in that order in Supabase SQL Editor.
+   These install atomic checkout, stock receipt, and stock loss RPCs.
 2. Restart the app and choose **Admin → PIN → Inventory & Menu**.
 3. Choose **New category** (e.g. Beverages), then **New item**. Enter the name,
    category and selling price. Enable **Track stock** and enter opening stock
@@ -75,6 +76,18 @@ check order history after a network timeout before retrying a sale.
    chosen explicitly when creating an item. Zero opening stock is allowed;
    subsequent stock receipts must be positive whole numbers.
 5. Return to POS; categories/menu/stock refresh automatically.
+
+For tracked beverages/cigarettes, use the orange loss icon beside **Add stock**
+to record damaged, expired, lost/missing, or other stock. Enter a positive
+quantity and optionally add a note. Untracked items do not show this control,
+and the quantity cannot exceed current stock. The RPC atomically updates
+`items.stock_quantity` and writes a `stock_adjustments` audit row with reason,
+note, before/after quantities, and timestamp. Recent adjustments appear in the
+dialog; inventory refreshes after a successful save. Use **Stock history** in
+Inventory to browse all recorded losses in newest-first order. Search by item,
+reason or note, expand a row to read its note and stock movement, and load older
+records in pages. Item names are snapshotted with each adjustment so later menu
+renames do not rewrite the ledger.
 
 Inventory lists all items, including unavailable ones. Receipt additions use an
 atomic SQL increment so concurrent checkouts and receipts do not overwrite each
@@ -87,16 +100,18 @@ role in Supabase. Login remains bypassed as previously requested.
 If a tracked item is readable but Add stock reports `Item not found or stock
 access denied`, the invoker RPC's `SELECT ... FOR UPDATE` may be filtered by
 missing UPDATE policies. For the current login-bypassed development build only,
-`supabase/stock_access_development.sql` provides a tracked-stock UPDATE policy
-and a column-scoped stock grant. This permits public-key callers to update tracked
-stock, including direct stock updates; it is not a production staff authorization
-model. It grants no new item-name/price edits or order writes. Existing broader
-grants and restrictive policies must also be reviewed. The file includes removal
-instructions for restoring staff authentication. No quantities change when the
-script is applied.
+`supabase/stock_access_development.sql` provides the tracked-stock UPDATE policy,
+column-scoped stock grant, and development read/insert access to the adjustment
+ledger. It permits public-key callers to record stock changes and inspect the
+ledger; it is not a production staff authorization model. Do not use these
+anonymous policies for a deployed shop. Replace them with authenticated staff
+policies and review broader grants/restrictive policies. The file includes
+comments for removing temporary policies. Applying migrations does not change
+existing quantities.
 
-After an interrupted save, refresh inventory before submitting again; stock
-receipt retry idempotency and a stock movement audit ledger are not implemented.
+If an adjustment save returns an ambiguous network error, refresh inventory and
+inspect recent item adjustments before retrying to avoid recording the same loss
+twice.
 
 ## Source layout
 

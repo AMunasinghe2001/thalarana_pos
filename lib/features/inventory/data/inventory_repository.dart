@@ -67,4 +67,43 @@ class InventoryRepository {
     AppDataSync.changed({AppDataArea.menu});
     return (result as num).toInt();
   }
+
+  Future<int> adjustStock({
+    required String itemId,
+    required int quantity,
+    required String reason,
+    required String note,
+  }) async {
+    final result = await client.rpc(
+      'adjust_item_stock',
+      params: {
+        'p_item_id': itemId,
+        'p_quantity': quantity,
+        'p_reason': reason,
+        'p_note': note.trim(),
+      },
+    );
+    AppDataSync.changed({AppDataArea.menu});
+    return (result as num).toInt();
+  }
+
+  Future<List<Map<String, dynamic>>> stockAdjustments(String itemId) async {
+    final rows = await client.rpc(
+      'get_stock_adjustment_history',
+      params: {'p_item_id': itemId, 'p_limit': 8},
+    );
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<List<Map<String, dynamic>>> stockAdjustmentLog({
+    String search = '',
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    final rows = await client.rpc(
+      'list_stock_adjustments',
+      params: {'p_search': search.trim(), 'p_limit': limit, 'p_offset': offset},
+    );
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
 }

@@ -15,6 +15,8 @@ class InventoryWorkspace extends StatefulWidget {
     required this.onNewItem,
     required this.onNewCategory,
     required this.onAddStock,
+    this.onAdjustStock,
+    this.onViewAdjustments,
     this.onManageCategories,
     this.error,
     this.embedded = false,
@@ -29,6 +31,8 @@ class InventoryWorkspace extends StatefulWidget {
   final String? error;
   final VoidCallback onRefresh, onNewItem, onNewCategory;
   final ValueChanged<MenuItem> onAddStock;
+  final ValueChanged<MenuItem>? onAdjustStock;
+  final VoidCallback? onViewAdjustments;
   final VoidCallback? onManageCategories;
   @override
   State<InventoryWorkspace> createState() => _InventoryWorkspaceState();
@@ -166,6 +170,17 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                   spacing: 10,
                                   runSpacing: 8,
                                   children: [
+                                    if (widget.onViewAdjustments != null)
+                                      OutlinedButton.icon(
+                                        onPressed: widget.loading
+                                            ? null
+                                            : widget.onViewAdjustments,
+                                        icon: const Icon(
+                                          Icons.history,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Stock history'),
+                                      ),
                                     if (widget.onManageCategories != null)
                                       OutlinedButton.icon(
                                         onPressed:
@@ -561,6 +576,20 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
               icon: const Icon(Icons.add, size: 18),
               label: const Text('Add stock'),
             ),
+            if (item.stockQuantity != null && widget.onAdjustStock != null) ...[
+              const SizedBox(width: 4),
+              FilledButton.tonalIcon(
+                onPressed: () => widget.onAdjustStock?.call(item),
+                style: FilledButton.styleFrom(
+                  foregroundColor: Colors.orangeAccent,
+                  backgroundColor: Colors.orangeAccent.withValues(alpha: .10),
+                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: const Icon(Icons.remove_circle_outline, size: 18),
+                label: const Text('Adjust'),
+              ),
+            ],
           ],
         ),
       ),
