@@ -113,7 +113,31 @@ If an adjustment save returns an ambiguous network error, refresh inventory and
 inspect recent item adjustments before retrying to avoid recording the same loss
 twice.
 
-## Source layout
+## Suppliers and accounts payable
+
+From **Admin → Suppliers**, create or edit supplier contact profiles, mark old
+suppliers inactive, and view invoice history and balances. **Record purchase**
+stores an invoice with one or more goods lines, purchase date/reference, and
+notes. **Record payment** accepts partial or full payments against that invoice;
+the remaining amount is calculated as invoice total minus recorded payments.
+Concurrent payments lock the invoice and cannot exceed its outstanding balance.
+The history expands to show purchase lines and its payment records.
+
+Apply `supabase/suppliers.sql` in SQL Editor, then
+`supabase/suppliers_access_development.sql` for the current login-bypassed
+development setup. The first file creates supplier, invoice, line, and payment
+tables plus transactional SECURITY INVOKER RPCs. The second grants temporary
+anonymous access for local/development use only. Replace those grants and RLS
+policies with authenticated staff permissions before deployment. These purchase
+records track payables; they do **not** add items to inventory or count as a
+cash expense. Inspect delivered goods and receive tracked sale items separately
+through Inventory. No remote migration has been applied by the agent.
+
+For a visual preview, apply `supabase/sample_suppliers_data.sql` after both
+supplier setup scripts. It adds three illustrative suppliers with itemized
+invoices, partial/full payments and sample payable balances; fixed IDs make
+reruns non-duplicating. It does not change stock, orders, or income/expense
+records. Remove only the seeded IDs to clear this demo data after review.
 
 ## Sample menu
 

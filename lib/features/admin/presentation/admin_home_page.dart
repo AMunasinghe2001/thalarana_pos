@@ -13,6 +13,8 @@ import '../../pos/data/repositories/menu_repository.dart';
 import '../../orders/presentation/order_history_page.dart';
 import '../../orders/data/order_history_repository.dart';
 import 'admin_dashboard.dart';
+import '../../suppliers/data/supplier_repository.dart';
+import '../../suppliers/presentation/suppliers_page.dart';
 
 /// Opened through the POS PIN gate; leaving for POS ends the admin visit.
 class AdminHomePage extends StatefulWidget {
@@ -26,6 +28,7 @@ class AdminHomePage extends StatefulWidget {
     this.historyRepository,
     this.inventoryRepository,
     this.menuRepository,
+    this.supplierRepository,
     this.initialFinance = false,
     this.initialPeriod = ReportPeriod.month,
   });
@@ -35,6 +38,7 @@ class AdminHomePage extends StatefulWidget {
   final OrderHistoryRepository? historyRepository;
   final InventoryRepository? inventoryRepository;
   final MenuRepository? menuRepository;
+  final SupplierRepository? supplierRepository;
   final bool initialFinance;
   final ReportPeriod initialPeriod;
   @override
@@ -54,16 +58,19 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _finance = false;
   bool _history = false, _historyOpened = false;
   bool _inventory = false, _inventoryOpened = false;
+  bool _suppliers = false, _suppliersOpened = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
   final _historyKey = GlobalKey<OrderHistoryPageState>();
+  final _suppliersKey = GlobalKey<SuppliersPageState>();
   @override
   void initState() {
     super.initState();
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.orders, AppDataArea.accounts},
       refresh: _load,
-      canRefresh: () => mounted && !_history && !_inventory,
-      canPoll: () => mounted && !_loading && !_history && !_inventory,
+      canRefresh: () => mounted && !_history && !_inventory && !_suppliers,
+      canPoll: () =>
+          mounted && !_loading && !_history && !_inventory && !_suppliers,
     );
     _finance = widget.initialFinance;
     _period = widget.initialPeriod;
@@ -143,6 +150,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Inventory & Menu'
       : _history
       ? label == 'Order History'
+      : _suppliers
+      ? label == 'Suppliers'
       : _finance
       ? label == 'Income & Expenses'
       : label == 'Dashboard';
@@ -157,6 +166,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ),
       ('Order History', Icons.history_rounded, widget.historyBuilder),
       ('Inventory & Menu', Icons.inventory_2_outlined, widget.inventoryBuilder),
+      ('Suppliers', Icons.storefront_outlined, null),
     ];
     final buttons = entries
         .map(
@@ -183,26 +193,31 @@ class _AdminHomePageState extends State<AdminHomePage> {
               onPressed: () {
                 FocusManager.instance.primaryFocus?.unfocus();
                 if (entry.$1 == 'Dashboard') {
-                  final wasElsewhere = _history || _inventory || _finance;
+                  final wasElsewhere =
+                      _history || _inventory || _finance || _suppliers;
                   setState(() {
                     _finance = false;
                     _history = false;
                     _inventory = false;
+                    _suppliers = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Income & Expenses' &&
                     entry.$3 == null) {
-                  final wasElsewhere = !_finance || _history || _inventory;
+                  final wasElsewhere =
+                      !_finance || _history || _inventory || _suppliers;
                   setState(() {
                     _finance = true;
                     _history = false;
                     _inventory = false;
+                    _suppliers = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
                   final wasOpened = _historyOpened;
                   setState(() {
                     _inventory = false;
+                    _suppliers = false;
                     _history = true;
                     _historyOpened = true;
                   });
@@ -211,10 +226,20 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   final wasOpened = _inventoryOpened;
                   setState(() {
                     _history = false;
+                    _suppliers = false;
                     _inventory = true;
                     _inventoryOpened = true;
                   });
                   if (wasOpened) _inventoryKey.currentState?.refresh();
+                } else if (entry.$1 == 'Suppliers' && entry.$3 == null) {
+                  final wasOpened = _suppliersOpened;
+                  setState(() {
+                    _history = false;
+                    _inventory = false;
+                    _suppliers = true;
+                    _suppliersOpened = true;
+                  });
+                  if (wasOpened) _suppliersKey.currentState?.refresh();
                 } else {
                   _open(entry.$3!);
                 }
@@ -261,7 +286,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   ],
                   Expanded(
                     child: Text(
-                      _inventory
+                      _suppliers
+                          ? 'ADMIN · SUPPLIERS'
+                          : _inventory
                           ? 'ADMIN · INVENTORY & MENU'
                           : _history
                           ? 'ADMIN · ORDER HISTORY'
@@ -280,14 +307,18 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ),
               actions: [
                 IconButton(
-                  tooltip: _inventory
+                  tooltip: _suppliers
+                      ? 'Refresh suppliers'
+                      : _inventory
                       ? 'Refresh inventory'
                       : _history
                       ? 'Refresh orders'
                       : _finance
                       ? 'Refresh entries'
                       : 'Refresh dashboard',
-                  onPressed: _inventory
+                  onPressed: _suppliers
+                      ? () => _suppliersKey.currentState?.refresh()
+                      : _inventory
                       ? () => _inventoryKey.currentState?.refresh()
                       : _history
                       ? () => _historyKey.currentState?.refresh()
@@ -359,6 +390,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   child: IndexedStack(
                     index: _inventory
                         ? 2
+                        : _suppliers
+                        ? 3
                         : _history
                         ? 1
                         : 0,
@@ -464,6 +497,15 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           embedded: true,
                           repository: widget.inventoryRepository,
                           menuRepository: widget.menuRepository,
+                          navigation: wide ? null : _navigation(compact: true),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      if (_suppliersOpened)
+                        SuppliersPage(
+                          key: _suppliersKey,
+                          embedded: true,
+                          repository: widget.supplierRepository,
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else

@@ -1,0 +1,97 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/data/app_data_sync.dart';
+
+class SupplierRepository {
+  SupplierRepository(this.client);
+  final SupabaseClient client;
+
+  Future<List<Map<String, dynamic>>> fetchSuppliers() async {
+    final rows = await client.rpc('get_suppliers');
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPurchases(String supplierId) async {
+    final rows = await client.rpc(
+      'get_supplier_purchase_history',
+      params: {'p_supplier_id': supplierId},
+    );
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<String> saveSupplier({
+    String? id,
+    required String name,
+    String contactName = '',
+    String phone = '',
+    String email = '',
+    String address = '',
+    String note = '',
+  }) async {
+    final savedId = await client.rpc(
+      'save_supplier',
+      params: {
+        'p_id': id,
+        'p_name': name.trim(),
+        'p_contact_name': contactName.trim(),
+        'p_phone': phone.trim(),
+        'p_email': email.trim(),
+        'p_address': address.trim(),
+        'p_note': note.trim(),
+      },
+    );
+    AppDataSync.changed({AppDataArea.suppliers});
+    return savedId as String;
+  }
+
+  Future<void> setSupplierActive(String id, bool active) async {
+    await client.rpc(
+      'set_supplier_active',
+      params: {'p_id': id, 'p_active': active},
+    );
+    AppDataSync.changed({AppDataArea.suppliers});
+  }
+
+  Future<void> recordPurchase({
+    required String supplierId,
+    required DateTime purchaseDate,
+    required String invoiceReference,
+    required String note,
+    required List<Map<String, dynamic>> lines,
+  }) async {
+    await client.rpc(
+      'record_supplier_purchase',
+      params: {
+        'p_supplier_id': supplierId,
+        'p_purchase_date': _date(purchaseDate),
+        'p_supplier_invoice': invoiceReference.trim(),
+        'p_note': note.trim(),
+        'p_lines': lines,
+      },
+    );
+    AppDataSync.changed({AppDataArea.suppliers, AppDataArea.accounts});
+  }
+
+  Future<void> recordPayment({
+    required String purchaseId,
+    required int amountCents,
+    required String paymentMethod,
+    required DateTime paymentDate,
+    required String note,
+  }) async {
+    await client.rpc(
+      'record_supplier_payment',
+      params: {
+        'p_purchase_id': purchaseId,
+        'p_amount_cents': amountCents,
+        'p_payment_method': paymentMethod,
+        'p_payment_date': _date(paymentDate),
+        'p_note': note.trim(),
+      },
+    );
+    AppDataSync.changed({AppDataArea.suppliers, AppDataArea.accounts});
+  }
+
+  String _date(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+}
