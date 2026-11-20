@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../accounts/data/business_report.dart';
+import '../../accounts/presentation/business_date_controls.dart';
 import '../data/supplier_repository.dart';
 
 class SuppliersPage extends StatefulWidget {
@@ -32,6 +34,11 @@ class SuppliersPageState extends State<SuppliersPage> {
   bool _loading = true, _loadingPurchases = false;
   String? _error, _purchaseError;
   int _request = 0;
+  ReportPeriod _purchasePeriod = ReportPeriod.month;
+  ReportRange _purchaseRange = ReportRange.forPeriod(
+    ReportPeriod.month,
+    BusinessDate.today(),
+  );
 
   @override
   void initState() {
@@ -98,9 +105,13 @@ class SuppliersPageState extends State<SuppliersPage> {
     setState(() {
       _loadingPurchases = true;
       _purchaseError = null;
+      _purchases = [];
     });
     try {
-      final rows = await _repository.fetchPurchases(supplierId);
+      final rows = await _repository.fetchPurchases(
+        supplierId,
+        range: _purchaseRange,
+      );
       if (!mounted || currentRequest != _request || supplierId != _selectedId) {
         return;
       }
@@ -125,8 +136,49 @@ class SuppliersPageState extends State<SuppliersPage> {
     _loadPurchases(id);
   }
 
+  void _setPurchaseRange(ReportPeriod period, ReportRange range) {
+    setState(() {
+      _purchasePeriod = period;
+      _purchaseRange = range;
+    });
+    final supplierId = _selectedId;
+    if (supplierId != null) _loadPurchases(supplierId);
+  }
+
   Map<String, dynamic>? get _selected =>
       _suppliers.where((supplier) => supplier['id'] == _selectedId).firstOrNull;
+
+  bool _isInPurchaseRange(dynamic rawDate) {
+    final parsed = DateTime.tryParse(rawDate?.toString() ?? '');
+    if (parsed == null) return false;
+    final day = BusinessDate.date(parsed);
+    return !day.isBefore(_purchaseRange.start) &&
+        !day.isAfter(_purchaseRange.end);
+  }
+
+  List<Map<String, dynamic>> get _purchasesInRange => _purchases
+      .where((purchase) => _isInPurchaseRange(purchase['purchase_date']))
+      .toList();
+
+  int get _purchasedInRangeCents => _purchasesInRange.fold<int>(
+    0,
+    (sum, purchase) => sum + (purchase['total_cents'] as num).toInt(),
+  );
+
+  int get _paidInRangeCents => _purchases.fold<int>(0, (sum, purchase) {
+    final payments = (purchase['payments'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
+    return sum +
+        payments.fold<int>(
+          0,
+          (paid, payment) => paid + (payment['amount_cents'] as num).toInt(),
+        );
+  });
+
+  int get _outstandingOnShownInvoicesCents => _purchases.fold<int>(
+    0,
+    (sum, purchase) => sum + (purchase['balance_cents'] as num).toInt(),
+  );
 
   Future<void> _editSupplier([Map<String, dynamic>? supplier]) async {
     final savedId = await showDialog<String>(
@@ -184,7 +236,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       );
       if (mounted && _selectedId != null) {
         await _load(keepSelection: true);
-        _message('Supplier payment recorded');
+        _message('Payment recorded and added to Income & Expenses.');
       }
     } catch (error) {
       if (mounted) _message('Payment could not be saved: $error', error: true);
@@ -541,24 +593,39 @@ class SuppliersPageState extends State<SuppliersPage> {
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 9,
-            runSpacing: 9,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _metric(
-                'Purchases',
-                '${supplier['purchase_count']}',
-                AppTheme.posGreen,
+              Text(
+                'Summary · ${BusinessDate.iso(_purchaseRange.start)} → ${BusinessDate.iso(_purchaseRange.end)}',
+                style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
               ),
-              _metric(
-                'Paid',
-                _money(supplier['paid_cents']),
-                const Color(0xFF41C8FF),
-              ),
-              _metric(
-                'Payable balance',
-                _money(supplier['balance_cents']),
-                Colors.orangeAccent,
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 9,
+                runSpacing: 9,
+                children: [
+                  _metric(
+                    'Purchases in period',
+                    '${_purchasesInRange.length}',
+                    AppTheme.posGreen,
+                  ),
+                  _metric(
+                    'Invoiced in period',
+                    _money(_purchasedInRangeCents),
+                    const Color(0xFF41C8FF),
+                  ),
+                  _metric(
+                    'Paid in period',
+                    _money(_paidInRangeCents),
+                    AppTheme.posGreen,
+                  ),
+                  _metric(
+                    'Still due (shown invoices)',
+                    _money(_outstandingOnShownInvoicesCents),
+                    Colors.orangeAccent,
+                  ),
+                ],
               ),
             ],
           ),
@@ -579,6 +646,21 @@ class SuppliersPageState extends State<SuppliersPage> {
                 label: const Text('Record purchase'),
               ),
             ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Text(
+            'Invoices stay payable until paid. Use Pay to record the payment as an expense.',
+            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: BusinessDateControls(
+            period: _purchasePeriod,
+            range: _purchaseRange,
+            onChanged: _setPurchaseRange,
           ),
         ),
         if (_purchaseError != null)
@@ -629,25 +711,45 @@ class SuppliersPageState extends State<SuppliersPage> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: SizedBox(
-          width: 132,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                _money(purchase['total_cents']),
-                style: const TextStyle(fontWeight: FontWeight.w700),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 132,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _money(purchase['total_cents']),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    'Due ${_money(balance)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: balance > 0
+                          ? Colors.orangeAccent
+                          : AppTheme.posGreen,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                'Due ${_money(balance)}',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: balance > 0 ? Colors.orangeAccent : AppTheme.posGreen,
+            ),
+            if (balance > 0) ...[
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: () => _payPurchase(purchase),
+                icon: const Icon(Icons.payments_outlined, size: 18),
+                label: const Text('Pay'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(90, 42),
                 ),
               ),
             ],
-          ),
+            const SizedBox(width: 8),
+            const Icon(Icons.expand_more),
+          ],
         ),
         childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
         children: [
@@ -675,12 +777,6 @@ class SuppliersPageState extends State<SuppliersPage> {
                   'Paid ${_money(purchase['paid_cents'])} · Outstanding ${_money(balance)}',
                 ),
               ),
-              if (balance > 0)
-                OutlinedButton.icon(
-                  onPressed: () => _payPurchase(purchase),
-                  icon: const Icon(Icons.payments_outlined, size: 18),
-                  label: const Text('Record payment'),
-                ),
             ],
           ),
           if ((purchase['note'] as String? ?? '').trim().isNotEmpty)

@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/data/app_data_sync.dart';
+import '../../accounts/data/business_report.dart';
 
 class SupplierRepository {
   SupplierRepository(this.client);
@@ -11,10 +12,17 @@ class SupplierRepository {
     return (rows as List).cast<Map<String, dynamic>>();
   }
 
-  Future<List<Map<String, dynamic>>> fetchPurchases(String supplierId) async {
+  Future<List<Map<String, dynamic>>> fetchPurchases(
+    String supplierId, {
+    ReportRange? range,
+  }) async {
     final rows = await client.rpc(
       'get_supplier_purchase_history',
-      params: {'p_supplier_id': supplierId},
+      params: {
+        'p_supplier_id': supplierId,
+        'p_start': range == null ? null : BusinessDate.iso(range.start),
+        'p_end': range == null ? null : BusinessDate.iso(range.end),
+      },
     );
     return (rows as List).cast<Map<String, dynamic>>();
   }

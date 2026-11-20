@@ -244,10 +244,25 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
                           ],
                         ),
                       ),
-                      if (!entry.voided)
+                      if (!entry.voided && entry.category != 'Supplier payment')
                         TextButton(
                           onPressed: _voiding ? null : () => _void(entry),
                           child: const Text('Void'),
+                        )
+                      else if (!entry.voided)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 10),
+                          child: Tooltip(
+                            message:
+                                'Manage this payment from the supplier profile',
+                            child: Text(
+                              'Supplier payment',
+                              style: TextStyle(
+                                color: Color(0xFF99A69B),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
                         ),
                     ],
                   ),

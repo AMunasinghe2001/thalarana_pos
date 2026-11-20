@@ -121,23 +121,36 @@ stores an invoice with one or more goods lines, purchase date/reference, and
 notes. **Record payment** accepts partial or full payments against that invoice;
 the remaining amount is calculated as invoice total minus recorded payments.
 Concurrent payments lock the invoice and cannot exceed its outstanding balance.
-The history expands to show purchase lines and its payment records.
+The history expands to show purchase lines and its payment records. The shared
+date controls filter the selected supplier's history by today, week, month,
+year, or a custom range. A purchase appears when its invoice date or one of its
+payment dates is in the selected range; invoice Paid/Outstanding values remain
+lifetime totals. The supplier summary cards recalculate for the selected range:
+invoice count/value, payments made in the period, and current amount due on the
+invoices shown by that period.
 
-Apply `supabase/suppliers.sql` in SQL Editor, then
+Apply `supabase/business_accounts.sql` first, then `supabase/suppliers.sql` in SQL Editor, then
 `supabase/suppliers_access_development.sql` for the current login-bypassed
 development setup. The first file creates supplier, invoice, line, and payment
 tables plus transactional SECURITY INVOKER RPCs. The second grants temporary
 anonymous access for local/development use only. Replace those grants and RLS
 policies with authenticated staff permissions before deployment. These purchase
-records track payables; they do **not** add items to inventory or count as a
-cash expense. Inspect delivered goods and receive tracked sale items separately
-through Inventory. No remote migration has been applied by the agent.
+records track payables and do **not** add items to inventory. Each actual supplier
+payment automatically creates a linked `Supplier payment` expense in the same
+database transaction. A partial payment records only the amount paid; an unpaid
+invoice does not affect expenses. Historical payments are backfilled once when
+the updated migration is applied. Linked expenses cannot be voided separately;
+manage supplier payments from their supplier purchase history so the payable and
+expense ledger remain consistent. Inspect delivered goods and receive tracked
+sale items separately through Inventory. No remote migration has been applied by
+the agent.
 
 For a visual preview, apply `supabase/sample_suppliers_data.sql` after both
 supplier setup scripts. It adds three illustrative suppliers with itemized
 invoices, partial/full payments and sample payable balances; fixed IDs make
-reruns non-duplicating. It does not change stock, orders, or income/expense
-records. Remove only the seeded IDs to clear this demo data after review.
+reruns non-duplicating. It adds linked demo expense entries for the sample
+payments, but does not change stock or orders. Remove only the seeded supplier,
+payment and linked finance IDs to clear this demo data after review.
 
 ## Sample menu
 

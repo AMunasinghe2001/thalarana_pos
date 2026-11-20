@@ -1,5 +1,5 @@
 -- Supplier profiles, purchases and accounts payable.
--- Apply after checkout_order.sql. Existing product stock is not changed by
+-- Apply after checkout_order.sql and business_accounts.sql. Existing product stock is not changed by
 -- supplier invoices; receive stock through Inventory after checking goods.
 begin;
 
@@ -46,6 +46,27 @@ create table if not exists public.supplier_payments (
   note text not null default '' check (length(note) <= 300),
   created_at timestamptz not null default now()
 );
+
+-- Link each outgoing supplier payment to exactly one expense ledger entry.
+-- This keeps Accounts Payable and cash expenses consistent, including partial payments.
+alter table public.finance_entries
+  add column if not exists supplier_payment_id uuid
+  references public.supplier_payments(id) on delete restrict;
+create unique index if not exists finance_entries_supplier_payment_idx
+  on public.finance_entries(supplier_payment_id) where supplier_payment_id is not null;
+
+-- Backfill payments recorded before this upgrade. The unique link makes reruns safe.
+insert into public.finance_entries
+  (entry_date, entry_type, amount, category, note, supplier_payment_id)
+select pay.payment_date, 'expense', pay.amount, 'Supplier payment',
+  concat_ws(' · ', 'Supplier: ' || s.name,
+    nullif('Invoice ' || nullif(p.supplier_invoice, ''), 'Invoice '),
+    nullif(pay.note, '')),
+  pay.id
+from public.supplier_payments pay
+join public.supplier_purchases p on p.id = pay.purchase_id
+join public.suppliers s on s.id = p.supplier_id
+on conflict (supplier_payment_id) where supplier_payment_id is not null do nothing;
 
 create index if not exists supplier_purchases_supplier_date_idx
   on public.supplier_purchases(supplier_id, purchase_date desc, id desc);
@@ -165,6 +186,8 @@ declare
   v_total numeric(12,2);
   v_paid numeric(12,2);
   v_payment uuid;
+  v_supplier_name text;
+  v_invoice text;
 begin
   if p_purchase_id is null or p_amount_cents is null or p_amount_cents <= 0
     or p_amount_cents > 999999999999 or p_payment_date is null
@@ -172,8 +195,11 @@ begin
     or length(coalesce(p_note,'')) > 300 then
     raise exception 'Enter a valid supplier payment';
   end if;
-  select total_amount into v_total from public.supplier_purchases
-    where id = p_purchase_id for update;
+  select p.total_amount, s.name, p.supplier_invoice
+    into v_total, v_supplier_name, v_invoice
+    from public.supplier_purchases p
+    join public.suppliers s on s.id = p.supplier_id
+    where p.id = p_purchase_id for update of p;
   if not found then raise exception 'Purchase not found or payment access denied'; end if;
   select coalesce(sum(amount),0) into v_paid from public.supplier_payments
     where purchase_id = p_purchase_id;
@@ -184,7 +210,31 @@ begin
     (purchase_id, amount, payment_method, payment_date, note)
     values (p_purchase_id, p_amount_cents::numeric / 100, p_payment_method,
       p_payment_date, btrim(coalesce(p_note,''))) returning id into v_payment;
+  insert into public.finance_entries
+    (entry_date, entry_type, amount, category, note, supplier_payment_id)
+    values (p_payment_date, 'expense', p_amount_cents::numeric / 100,
+      'Supplier payment',
+      concat_ws(' · ', 'Supplier: ' || v_supplier_name,
+        nullif('Invoice ' || nullif(v_invoice, ''), 'Invoice '),
+        nullif(btrim(coalesce(p_note,'')), '')),
+      v_payment);
   return v_payment;
+end $$;
+
+-- Supplier expenses must be corrected through supplier payments so AP and the
+-- expense ledger cannot silently diverge.
+create or replace function public.void_finance_entry(p_id uuid)
+returns void language plpgsql security invoker set search_path = public as $$
+declare v_count integer;
+begin
+  if exists (select 1 from public.finance_entries
+      where id = p_id and supplier_payment_id is not null) then
+    raise exception 'Supplier payment expenses are managed from the supplier payment history';
+  end if;
+  update public.finance_entries set voided_at = now()
+    where id = p_id and voided_at is null and supplier_payment_id is null;
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then raise exception 'Entry already voided, not found, or access denied'; end if;
 end $$;
 
 create or replace function public.get_suppliers()
@@ -209,13 +259,24 @@ language sql stable security invoker set search_path = public as $$
   order by s.is_active desc, s.name;
 $$;
 
-create or replace function public.get_supplier_purchase_history(p_supplier_id uuid)
+drop function if exists public.get_supplier_purchase_history(uuid);
+create or replace function public.get_supplier_purchase_history(
+  p_supplier_id uuid,
+  p_start date default null,
+  p_end date default null
+)
 returns table(
   id uuid, purchase_number bigint, supplier_invoice text, purchase_date date,
   total_cents bigint, paid_cents bigint, balance_cents bigint, note text,
   lines jsonb, payments jsonb, created_at timestamptz
 )
-language sql stable security invoker set search_path = public as $$
+language plpgsql stable security invoker set search_path = public as $$
+begin
+  if (p_start is null) <> (p_end is null)
+    or (p_start is not null and (p_end < p_start or p_end - p_start > 3660)) then
+    raise exception 'Choose a valid supplier history date range (maximum 10 years)';
+  end if;
+  return query
   select p.id, p.purchase_number, p.supplier_invoice, p.purchase_date,
     round(p.total_amount * 100)::bigint,
     round(coalesce((select sum(pay.amount) from public.supplier_payments pay
@@ -234,18 +295,23 @@ language sql stable security invoker set search_path = public as $$
       'payment_method', pay.payment_method, 'payment_date', pay.payment_date,
       'note', pay.note, 'created_at', pay.created_at
     ) order by pay.payment_date desc, pay.created_at desc)
-      from public.supplier_payments pay where pay.purchase_id = p.id), '[]'::jsonb),
+      from public.supplier_payments pay where pay.purchase_id = p.id
+        and (p_start is null or pay.payment_date between p_start and p_end)), '[]'::jsonb),
     p.created_at
   from public.supplier_purchases p
   where p.supplier_id = p_supplier_id
+    and (p_start is null or p.purchase_date between p_start and p_end
+      or exists (select 1 from public.supplier_payments matching_payment
+        where matching_payment.purchase_id = p.id
+          and matching_payment.payment_date between p_start and p_end))
   order by p.purchase_date desc, p.purchase_number desc;
-$$;
+end $$;
 
 grant execute on function public.save_supplier(uuid,text,text,text,text,text,text) to anon, authenticated;
 grant execute on function public.set_supplier_active(uuid,boolean) to anon, authenticated;
 grant execute on function public.record_supplier_purchase(uuid,date,text,text,jsonb) to anon, authenticated;
 grant execute on function public.record_supplier_payment(uuid,bigint,text,date,text) to anon, authenticated;
 grant execute on function public.get_suppliers() to anon, authenticated;
-grant execute on function public.get_supplier_purchase_history(uuid) to anon, authenticated;
+grant execute on function public.get_supplier_purchase_history(uuid,date,date) to anon, authenticated;
 notify pgrst, 'reload schema';
 commit;

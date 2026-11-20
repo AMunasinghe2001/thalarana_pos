@@ -57,7 +57,7 @@ grant execute on function public.record_supplier_purchase(uuid,date,text,text,js
 grant execute on function public.record_supplier_payment(uuid,bigint,text,date,text)
   to anon, authenticated;
 grant execute on function public.get_suppliers() to anon, authenticated;
-grant execute on function public.get_supplier_purchase_history(uuid)
+grant execute on function public.get_supplier_purchase_history(uuid,date,date)
   to anon, authenticated;
 commit;
 

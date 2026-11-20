@@ -1,5 +1,6 @@
 -- DEMO ONLY: suppliers, itemized invoices and payments for previewing the
--- Suppliers page. Does not create or change menu items, stock, sales or expenses.
+-- Suppliers page. It mirrors demo payments into linked expenses; it does not
+-- create or change menu items, stock, or sales.
 -- Apply after suppliers.sql. Safe to rerun: fixed IDs are inserted once and
 -- existing demo entries are left untouched.
 begin;
@@ -56,6 +57,26 @@ values
   ('30000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', 10000.00, 'bank_transfer', current_date, 'Second part payment'),
   ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000003', 48000.00, 'cash', current_date - 3, 'Paid in full')
 on conflict (id) do nothing;
+
+-- Mirror demo supplier payments into the expense ledger, matching the live
+-- record_supplier_payment transaction. The link makes reruns idempotent.
+insert into public.finance_entries
+  (entry_date, entry_type, amount, category, note, supplier_payment_id)
+select pay.payment_date, 'expense', pay.amount, 'Supplier payment',
+  concat_ws(' · ', 'Supplier: ' || s.name,
+    nullif('Invoice ' || nullif(p.supplier_invoice, ''), 'Invoice '),
+    nullif(pay.note, '')),
+  pay.id
+from public.supplier_payments pay
+join public.supplier_purchases p on p.id = pay.purchase_id
+join public.suppliers s on s.id = p.supplier_id
+where pay.id in (
+  '30000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000002',
+  '30000000-0000-4000-8000-000000000003',
+  '30000000-0000-4000-8000-000000000004'
+)
+on conflict (supplier_payment_id) where supplier_payment_id is not null do nothing;
 
 commit;
 
