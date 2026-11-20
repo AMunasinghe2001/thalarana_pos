@@ -1,19 +1,25 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/data/app_data_sync.dart';
+import '../models/menu_models.dart';
 
 class CheckoutLine {
   const CheckoutLine({
     required this.itemId,
     required this.quantity,
     required this.unitPrice,
+    this.modifiers = const [],
   });
   final String itemId;
   final int quantity;
   final double unitPrice;
+  final List<SelectedModifier> modifiers;
   Map<String, dynamic> toJson() => {
     'item_id': itemId,
     'quantity': quantity,
     'unit_price': unitPrice,
+    'modifiers': modifiers
+        .map((m) => {'modifier_id': m.modifier.id, 'quantity': m.quantity})
+        .toList(),
   };
 }
 

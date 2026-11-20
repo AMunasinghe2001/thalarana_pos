@@ -3,20 +3,40 @@ import '../../data/models/menu_models.dart';
 
 enum OrderType { takeaway, dining, party }
 
+class CartLine {
+  const CartLine({
+    required this.item,
+    required this.quantity,
+    this.modifiers = const [],
+  });
+  final MenuItem item;
+  final int quantity;
+  final List<SelectedModifier> modifiers;
+  int get unitCents =>
+      (item.price * 100).round() +
+      modifiers.fold(0, (sum, m) => sum + m.unitCents * m.quantity);
+  int get subtotalCents => unitCents * quantity;
+}
+
 class CartState {
   CartState({
-    Map<String, ({MenuItem item, int quantity})> lines = const {},
+    Map<String, dynamic> lines = const {},
     this.orderType = OrderType.takeaway,
     this.discountCents = 0,
-  }) : lines = Map.unmodifiable(lines);
-  final Map<String, ({MenuItem item, int quantity})> lines;
+  }) : lines = Map.unmodifiable({
+         for (final entry in lines.entries)
+           entry.key: entry.value is CartLine
+               ? entry.value as CartLine
+               : CartLine(
+                   item: entry.value.item as MenuItem,
+                   quantity: entry.value.quantity as int,
+                 ),
+       });
+  final Map<String, CartLine> lines;
   final OrderType orderType;
   final int discountCents;
   int get payableCents => totalCents - discountCents;
-  int get totalCents => lines.values.fold(
-    0,
-    (sum, v) => sum + (v.item.price * 100).round() * v.quantity,
-  );
+  int get totalCents => lines.values.fold(0, (sum, v) => sum + v.subtotalCents);
 }
 
 class CartCubit extends Cubit<CartState> {
@@ -26,17 +46,18 @@ class CartCubit extends Cubit<CartState> {
   /// A corrected receipt already deducted these quantities from live stock.
   /// The server restores them before reserving the replacement bill.
   void loadCorrection(
-    Map<String, ({MenuItem item, int quantity})> lines, {
+    Map<String, dynamic> lines, {
     required OrderType orderType,
     required int discountCents,
   }) {
+    final normalized = CartState(lines: lines).lines;
     _originalStockAllowance
       ..clear()
-      ..addEntries(lines.entries.map((e) => MapEntry(e.key, e.value.quantity)));
-    final subtotal = CartState(lines: lines).totalCents;
+      ..addAll(_quantitiesByItem(normalized));
+    final subtotal = CartState(lines: normalized).totalCents;
     emit(
       CartState(
-        lines: lines,
+        lines: normalized,
         orderType: orderType,
         discountCents: discountCents.clamp(0, subtotal),
       ),
@@ -45,21 +66,29 @@ class CartCubit extends Cubit<CartState> {
 
   void refreshCorrectionMenu(List<MenuItem> currentItems) {
     final current = {for (final item in currentItems) item.id: item};
-    _update({
-      for (final entry in state.lines.entries)
-        entry.key: (
-          item:
-              current[entry.key] ??
-              MenuItem(
-                id: entry.key,
-                categoryId: entry.value.item.categoryId,
-                name: entry.value.item.name,
-                price: entry.value.item.price,
-                isAvailable: false,
-              ),
-          quantity: entry.value.quantity,
-        ),
-    });
+    final updatedLines = <String, CartLine>{};
+    for (final entry in state.lines.entries) {
+      final currentItem = current[entry.value.item.id];
+      final item = currentItem ?? entry.value.item;
+      final availableModifiers = {
+        for (final modifier in item.modifiers) modifier.id: modifier,
+      };
+      final modifiers = entry.value.modifiers
+          .map(
+            (selected) => SelectedModifier(
+              modifier:
+                  availableModifiers[selected.modifier.id] ?? selected.modifier,
+              quantity: selected.quantity,
+            ),
+          )
+          .toList();
+      updatedLines[_lineKey(item.id, modifiers)] = CartLine(
+        item: item,
+        quantity: entry.value.quantity,
+        modifiers: modifiers,
+      );
+    }
+    _update({...updatedLines});
   }
 
   void selectOrderType(OrderType type) => emit(
@@ -82,7 +111,19 @@ class CartCubit extends Cubit<CartState> {
     return true;
   }
 
-  void _update(Map<String, ({MenuItem item, int quantity})> lines) {
+  static Map<String, int> _quantitiesByItem(Map<String, CartLine> lines) {
+    final quantities = <String, int>{};
+    for (final line in lines.values) {
+      quantities.update(
+        line.item.id,
+        (value) => value + line.quantity,
+        ifAbsent: () => line.quantity,
+      );
+    }
+    return quantities;
+  }
+
+  void _update(Map<String, CartLine> lines) {
     final subtotal = CartState(lines: lines).totalCents;
     emit(
       CartState(
@@ -94,15 +135,29 @@ class CartCubit extends Cubit<CartState> {
   }
 
   /// Returns false when cached stock prevents an increase. The server is authoritative.
-  bool add(MenuItem item) {
-    final quantity = (state.lines[item.id]?.quantity ?? 0) + 1;
+  bool add(MenuItem item, {List<SelectedModifier> modifiers = const []}) {
+    final key = _lineKey(item.id, modifiers);
+    final quantity = (state.lines[key]?.quantity ?? 0) + 1;
+    final totalItemQuantity = _quantitiesByItem(state.lines)[item.id] ?? 0;
     if (item.stockQuantity != null &&
-        quantity >
+        totalItemQuantity + 1 >
             item.stockQuantity! + (_originalStockAllowance[item.id] ?? 0)) {
       return false;
     }
-    _update({...state.lines, item.id: (item: item, quantity: quantity)});
+    _update({
+      ...state.lines,
+      key: CartLine(item: item, quantity: quantity, modifiers: modifiers),
+    });
     return true;
+  }
+
+  static String lineKey(String itemId, List<SelectedModifier> modifiers) =>
+      _lineKey(itemId, modifiers);
+  static String _lineKey(String itemId, List<SelectedModifier> modifiers) {
+    if (modifiers.isEmpty) return itemId;
+    final sorted = [...modifiers]
+      ..sort((a, b) => a.modifier.id.compareTo(b.modifier.id));
+    return '$itemId|${sorted.map((m) => '${m.modifier.id}:${m.quantity}').join(',')}';
   }
 
   void decrease(String id) {
@@ -114,7 +169,11 @@ class CartCubit extends Cubit<CartState> {
     }
     _update({
       ...state.lines,
-      id: (item: current.item, quantity: current.quantity - 1),
+      id: CartLine(
+        item: current.item,
+        quantity: current.quantity - 1,
+        modifiers: current.modifiers,
+      ),
     });
   }
 

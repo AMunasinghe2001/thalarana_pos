@@ -7,6 +7,7 @@ import '../../pos/data/repositories/order_repository.dart';
 import '../../pos/presentation/bloc/cart_cubit.dart';
 import '../../pos/presentation/widgets/discount_dialog.dart';
 import '../../pos/presentation/widgets/pos_workspace.dart';
+import '../../pos/presentation/widgets/modifier_picker_dialog.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
 import '../data/order_history_repository.dart';
@@ -91,7 +92,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
         _cart.refreshCorrectionMenu(items);
       } else {
         final byId = {for (final item in items) item.id: item};
-        final lines = <String, ({MenuItem item, int quantity})>{};
+        final lines = <String, CartLine>{};
         for (final line in widget.receipt.lines) {
           final id = line.itemId;
           if (id == null) continue;
@@ -104,7 +105,28 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
                 price: line.unitCents / 100,
                 isAvailable: false,
               );
-          lines[id] = (item: item, quantity: line.quantity);
+          final modifiers = line.modifiers.where((m) => m.id != null).map((m) {
+            final currentModifier = item.modifiers
+                .where((current) => current.id == m.id)
+                .firstOrNull;
+            return SelectedModifier(
+              modifier:
+                  currentModifier ??
+                  ItemModifier(
+                    id: m.id!,
+                    itemId: id,
+                    name: m.name,
+                    price: m.unitCents / 100,
+                    isAvailable: false,
+                  ),
+              quantity: m.quantity,
+            );
+          }).toList();
+          lines[CartCubit.lineKey(id, modifiers)] = CartLine(
+            item: item,
+            quantity: line.quantity,
+            modifiers: modifiers,
+          );
         }
         final type =
             OrderType.values
@@ -134,11 +156,19 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
     }
   }
 
-  void _add(MenuItem item) {
+  Future<void> _add(MenuItem item, [List<SelectedModifier>? selected]) async {
     if (_saving || _saveAccepted) return;
-    if (!_cart.add(item)) {
+    if (item.modifiers.isNotEmpty && selected == null) {
+      selected = await showModifierPicker(context, item);
+      if (!mounted || selected == null) return;
+    }
+    if (!_cart.add(item, modifiers: selected ?? const [])) {
       _message('Insufficient stock for ${item.name}.');
     }
+  }
+
+  void _addSelected(MenuItem item, List<SelectedModifier> modifiers) {
+    _add(item, modifiers);
   }
 
   Future<void> _discount() async {
@@ -258,13 +288,29 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
 
   bool _matchesSavedReceipt(OrderReceipt receipt, CartState cart) {
     final expected = {
-      for (final line in cart.lines.values) line.item.id: line.quantity,
+      for (final line in cart.lines.values)
+        CartCubit.lineKey(line.item.id, line.modifiers): cart.lines.values
+            .where(
+              (other) =>
+                  CartCubit.lineKey(other.item.id, other.modifiers) ==
+                  CartCubit.lineKey(line.item.id, line.modifiers),
+            )
+            .fold<int>(0, (sum, other) => sum + other.quantity),
     };
     final actual = <String, int>{};
     for (final line in receipt.lines) {
       if (line.itemId == null) return false;
+      final modifierKey =
+          line.modifiers
+              .where((modifier) => modifier.id != null)
+              .map((modifier) => '${modifier.id}:${modifier.quantity}')
+              .toList()
+            ..sort();
+      final key = modifierKey.isEmpty
+          ? line.itemId!
+          : '${line.itemId}|${modifierKey.join(',')}';
       actual.update(
-        line.itemId!,
+        key,
         (quantity) => quantity + line.quantity,
         ifAbsent: () => line.quantity,
       );
@@ -365,6 +411,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
                 itemId: line.item.id,
                 quantity: line.quantity,
                 unitPrice: line.item.price,
+                modifiers: line.modifiers,
               ),
             )
             .toList(),
@@ -442,6 +489,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
           onCategory: (id) => setState(() => _categoryId = id),
           onSearch: (value) => setState(() => _search = value),
           onAdd: _add,
+          onAddSelection: _addSelected,
           onDecrease: (id) {
             if (!_saveAccepted) _cart.decrease(id);
           },

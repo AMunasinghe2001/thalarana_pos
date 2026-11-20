@@ -612,3 +612,30 @@ lib/
     orders/   # active and historical orders
     printer/  # Bluetooth receipt printing
 ```
+
+## Menu item add-ons (extra cheese, meat portions, etc.)
+
+In Admin → Inventory & Menu, use the tune/sliders button on a menu item to add
+priced extras or hide an old option. On the billing screen, selecting an item
+with extras opens a quantity picker; the selected extras are charged per parent
+item and appear under that item on the bill, receipt, and receipt history.
+Checkout validates extra IDs and prices in PostgreSQL and stores a name/price
+snapshot on each `order_items` line. Hidden options remain in the historical
+receipt snapshots.
+
+Apply the database scripts in this order in Supabase SQL Editor:
+
+1. `supabase/checkout_order.sql`
+2. `supabase/item_modifiers.sql`
+3. `supabase/order_history.sql`
+4. `supabase/correct_issued_order.sql`
+5. For the current login-bypassed development app only, apply
+   `supabase/item_modifiers_access_development.sql` and the existing
+   `supabase/correct_issued_order_development.sql` grants/policies as needed.
+
+The modifier migration adds `item_modifiers` and `order_items.modifiers`, and
+replaces checkout so stock deduction, authoritative extra pricing, order total,
+and receipt snapshots commit atomically. The current app's Admin PIN is only a
+UI gate; anonymous development grants are unsafe for a public production app.
+Use authenticated staff authorization/RLS before deployment. These SQL files
+are local instructions; they have not been run against the live Supabase project.

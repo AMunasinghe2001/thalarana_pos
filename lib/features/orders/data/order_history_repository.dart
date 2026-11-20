@@ -22,11 +22,38 @@ class PastOrderLine {
       quantity = (row['quantity'] as num).toInt(),
       unitCents = (row['unit_price_cents'] as num).toInt(),
       subtotalCents = (row['subtotal_cents'] as num).toInt(),
-      nameIsSnapshot = row['name_is_snapshot'] as bool;
+      nameIsSnapshot = row['name_is_snapshot'] as bool,
+      modifiers = List.unmodifiable(
+        ((row['modifiers'] as List?) ?? const []).map(
+          (m) => ReceiptModifier.fromJson(m as Map<String, dynamic>),
+        ),
+      );
   final String name;
   final String? itemId;
   final int quantity, unitCents, subtotalCents;
   final bool nameIsSnapshot;
+  final List<ReceiptModifier> modifiers;
+  int get modifierUnitCents =>
+      modifiers.fold(0, (sum, m) => sum + m.unitCents * m.quantity);
+}
+
+class ReceiptModifier {
+  const ReceiptModifier({
+    required this.id,
+    required this.name,
+    required this.quantity,
+    required this.unitCents,
+  });
+  final String? id;
+  final String name;
+  final int quantity, unitCents;
+  factory ReceiptModifier.fromJson(Map<String, dynamic> json) =>
+      ReceiptModifier(
+        id: json['modifier_id'] as String?,
+        name: json['name'] as String? ?? 'Extra',
+        quantity: (json['quantity'] as num).toInt(),
+        unitCents: ((json['unit_price'] as num).toDouble() * 100).round(),
+      );
 }
 
 class OrderReceipt {
@@ -51,7 +78,8 @@ class OrderReceipt {
         (l) =>
             l.quantity > 0 &&
             l.unitCents >= 0 &&
-            l.subtotalCents == l.quantity * l.unitCents &&
+            l.subtotalCents ==
+                l.quantity * (l.unitCents + l.modifierUnitCents) &&
             l.name != '[Item unavailable]',
       );
 }

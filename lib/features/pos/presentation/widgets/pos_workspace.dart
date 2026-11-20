@@ -25,6 +25,7 @@ class PosWorkspace extends StatelessWidget {
     required this.onCategory,
     required this.onSearch,
     required this.onAdd,
+    this.onAddSelection,
     required this.onDecrease,
     required this.onRemove,
     required this.onClear,
@@ -57,6 +58,7 @@ class PosWorkspace extends StatelessWidget {
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
   final ValueChanged<MenuItem> onAdd;
+  final void Function(MenuItem, List<SelectedModifier>)? onAddSelection;
   final ValueChanged<OrderType> onOrderType;
   final VoidCallback onClear, onDiscount, onCheckout, onPrinter, onRefresh;
   final int? issuedNumber;
@@ -73,6 +75,15 @@ class PosWorkspace extends StatelessWidget {
       categories.where((c) => c.id == item.categoryId).firstOrNull?.name ??
       'Menu';
   String _money(int cents) => 'Rs. ${(cents / 100).toStringAsFixed(2)}';
+
+  void _increaseLine(CartLine line) {
+    final addSelection = onAddSelection;
+    if (addSelection != null) {
+      addSelection(line.item, line.modifiers);
+    } else {
+      onAdd(line.item);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Theme(
@@ -425,7 +436,9 @@ class PosWorkspace extends StatelessWidget {
                     itemCount: filtered.length,
                     itemBuilder: (context, index) {
                       final item = filtered[index];
-                      final count = cart.lines[item.id]?.quantity ?? 0;
+                      final count = cart.lines.values
+                          .where((line) => line.item.id == item.id)
+                          .fold<int>(0, (sum, line) => sum + line.quantity);
                       return _surface(
                         Material(
                           color: Colors.transparent,
@@ -506,7 +519,13 @@ class PosWorkspace extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    item.isSoldOut
+                                    item.modifiers.isNotEmpty
+                                        ? '${item.isSoldOut
+                                              ? 'Sold out'
+                                              : item.stockQuantity == null
+                                              ? _category(item)
+                                              : '${item.stockQuantity} left'} · ${item.modifiers.length} extras'
+                                        : item.isSoldOut
                                         ? 'Sold out'
                                         : item.stockQuantity == null
                                         ? _category(item)
@@ -699,11 +718,27 @@ class PosWorkspace extends StatelessWidget {
                                       fontSize: 13,
                                     ),
                                   ),
+                                  if (line.modifiers.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 3),
+                                      child: Text(
+                                        line.modifiers
+                                            .map(
+                                              (m) =>
+                                                  '+ ${m.modifier.name} ×${m.quantity}',
+                                            )
+                                            .join('  ·  '),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF26C778),
+                                        ),
+                                      ),
+                                    ),
                                   Row(
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'Rs. ${line.item.price.toStringAsFixed(2)}',
+                                          'Rs. ${(line.unitCents / 100).toStringAsFixed(2)} each',
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey,
@@ -714,7 +749,12 @@ class PosWorkspace extends StatelessWidget {
                                         tooltip: 'Decrease quantity',
                                         onPressed: busy
                                             ? null
-                                            : () => onDecrease(line.item.id),
+                                            : () => onDecrease(
+                                                CartCubit.lineKey(
+                                                  line.item.id,
+                                                  line.modifiers,
+                                                ),
+                                              ),
                                         icon: const Icon(
                                           Icons.remove_circle_outline,
                                           size: 20,
@@ -730,7 +770,7 @@ class PosWorkspace extends StatelessWidget {
                                         tooltip: 'Increase quantity',
                                         onPressed: busy
                                             ? null
-                                            : () => onAdd(line.item),
+                                            : () => _increaseLine(line),
                                         icon: const Icon(
                                           Icons.add_circle_outline,
                                           size: 20,
@@ -739,7 +779,7 @@ class PosWorkspace extends StatelessWidget {
                                       SizedBox(
                                         width: 70,
                                         child: Text(
-                                          (line.quantity * line.item.price)
+                                          (line.subtotalCents / 100)
                                               .toStringAsFixed(2),
                                           textAlign: TextAlign.right,
                                           style: const TextStyle(fontSize: 12),
@@ -749,7 +789,12 @@ class PosWorkspace extends StatelessWidget {
                                         tooltip: 'Remove item',
                                         onPressed: busy
                                             ? null
-                                            : () => onRemove(line.item.id),
+                                            : () => onRemove(
+                                                CartCubit.lineKey(
+                                                  line.item.id,
+                                                  line.modifiers,
+                                                ),
+                                              ),
                                         icon: const Icon(
                                           Icons.close,
                                           size: 18,

@@ -58,7 +58,8 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'item_id', l.item_id,
     'name', coalesce(l.item_name, i.name, '[Item unavailable]'),
     'name_is_snapshot', l.item_name is not null, 'quantity', l.quantity,
-    'unit_price_cents', round(l.unit_price*100)::bigint, 'subtotal_cents', round(l.subtotal*100)::bigint)
+    'unit_price_cents', round(l.unit_price*100)::bigint, 'subtotal_cents', round(l.subtotal*100)::bigint,
+    'modifiers', coalesce(l.modifiers, '[]'::jsonb))
     order by l.line_position nulls last,l.id),'[]'::jsonb) into v_lines
   from public.order_items l left join public.items i on i.id = l.item_id where l.order_id = v_order.id;
   return jsonb_build_object('id', v_order.id, 'order_number', v_order.order_number,

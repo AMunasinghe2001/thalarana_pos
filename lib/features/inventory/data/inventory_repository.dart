@@ -6,6 +6,34 @@ class InventoryRepository {
   InventoryRepository(this.client);
   final SupabaseClient client;
 
+  Future<List<ItemModifier>> fetchModifiers(String itemId) async {
+    final rows = await client
+        .from('item_modifiers')
+        .select('id,item_id,name,price,is_available')
+        .eq('item_id', itemId)
+        .order('sort_order')
+        .order('name');
+    return rows.map(ItemModifier.fromJson).toList();
+  }
+
+  Future<void> addModifier(String itemId, String name, double price) async {
+    await client.from('item_modifiers').insert({
+      'item_id': itemId,
+      'name': name.trim(),
+      'price': price,
+      'is_available': true,
+    });
+    AppDataSync.changed({AppDataArea.menu});
+  }
+
+  Future<void> setModifierAvailable(String id, bool available) async {
+    await client
+        .from('item_modifiers')
+        .update({'is_available': available})
+        .eq('id', id);
+    AppDataSync.changed({AppDataArea.menu});
+  }
+
   Future<List<MenuItem>> fetchItems() async {
     final rows = await client
         .from('items')

@@ -230,6 +230,20 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
+                              for (final modifier in line.modifiers)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 3,
+                                    left: 10,
+                                  ),
+                                  child: Text(
+                                    '+ ${modifier.name} × ${modifier.quantity} · ${money(modifier.unitCents)} each',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF26C778),
+                                    ),
+                                  ),
+                                ),
                               const SizedBox(height: 4),
                               Row(
                                 children: [

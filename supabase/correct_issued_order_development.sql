@@ -4,6 +4,7 @@
 -- Apply AFTER correct_issued_order.sql if testing with the current anon app.
 begin;
 grant execute on function public.correct_issued_order(uuid,jsonb,text,text,numeric) to anon;
+grant execute on function public.resolve_corrected_item_modifiers(uuid,uuid,jsonb) to anon;
 grant select, update on public.orders to anon;
 grant select, insert, delete on public.order_items to anon;
 grant select on public.items to anon;

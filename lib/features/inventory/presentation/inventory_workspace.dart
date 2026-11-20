@@ -18,6 +18,7 @@ class InventoryWorkspace extends StatefulWidget {
     this.onAdjustStock,
     this.onViewAdjustments,
     this.onManageCategories,
+    this.onManageModifiers,
     this.error,
     this.embedded = false,
     this.categoriesOnRight = false,
@@ -34,6 +35,7 @@ class InventoryWorkspace extends StatefulWidget {
   final ValueChanged<MenuItem>? onAdjustStock;
   final VoidCallback? onViewAdjustments;
   final VoidCallback? onManageCategories;
+  final ValueChanged<MenuItem>? onManageModifiers;
   @override
   State<InventoryWorkspace> createState() => _InventoryWorkspaceState();
 }
@@ -561,6 +563,12 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
               ),
             ],
             const SizedBox(width: 8),
+            if (widget.onManageModifiers != null)
+              IconButton(
+                tooltip: 'Manage add-ons',
+                onPressed: () => widget.onManageModifiers?.call(item),
+                icon: const Icon(Icons.tune, color: AppTheme.posGreen),
+              ),
             FilledButton.tonalIcon(
               onPressed: item.stockQuantity == null
                   ? null

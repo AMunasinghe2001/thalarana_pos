@@ -10,11 +10,13 @@ class ReceiptLine {
     this.quantity,
     this.unitPrice, {
     this.storedSubtotal,
+    this.modifiers = const [],
   });
   final String name;
   final int quantity;
   final double unitPrice;
   final double? storedSubtotal;
+  final List<ReceiptModifier> modifiers;
   double get subtotal => storedSubtotal ?? quantity * unitPrice;
 }
 
@@ -77,6 +79,7 @@ class PrinterService {
               l.quantity,
               l.unitCents / 100,
               storedSubtotal: l.subtotalCents / 100,
+              modifiers: l.modifiers,
             ),
           )
           .toList(),
@@ -141,6 +144,24 @@ class PrinterService {
           ),
         ]),
       );
+      for (final modifier in line.modifiers) {
+        bytes.addAll(
+          generator.row([
+            PosColumn(
+              text:
+                  '  + ${modifier.name} x${modifier.quantity * line.quantity}',
+              width: 8,
+            ),
+            PosColumn(
+              text:
+                  (modifier.unitCents * modifier.quantity * line.quantity / 100)
+                      .toStringAsFixed(2),
+              width: 4,
+              styles: const PosStyles(align: PosAlign.right),
+            ),
+          ]),
+        );
+      }
     }
     bytes.addAll(generator.text('--------------------------------'));
     bytes.addAll(

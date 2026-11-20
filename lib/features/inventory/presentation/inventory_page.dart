@@ -200,7 +200,178 @@ class InventoryPageState extends State<InventoryPage> {
     onAdjustStock: _adjustStock,
     onViewAdjustments: _viewStockAdjustments,
     onManageCategories: _manageCategories,
+    onManageModifiers: _manageModifiers,
   );
+
+  Future<void> _manageModifiers(MenuItem item) async {
+    final name = TextEditingController();
+    final price = TextEditingController();
+    var modifiers = <ItemModifier>[];
+    String? error;
+    var busy = false;
+    try {
+      modifiers = await _repository.fetchModifiers(item.id);
+    } catch (e) {
+      error = 'Could not load add-ons: $e';
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => Theme(
+          data: AppTheme.pos,
+          child: AlertDialog(
+            title: Text('Add-ons · ${item.name}'),
+            content: SizedBox(
+              width: 480,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Extras appear when this item is added to a bill. Their price is charged per item quantity.',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 230),
+                    child: ListView(
+                      children: [
+                        for (final modifier in modifiers)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(modifier.name),
+                            subtitle: Text(
+                              'Rs. ${modifier.price.toStringAsFixed(2)} · ${modifier.isAvailable ? 'Available' : 'Hidden from POS'}',
+                            ),
+                            trailing: IconButton(
+                              tooltip: modifier.isAvailable
+                                  ? 'Hide add-on'
+                                  : 'Make available',
+                              icon: Icon(
+                                modifier.isAvailable
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      setDialogState(() => busy = true);
+                                      try {
+                                        await _repository.setModifierAvailable(
+                                          modifier.id,
+                                          !modifier.isAvailable,
+                                        );
+                                        modifiers = await _repository
+                                            .fetchModifiers(item.id);
+                                        error = null;
+                                      } catch (e) {
+                                        error = e.toString();
+                                      }
+                                      if (context.mounted) {
+                                        setDialogState(() => busy = false);
+                                      }
+                                    },
+                            ),
+                          ),
+                        if (modifiers.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Text('No add-ons configured yet.'),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Divider(),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: name,
+                          maxLength: 60,
+                          decoration: const InputDecoration(
+                            labelText: 'Add-on name',
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          controller: price,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Price (Rs.)',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (error != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        error!,
+                        style: const TextStyle(color: Colors.redAccent),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(dialogContext),
+                child: const Text('Done'),
+              ),
+              FilledButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final parsedPrice = double.tryParse(price.text.trim());
+                        if (name.text.trim().isEmpty ||
+                            parsedPrice == null ||
+                            parsedPrice < 0) {
+                          setDialogState(
+                            () => error =
+                                'Enter an add-on name and a valid non-negative price.',
+                          );
+                          return;
+                        }
+                        setDialogState(() {
+                          busy = true;
+                          error = null;
+                        });
+                        try {
+                          await _repository.addModifier(
+                            item.id,
+                            name.text,
+                            parsedPrice,
+                          );
+                          modifiers = await _repository.fetchModifiers(item.id);
+                          name.clear();
+                          price.clear();
+                          if (mounted) _load();
+                        } catch (e) {
+                          error = e.toString();
+                        }
+                        if (context.mounted) setDialogState(() => busy = false);
+                      },
+                icon: const Icon(Icons.add),
+                label: const Text('Add add-on'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    name.dispose();
+    price.dispose();
+  }
 }
 
 enum _FormMode { category, item, stock }

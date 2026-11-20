@@ -14,6 +14,7 @@ import '../../../admin/presentation/admin_home_page.dart';
 import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
 import '../../../printer/presentation/printer_setup_dialog.dart';
+import '../widgets/modifier_picker_dialog.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -29,8 +30,7 @@ class _PosPageState extends State<PosPage> {
   );
   final _printer = PrinterService();
   final _cartCubit = CartCubit();
-  Map<String, ({MenuItem item, int quantity})> get _cart =>
-      _cartCubit.state.lines;
+  Map<String, CartLine> get _cart => _cartCubit.state.lines;
   List<Category> _categories = [];
   List<MenuItem> _items = [];
   String? _categoryId;
@@ -103,7 +103,7 @@ class _PosPageState extends State<PosPage> {
     }
   }
 
-  void _add(MenuItem item) {
+  Future<void> _add(MenuItem item, [List<SelectedModifier>? selected]) async {
     if (_checkingOut) return;
     if (_issuedNumber != null && !_editingIssued) {
       _message(
@@ -111,16 +111,30 @@ class _PosPageState extends State<PosPage> {
       );
       return;
     }
-    if (!_cartCubit.add(item)) {
+    if (item.modifiers.isNotEmpty && selected == null) {
+      final chosen = await showModifierPicker(context, item);
+      if (!mounted || chosen == null) return;
+      selected = chosen;
+    }
+    if (!_cartCubit.add(item, modifiers: selected ?? const [])) {
       _message('Only ${item.stockQuantity} available for ${item.name}.');
     }
+  }
+
+  void _addSelected(MenuItem item, List<SelectedModifier> modifiers) {
+    _add(item, modifiers);
   }
 
   void _change(String id, int delta) {
     if (_checkingOut) return;
     if (_issuedNumber != null && !_editingIssued) return;
     if (delta > 0) {
-      _add(_cart[id]!.item);
+      final line = _cart[id]!;
+      if (!_cartCubit.add(line.item, modifiers: line.modifiers)) {
+        _message(
+          'Only ${line.item.stockQuantity} available for ${line.item.name}.',
+        );
+      }
     } else {
       _cartCubit.decrease(id);
     }
@@ -148,6 +162,7 @@ class _PosPageState extends State<PosPage> {
               itemId: v.item.id,
               quantity: v.quantity,
               unitPrice: v.item.price,
+              modifiers: v.modifiers,
             ),
           )
           .toList();
@@ -287,6 +302,7 @@ class _PosPageState extends State<PosPage> {
       onCategory: (id) => setState(() => _categoryId = id),
       onSearch: (text) => setState(() => _search = text),
       onAdd: _add,
+      onAddSelection: _addSelected,
       onDecrease: (id) => _change(id, -1),
       onRemove: (id) {
         if (_issuedNumber == null || _editingIssued) _cartCubit.remove(id);
