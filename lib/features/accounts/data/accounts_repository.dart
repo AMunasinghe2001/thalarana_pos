@@ -2,9 +2,70 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/data/app_data_sync.dart';
 import 'business_report.dart';
 
+class FinanceCategory {
+  const FinanceCategory({
+    required this.id,
+    required this.type,
+    required this.name,
+    this.isActive = true,
+  });
+  final String id;
+  final String type;
+  final String name;
+  final bool isActive;
+
+  factory FinanceCategory.fromJson(Map<String, dynamic> json) =>
+      FinanceCategory(
+        id: json['id'] as String,
+        type: json['entry_type'] as String,
+        name: json['name'] as String,
+        isActive: json['is_active'] as bool? ?? true,
+      );
+}
+
 class AccountsRepository {
   AccountsRepository(this.client);
   final SupabaseClient client;
+
+  Future<List<FinanceCategory>> fetchCategories(String type) async {
+    final rows = await client.rpc(
+      'list_finance_categories',
+      params: {'p_type': type},
+    );
+    return (rows as List)
+        .map((row) => FinanceCategory.fromJson(row as Map<String, dynamic>))
+        .toList(growable: false);
+  }
+
+  Future<List<FinanceCategory>> fetchAllCategories() async {
+    final rows = await client.rpc(
+      'list_finance_categories',
+      params: {'p_type': null},
+    );
+    return (rows as List)
+        .map((row) => FinanceCategory.fromJson(row as Map<String, dynamic>))
+        .toList(growable: false);
+  }
+
+  Future<void> saveCategory({
+    required String type,
+    required String name,
+  }) async {
+    await client.rpc(
+      'save_finance_category',
+      params: {'p_type': type, 'p_name': name.trim()},
+    );
+    AppDataSync.changed({AppDataArea.accounts});
+  }
+
+  Future<void> setCategoryActive(String id, bool active) async {
+    await client.rpc(
+      'set_finance_category_active',
+      params: {'p_id': id, 'p_active': active},
+    );
+    AppDataSync.changed({AppDataArea.accounts});
+  }
+
   Future<BusinessReport> fetch(ReportRange range) async {
     final data = await client.rpc(
       'get_business_report',
@@ -64,7 +125,7 @@ String accountsError(Object error) {
     if (error.code == 'PGRST202' ||
         error.code == '42P01' ||
         error.code == '42703') {
-      return 'Accounts database setup is missing. Run business_accounts.sql and configure report permissions in Supabase.';
+      return 'Accounts setup is missing. Run business_accounts.sql, finance_categories.sql and the development access script in Supabase.';
     }
     if (error.code == '42501') {
       return 'Your account cannot access these records. Check Supabase report/ledger permissions.';

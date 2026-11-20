@@ -5,6 +5,7 @@ import '../../admin/presentation/admin_dashboard.dart';
 import '../data/accounts_repository.dart';
 import '../data/business_report.dart';
 import 'finance_entry_dialog.dart';
+import 'finance_categories_dialog.dart';
 
 class IncomeExpensesPanel extends StatefulWidget {
   const IncomeExpensesPanel({
@@ -26,22 +27,51 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
   AccountsRepository get _repository =>
       widget.repository ?? AccountsRepository(Supabase.instance.client);
 
-  Future<void> _add(String type) => showDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    builder: (_) => FinanceEntryDialog(
-      repository: _repository,
-      type: type,
-      onSaved: () {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Entry saved. Totals refreshed.')),
-          );
-          widget.onChanged();
-        }
-      },
-    ),
-  );
+  Future<void> _add(String type) async {
+    try {
+      final categories = await _repository.fetchCategories(type);
+      if (!mounted) return;
+      if (categories.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Add a category first using Manage categories.'),
+          ),
+        );
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => FinanceEntryDialog(
+          repository: _repository,
+          type: type,
+          categories: categories,
+          onSaved: () {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Entry saved. Totals refreshed.')),
+              );
+              widget.onChanged();
+            }
+          },
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(accountsError(error))));
+      }
+    }
+  }
+
+  Future<void> _manageCategories() async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => FinanceCategoriesDialog(repository: _repository),
+    );
+  }
 
   Future<void> _void(FinanceEntry entry) async {
     if (_voiding) return;
@@ -115,6 +145,12 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
               onPressed: _voiding ? null : () => _add('expense'),
               icon: const Icon(Icons.remove_circle_outline),
               label: const Text('Add expense'),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(190, 48)),
+              onPressed: _voiding ? null : _manageCategories,
+              icon: const Icon(Icons.category_outlined),
+              label: const Text('Manage categories'),
             ),
           ],
         ),

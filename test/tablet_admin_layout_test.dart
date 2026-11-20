@@ -115,6 +115,13 @@ void main() {
                           _ => FinanceEntryDialog(
                             repository: FakeAccounts(client!),
                             type: kind,
+                            categories: const [
+                              FinanceCategory(
+                                id: 'category',
+                                type: 'expense',
+                                name: 'Stock purchases',
+                              ),
+                            ],
                             onSaved: () {},
                           ),
                         },

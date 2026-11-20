@@ -267,6 +267,16 @@ add_finance_entry and void_finance_entry. The report requires orders SELECT and
 ledger SELECT; adding entries requires ledger INSERT/SELECT; voiding requires
 UPDATE(voided_at)/SELECT with matching RLS policies. Ledger RLS is enabled.
 
+Then apply `supabase/finance_categories.sql` and, for the current login-bypassed
+development build, rerun `supabase/business_accounts_access_development.sql` so
+the public-key client can list and manage categories. Finally run
+`supabase/sample_finance_categories.sql` once to add starter income and expense
+categories. In Income & Expenses, **Manage categories** lets staff add or
+archive type-specific categories; entry forms only allow selecting active
+categories of the matching type. Existing ledger entries retain their category
+name snapshots when a category is archived. Supplier payment expenses remain
+system-created under “Supplier payment” and are not manually selectable.
+
 For the currently login-bypassed development app only,
 `business_accounts_access_development.sql` supplies anonymous/authenticated read,
 insert and void policies. This exposes sales/ledger data and permits manual

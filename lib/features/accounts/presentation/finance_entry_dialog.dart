@@ -10,10 +10,12 @@ class FinanceEntryDialog extends StatefulWidget {
     super.key,
     required this.repository,
     required this.type,
+    required this.categories,
     required this.onSaved,
   });
   final AccountsRepository repository;
   final String type;
+  final List<FinanceCategory> categories;
   final VoidCallback onSaved;
   @override
   State<FinanceEntryDialog> createState() => _FinanceEntryDialogState();
@@ -23,15 +25,14 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
   final _requestId = const Uuid().v4();
   final _form = GlobalKey<FormState>();
   final _amount = TextEditingController();
-  final _category = TextEditingController();
   final _note = TextEditingController();
+  String? _categoryId;
   DateTime _date = BusinessDate.today();
   bool _saving = false;
   String? _error;
   @override
   void dispose() {
     _amount.dispose();
-    _category.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -48,7 +49,9 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
         date: _date,
         type: widget.type,
         cents: parseMoneyCents(_amount.text)!,
-        category: _category.text,
+        category: widget.categories
+            .firstWhere((category) => category.id == _categoryId)
+            .name,
         note: _note.text,
       );
       widget.onSaved();
@@ -119,18 +122,26 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
                   },
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
-                  controller: _category,
-                  enabled: !_saving,
-                  maxLength: 80,
-                  decoration: InputDecoration(
-                    labelText: 'Category',
-                    hintText: widget.type == 'income'
-                        ? 'e.g. Delivery service income'
-                        : 'e.g. Stock purchases / Electricity',
-                  ),
-                  validator: (v) =>
-                      (v?.trim().isEmpty ?? true) ? 'Enter a category' : null,
+                DropdownButtonFormField<String>(
+                  initialValue: _categoryId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  hint: const Text('Select a category'),
+                  items: [
+                    for (final category in widget.categories)
+                      DropdownMenuItem(
+                        value: category.id,
+                        child: Text(
+                          category.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _categoryId = value),
+                  validator: (value) =>
+                      value == null ? 'Select a category' : null,
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
