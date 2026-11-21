@@ -5,17 +5,18 @@ import '../../admin/presentation/admin_dashboard.dart';
 import '../data/accounts_repository.dart';
 import '../data/business_report.dart';
 import 'finance_entry_dialog.dart';
-import 'finance_categories_dialog.dart';
 
 class IncomeExpensesPanel extends StatefulWidget {
   const IncomeExpensesPanel({
     super.key,
     required this.report,
     required this.onChanged,
+    required this.onManageCategories,
     this.repository,
   });
   final BusinessReport report;
   final VoidCallback onChanged;
+  final VoidCallback onManageCategories;
   final AccountsRepository? repository;
   @override
   State<IncomeExpensesPanel> createState() => _IncomeExpensesPanelState();
@@ -63,14 +64,6 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
         ).showSnackBar(SnackBar(content: Text(accountsError(error))));
       }
     }
-  }
-
-  Future<void> _manageCategories() async {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (_) => FinanceCategoriesDialog(repository: _repository),
-    );
   }
 
   Future<void> _void(FinanceEntry entry) async {
@@ -130,29 +123,42 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            FilledButton.icon(
-              style: actionStyle,
-              onPressed: _voiding ? null : () => _add('income'),
-              icon: const Icon(Icons.add_circle_outline),
-              label: const Text('Other income'),
-            ),
-            FilledButton.icon(
-              style: actionStyle,
-              onPressed: _voiding ? null : () => _add('expense'),
-              icon: const Icon(Icons.remove_circle_outline),
-              label: const Text('Add expense'),
-            ),
-            OutlinedButton.icon(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final actions = Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                FilledButton.icon(
+                  style: actionStyle,
+                  onPressed: _voiding ? null : () => _add('income'),
+                  icon: const Icon(Icons.add_circle_outline),
+                  label: const Text('Other income'),
+                ),
+                FilledButton.icon(
+                  style: actionStyle,
+                  onPressed: _voiding ? null : () => _add('expense'),
+                  icon: const Icon(Icons.remove_circle_outline),
+                  label: const Text('Add expense'),
+                ),
+              ],
+            );
+            final manage = OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(190, 48)),
-              onPressed: _voiding ? null : _manageCategories,
+              onPressed: _voiding ? null : widget.onManageCategories,
               icon: const Icon(Icons.category_outlined),
               label: const Text('Manage categories'),
-            ),
-          ],
+            );
+            if (constraints.maxWidth < 760) {
+              return Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 10,
+                runSpacing: 10,
+                children: [actions, manage],
+              );
+            }
+            return Row(children: [actions, const Spacer(), manage]);
+          },
         ),
         const SizedBox(height: 18),
         DashboardPanel(

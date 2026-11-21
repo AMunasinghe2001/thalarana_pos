@@ -271,8 +271,9 @@ Then apply `supabase/finance_categories.sql` and, for the current login-bypassed
 development build, rerun `supabase/business_accounts_access_development.sql` so
 the public-key client can list and manage categories. Finally run
 `supabase/sample_finance_categories.sql` once to add starter income and expense
-categories. In Income & Expenses, **Manage categories** lets staff add or
-archive type-specific categories; entry forms only allow selecting active
+categories. In Income & Expenses, **Manage categories** opens its own page in
+the Admin workspace; it is also listed under Income & Expenses in the sidebar.
+The page lets staff add or archive type-specific categories; entry forms only allow selecting active
 categories of the matching type. Existing ledger entries retain their category
 name snapshots when a category is archived. Supplier payment expenses remain
 system-created under “Supplier payment” and are not manually selectable.

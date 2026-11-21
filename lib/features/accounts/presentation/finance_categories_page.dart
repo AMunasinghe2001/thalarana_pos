@@ -1,0 +1,265 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../data/accounts_repository.dart';
+import '../../admin/presentation/admin_dashboard.dart';
+
+class FinanceCategoriesPage extends StatefulWidget {
+  const FinanceCategoriesPage({super.key, this.repository, this.navigation});
+
+  final AccountsRepository? repository;
+  final Widget? navigation;
+
+  @override
+  State<FinanceCategoriesPage> createState() => FinanceCategoriesPageState();
+}
+
+class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
+  AccountsRepository get _repository =>
+      widget.repository ?? AccountsRepository(Supabase.instance.client);
+
+  List<FinanceCategory> _categories = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await _repository.fetchAllCategories();
+      if (mounted) {
+        setState(() {
+          _categories = rows;
+          _loading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = accountsError(error);
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _add(String type) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => AlertDialog(
+        title: Text('Add ${type == 'income' ? 'income' : 'expense'} category'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: 'Category name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Add category'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty || !mounted) return;
+    try {
+      await _repository.saveCategory(type: type, name: name);
+      await refresh();
+    } catch (error) {
+      if (mounted) setState(() => _error = accountsError(error));
+    }
+  }
+
+  Future<void> _toggle(FinanceCategory category) async {
+    try {
+      await _repository.setCategoryActive(category.id, !category.isActive);
+      await refresh();
+    } catch (error) {
+      if (mounted) setState(() => _error = accountsError(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.navigation != null) ...[
+          widget.navigation!,
+          const SizedBox(height: 20),
+        ],
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Manage categories',
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Create and organize the categories used for income and expense entries.',
+                    style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh categories',
+              onPressed: _loading ? null : refresh,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final action in [
+              ('income', Icons.add_circle_outline, 'Add income category'),
+              ('expense', Icons.remove_circle_outline, 'Add expense category'),
+            ])
+              SizedBox(
+                width: 260,
+                height: 48,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(260, 48),
+                  ),
+                  onPressed: _loading ? null : () => _add(action.$1),
+                  icon: Icon(action.$2),
+                  label: Text(action.$3),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        if (_error != null) ...[
+          DashboardPanel(
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_outlined, color: Colors.orange),
+                const SizedBox(width: 12),
+                Expanded(child: Text(_error!)),
+                TextButton(onPressed: refresh, child: const Text('Retry')),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (_loading)
+          const DashboardPanel(
+            child: SizedBox(
+              height: 220,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          )
+        else
+          for (final type in ['income', 'expense']) ...[
+            _CategorySection(
+              title: type == 'income'
+                  ? 'Income categories'
+                  : 'Expense categories',
+              icon: type == 'income'
+                  ? Icons.add_circle_outline
+                  : Icons.remove_circle_outline,
+              categories: _categories.where((c) => c.type == type).toList(),
+              onToggle: _toggle,
+              emptyText: type == 'income'
+                  ? 'No income categories yet.'
+                  : 'No expense categories yet.',
+            ),
+            const SizedBox(height: 16),
+          ],
+      ],
+    ),
+  );
+}
+
+class _CategorySection extends StatelessWidget {
+  const _CategorySection({
+    required this.title,
+    required this.icon,
+    required this.categories,
+    required this.onToggle,
+    required this.emptyText,
+  });
+
+  final String title, emptyText;
+  final IconData icon;
+  final List<FinanceCategory> categories;
+  final ValueChanged<FinanceCategory> onToggle;
+
+  @override
+  Widget build(BuildContext context) => DashboardPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(icon, color: AppTheme.posGreen),
+            const SizedBox(width: 10),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+            ),
+            const Spacer(),
+            Text('${categories.where((c) => c.isActive).length} active'),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (categories.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 22),
+            child: Text(
+              emptyText,
+              style: const TextStyle(color: Color(0xFF99A69B)),
+            ),
+          )
+        else
+          for (final category in categories)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                category.isActive
+                    ? Icons.label_outline
+                    : Icons.archive_outlined,
+                color: category.isActive ? AppTheme.posGreen : Colors.grey,
+              ),
+              title: Text(category.name),
+              subtitle: Text(
+                category.isActive
+                    ? 'Available in new entry forms'
+                    : 'Archived · retained in existing history',
+                style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+              ),
+              trailing: Switch(
+                value: category.isActive,
+                onChanged: (_) => onToggle(category),
+              ),
+            ),
+      ],
+    ),
+  );
+}

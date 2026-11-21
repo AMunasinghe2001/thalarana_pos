@@ -7,6 +7,7 @@ import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
 import '../../accounts/presentation/income_expenses_panel.dart';
+import '../../accounts/presentation/finance_categories_page.dart';
 import '../../inventory/presentation/inventory_page.dart';
 import '../../inventory/data/inventory_repository.dart';
 import '../../pos/data/repositories/menu_repository.dart';
@@ -56,21 +57,33 @@ class _AdminHomePageState extends State<AdminHomePage> {
   int _request = 0;
   late ReportRange _range;
   bool _finance = false;
+  bool _financeCategories = false;
   bool _history = false, _historyOpened = false;
   bool _inventory = false, _inventoryOpened = false;
   bool _suppliers = false, _suppliersOpened = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
   final _historyKey = GlobalKey<OrderHistoryPageState>();
   final _suppliersKey = GlobalKey<SuppliersPageState>();
+  final _financeCategoriesKey = GlobalKey<FinanceCategoriesPageState>();
   @override
   void initState() {
     super.initState();
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.orders, AppDataArea.accounts},
       refresh: _load,
-      canRefresh: () => mounted && !_history && !_inventory && !_suppliers,
+      canRefresh: () =>
+          mounted &&
+          !_history &&
+          !_inventory &&
+          !_suppliers &&
+          !_financeCategories,
       canPoll: () =>
-          mounted && !_loading && !_history && !_inventory && !_suppliers,
+          mounted &&
+          !_loading &&
+          !_history &&
+          !_inventory &&
+          !_suppliers &&
+          !_financeCategories,
     );
     _finance = widget.initialFinance;
     _period = widget.initialPeriod;
@@ -153,7 +166,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       : _suppliers
       ? label == 'Suppliers'
       : _finance
-      ? label == 'Income & Expenses'
+      ? label == 'Income & Expenses' ||
+            (_financeCategories && label == 'Manage categories')
       : label == 'Dashboard';
 
   Widget _navigation({required bool compact}) {
@@ -164,6 +178,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
         Icons.account_balance_wallet_outlined,
         widget.accountsBuilder,
       ),
+      if (_finance || _financeCategories)
+        ('Manage categories', Icons.category_outlined, null),
       ('Order History', Icons.history_rounded, widget.historyBuilder),
       ('Inventory & Menu', Icons.inventory_2_outlined, widget.inventoryBuilder),
       ('Suppliers', Icons.storefront_outlined, null),
@@ -171,11 +187,17 @@ class _AdminHomePageState extends State<AdminHomePage> {
     final buttons = entries
         .map(
           (entry) => Padding(
-            padding: EdgeInsets.only(bottom: compact ? 0 : 8),
+            padding: EdgeInsets.only(
+              left: entry.$1 == 'Manage categories' && !compact ? 18 : 0,
+              bottom: compact ? 0 : 8,
+            ),
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 alignment: Alignment.centerLeft,
-                minimumSize: const Size(48, 48),
+                minimumSize: Size(
+                  entry.$1 == 'Manage categories' ? 42 : 48,
+                  48,
+                ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 14,
@@ -194,9 +216,14 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 FocusManager.instance.primaryFocus?.unfocus();
                 if (entry.$1 == 'Dashboard') {
                   final wasElsewhere =
-                      _history || _inventory || _finance || _suppliers;
+                      _history ||
+                      _inventory ||
+                      _finance ||
+                      _financeCategories ||
+                      _suppliers;
                   setState(() {
                     _finance = false;
+                    _financeCategories = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -205,9 +232,14 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Income & Expenses' &&
                     entry.$3 == null) {
                   final wasElsewhere =
-                      !_finance || _history || _inventory || _suppliers;
+                      !_finance ||
+                      _financeCategories ||
+                      _history ||
+                      _inventory ||
+                      _suppliers;
                   setState(() {
                     _finance = true;
+                    _financeCategories = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -216,6 +248,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
                   final wasOpened = _historyOpened;
                   setState(() {
+                    _financeCategories = false;
                     _inventory = false;
                     _suppliers = false;
                     _history = true;
@@ -225,6 +258,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Inventory & Menu' && entry.$3 == null) {
                   final wasOpened = _inventoryOpened;
                   setState(() {
+                    _financeCategories = false;
                     _history = false;
                     _suppliers = false;
                     _inventory = true;
@@ -234,12 +268,22 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Suppliers' && entry.$3 == null) {
                   final wasOpened = _suppliersOpened;
                   setState(() {
+                    _financeCategories = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = true;
                     _suppliersOpened = true;
                   });
                   if (wasOpened) _suppliersKey.currentState?.refresh();
+                } else if (entry.$1 == 'Manage categories') {
+                  setState(() {
+                    _finance = true;
+                    _financeCategories = true;
+                    _history = false;
+                    _inventory = false;
+                    _suppliers = false;
+                  });
+                  _financeCategoriesKey.currentState?.refresh();
                 } else {
                   _open(entry.$3!);
                 }
@@ -292,6 +336,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           ? 'ADMIN · INVENTORY & MENU'
                           : _history
                           ? 'ADMIN · ORDER HISTORY'
+                          : _financeCategories
+                          ? 'FINANCE CATEGORIES'
                           : _finance
                           ? 'ADMIN · INCOME & EXPENSES'
                           : 'ADMIN DASHBOARD',
@@ -313,6 +359,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       ? 'Refresh inventory'
                       : _history
                       ? 'Refresh orders'
+                      : _financeCategories
+                      ? 'Refresh categories'
                       : _finance
                       ? 'Refresh entries'
                       : 'Refresh dashboard',
@@ -322,6 +370,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       ? () => _inventoryKey.currentState?.refresh()
                       : _history
                       ? () => _historyKey.currentState?.refresh()
+                      : _financeCategories
+                      ? () => _financeCategoriesKey.currentState?.refresh()
                       : _loading
                       ? null
                       : _load,
@@ -388,7 +438,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   ),
                 Expanded(
                   child: IndexedStack(
-                    index: _inventory
+                    index: _financeCategories
+                        ? 4
+                        : _inventory
                         ? 2
                         : _suppliers
                         ? 3
@@ -471,6 +523,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                   report: _report!,
                                   repository: widget.repository,
                                   onChanged: _load,
+                                  onManageCategories: () {
+                                    setState(() => _financeCategories = true);
+                                  },
                                 )
                               else
                                 AdminDashboard(
@@ -510,6 +565,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         )
                       else
                         const SizedBox.shrink(),
+                      FinanceCategoriesPage(
+                        key: _financeCategoriesKey,
+                        repository: widget.repository,
+                        navigation: wide ? null : _navigation(compact: true),
+                      ),
                     ],
                   ),
                 ),
