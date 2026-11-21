@@ -20,9 +20,11 @@ class InventoryPage extends StatefulWidget {
     this.menuRepository,
     this.embedded = false,
     this.navigation,
+    this.onViewAdjustments,
   });
   final bool embedded;
   final Widget? navigation;
+  final VoidCallback? onViewAdjustments;
   final InventoryRepository? repository;
   final MenuRepository? menuRepository;
   @override
@@ -191,11 +193,17 @@ class InventoryPageState extends State<InventoryPage> {
     }
   }
 
-  Future<void> _viewStockAdjustments() => showDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    builder: (_) => StockAdjustmentHistoryDialog(repository: _repository),
-  );
+  Future<void> _viewStockAdjustments() async {
+    if (widget.onViewAdjustments != null) {
+      widget.onViewAdjustments!();
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => StockAdjustmentHistoryDialog(repository: _repository),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => InventoryWorkspace(

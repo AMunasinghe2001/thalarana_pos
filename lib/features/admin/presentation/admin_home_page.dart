@@ -14,6 +14,7 @@ import '../../pos/data/repositories/menu_repository.dart';
 import '../../orders/presentation/order_history_page.dart';
 import '../../orders/data/order_history_repository.dart';
 import 'admin_dashboard.dart';
+import 'audit_log_page.dart';
 import '../../suppliers/data/supplier_repository.dart';
 import '../../suppliers/presentation/suppliers_page.dart';
 
@@ -61,9 +62,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _history = false, _historyOpened = false;
   bool _inventory = false, _inventoryOpened = false;
   bool _suppliers = false, _suppliersOpened = false;
+  bool _audit = false, _auditOpened = false;
+  bool _auditStockOnly = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
   final _historyKey = GlobalKey<OrderHistoryPageState>();
   final _suppliersKey = GlobalKey<SuppliersPageState>();
+  final _auditKey = GlobalKey<AuditLogPageState>();
   final _financeCategoriesKey = GlobalKey<FinanceCategoriesPageState>();
   @override
   void initState() {
@@ -76,6 +80,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_history &&
           !_inventory &&
           !_suppliers &&
+          !_audit &&
           !_financeCategories,
       canPoll: () =>
           mounted &&
@@ -84,6 +89,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_history &&
           !_inventory &&
           !_suppliers &&
+          !_audit &&
           !_financeCategories,
     );
     _finance = widget.initialFinance;
@@ -163,12 +169,31 @@ class _AdminHomePageState extends State<AdminHomePage> {
     if (mounted) await _load();
   }
 
+  void _showAuditLog({bool stockOnly = false}) {
+    final wasOpened = _auditOpened;
+    setState(() {
+      _finance = false;
+      _financeCategories = false;
+      _history = false;
+      _inventory = false;
+      _suppliers = false;
+      _audit = true;
+      _auditOpened = true;
+      _auditStockOnly = stockOnly;
+    });
+    if (wasOpened) {
+      _auditKey.currentState?.setSearch(stockOnly ? 'stock_adjusted' : '');
+    }
+  }
+
   bool _selected(String label) => _inventory
       ? label == 'Inventory & Menu'
       : _history
       ? label == 'Order History'
       : _suppliers
       ? label == 'Suppliers'
+      : _audit
+      ? label == 'Audit log'
       : _finance
       ? label == 'Income & Expenses' ||
             (_financeCategories && label == 'Manage categories')
@@ -187,6 +212,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ('Order History', Icons.history_rounded, widget.historyBuilder),
       ('Inventory & Menu', Icons.inventory_2_outlined, widget.inventoryBuilder),
       ('Suppliers', Icons.storefront_outlined, null),
+      ('Audit log', Icons.fact_check_outlined, null),
     ];
     final buttons = entries
         .map(
@@ -224,13 +250,15 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _inventory ||
                       _finance ||
                       _financeCategories ||
-                      _suppliers;
+                      _suppliers ||
+                      _audit;
                   setState(() {
                     _finance = false;
                     _financeCategories = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
+                    _audit = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Income & Expenses' &&
@@ -240,13 +268,15 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _financeCategories ||
                       _history ||
                       _inventory ||
-                      _suppliers;
+                      _suppliers ||
+                      _audit;
                   setState(() {
                     _finance = true;
                     _financeCategories = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
+                    _audit = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
@@ -255,6 +285,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _financeCategories = false;
                     _inventory = false;
                     _suppliers = false;
+                    _audit = false;
                     _history = true;
                     _historyOpened = true;
                   });
@@ -265,6 +296,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _financeCategories = false;
                     _history = false;
                     _suppliers = false;
+                    _audit = false;
                     _inventory = true;
                     _inventoryOpened = true;
                   });
@@ -275,6 +307,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _financeCategories = false;
                     _history = false;
                     _inventory = false;
+                    _audit = false;
                     _suppliers = true;
                     _suppliersOpened = true;
                   });
@@ -286,8 +319,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
+                    _audit = false;
                   });
                   _financeCategoriesKey.currentState?.refresh();
+                } else if (entry.$1 == 'Audit log') {
+                  _showAuditLog();
                 } else {
                   _open(entry.$3!);
                 }
@@ -359,6 +395,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 IconButton(
                   tooltip: _suppliers
                       ? 'Refresh suppliers'
+                      : _audit
+                      ? 'Refresh audit log'
                       : _inventory
                       ? 'Refresh inventory'
                       : _history
@@ -370,6 +408,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       : 'Refresh dashboard',
                   onPressed: _suppliers
                       ? () => _suppliersKey.currentState?.refresh()
+                      : _audit
+                      ? () => _auditKey.currentState?.refresh()
                       : _inventory
                       ? () => _inventoryKey.currentState?.refresh()
                       : _history
@@ -448,6 +488,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         ? 2
                         : _suppliers
                         ? 3
+                        : _audit
+                        ? 5
                         : _history
                         ? 1
                         : 0,
@@ -556,6 +598,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           embedded: true,
                           repository: widget.inventoryRepository,
                           menuRepository: widget.menuRepository,
+                          onViewAdjustments: () =>
+                              _showAuditLog(stockOnly: true),
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else
@@ -574,6 +618,15 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         repository: widget.repository,
                         navigation: wide ? null : _navigation(compact: true),
                       ),
+                      if (_auditOpened)
+                        AuditLogPage(
+                          key: _auditKey,
+                          embedded: true,
+                          stockOnly: _auditStockOnly,
+                          navigation: wide ? null : _navigation(compact: true),
+                        )
+                      else
+                        const SizedBox.shrink(),
                     ],
                   ),
                 ),

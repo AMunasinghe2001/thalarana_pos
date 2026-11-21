@@ -533,6 +533,31 @@ the migration. The current app bypasses sign-in; only for testing with that setu
 Remove the development grants/policies and use authenticated staff RLS before
 deployment to a shop. No printer is needed to test database totals and stock.
 
+### Void a bill and review audit events
+
+From a completed receipt in Order History, select **Void bill**, enter a reason,
+and confirm with the Admin PIN. The database keeps the order and its receipt
+lines, writes an immutable receipt/reason snapshot, and changes the order status
+to `voided` atomically. Existing sales summaries only count `completed` orders,
+so a voided bill leaves revenue and completed-order totals. Tracked goods are
+returned to stock only when staff explicitly select that the unopened goods are
+resellable; prepared food is not automatically put back into stock.
+
+The Admin Home **Audit log** combines bill voids, corrections, tracked-stock
+adjustments and item price changes. A database trigger records old/new menu
+prices whenever `items.price` is updated, including changes made outside this
+screen. Stock wastage/adjustment remains in the existing stock adjustment log.
+For a paid bill that has already been refunded in cash/card, record the actual
+refund separately in Income & Expenses; voiding a sale does not move money or
+create a refund payment.
+
+Apply `supabase/void_orders_audit.sql` after `correct_issued_order.sql` and
+`stock_adjustments.sql`. For the current sign-in-bypassed app only, apply
+`supabase/void_orders_audit_development.sql` to enable the anon client. These
+development grants and the Admin PIN are not server-side authorization; remove
+them and configure authenticated staff policies before production. Neither SQL
+script has been applied to the live Supabase project.
+
 Apply the **updated** `supabase/checkout_order.sql`, then `supabase/order_history.sql`
 in SQL Editor. They add receipt-name snapshots and line positions to order_items,
 update checkout to store those values, and install get_order_history and
@@ -689,3 +714,12 @@ bill is queued may require resolving the queued bill before it can sync. First
 load the menu while online so there is a local catalog cache. Do not clear app
 storage while there are pending bills. Offline orders are not yet included in
 cloud Order History or shared with another device until sync succeeds.
+
+### Demo stock-adjustment audit data
+
+For a demo database, first add the tracked sample menu with
+`supabase/sample_data.sql`, then apply `supabase/sample_stock_audit_data.sql`.
+It adds five clearly marked, dated stock-adjustment examples to the shared
+audit log. This demo seed does not change on-hand inventory and must not be run
+on live operational data. Re-running it does not duplicate the sample rows.
+The SQL file includes a cleanup statement for only those fixed demo IDs.

@@ -1,0 +1,296 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/data/app_data_sync.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/presentation/business_time.dart';
+
+class AuditLogPage extends StatefulWidget {
+  const AuditLogPage({
+    super.key,
+    this.client,
+    this.embedded = false,
+    this.navigation,
+    this.stockOnly = false,
+  });
+  final SupabaseClient? client;
+  final bool embedded;
+  final Widget? navigation;
+  final bool stockOnly;
+
+  @override
+  State<AuditLogPage> createState() => AuditLogPageState();
+}
+
+class AuditLogPageState extends State<AuditLogPage>
+    with WidgetsBindingObserver {
+  late final SupabaseClient _client;
+  late final AppAutoRefresh _autoRefresh;
+  final _search = TextEditingController();
+  Timer? _debounce;
+  List<Map<String, dynamic>> _events = const [];
+  bool _loading = true;
+  bool _stockOnly = false;
+  String? _error;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _stockOnly = widget.stockOnly;
+    _client = widget.client ?? Supabase.instance.client;
+    _autoRefresh = AppAutoRefresh(
+      areas: {AppDataArea.orders, AppDataArea.menu},
+      refresh: _load,
+      canRefresh: () => mounted,
+      canPoll: () => mounted && !_loading,
+    );
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    _autoRefresh.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      if (_events.isEmpty) _error = null;
+    });
+    try {
+      final result = await _client.rpc(
+        'get_business_audit_log',
+        params: {
+          'p_search': _stockOnly ? 'stock_adjusted' : _search.text.trim(),
+          'p_limit': 200,
+        },
+      );
+      if (mounted && request == _request) {
+        setState(() {
+          _events = (result as List).cast<Map<String, dynamic>>();
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted && request == _request && _events.isEmpty) {
+        setState(() => _error = _message(error));
+      }
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> refresh() => _load();
+
+  Future<void> setSearch(String value) {
+    _debounce?.cancel();
+    setState(() {
+      _stockOnly = value == 'stock_adjusted';
+      _search.clear();
+    });
+    return _load();
+  }
+
+  String _message(Object error) {
+    if (error is PostgrestException &&
+        (error.code == 'PGRST202' || error.code == '42883')) {
+      return 'Audit log setup is missing. Apply supabase/void_orders_audit.sql in Supabase.';
+    }
+    if (error is PostgrestException && error.code == '42501') {
+      return 'Audit log access is denied. Check the staff SELECT policies.';
+    }
+    return 'Could not load the audit log. Check the connection and retry.';
+  }
+
+  void _searchChanged(String _) {
+    if (_stockOnly) setState(() => _stockOnly = false);
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), _load);
+  }
+
+  String _date(Object? value) {
+    if (value is! String) return 'Time unavailable';
+    return sriLankaDateTime(DateTime.parse(value).toUtc());
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.pos,
+    child: Scaffold(
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              leading: IconButton(
+                tooltip: 'Back to Admin',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const Icon(Icons.arrow_back),
+              ),
+              title: const Text('ADMIN · AUDIT LOG'),
+              actions: [
+                IconButton(
+                  tooltip: 'Refresh audit log',
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(widget.embedded ? 0 : 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.navigation != null) ...[
+                widget.navigation!,
+                const SizedBox(height: 18),
+              ],
+              const Text(
+                'Business audit log',
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 5),
+              const Text(
+                'Bill voids, corrections, stock adjustments and menu price changes.',
+                style: TextStyle(color: Color(0xFF99A69B)),
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('Stock adjustments only'),
+                    selected: _stockOnly,
+                    onSelected: (selected) {
+                      setState(() => _stockOnly = selected);
+                      _load();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _search,
+                onChanged: _searchChanged,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Search reason, item or audit event',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '${_events.length} recent events',
+                style: const TextStyle(color: Color(0xFF99A69B)),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: _loading && _events.isEmpty
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null && _events.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_error!, textAlign: TextAlign.center),
+                            TextButton.icon(
+                              onPressed: _load,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _events.isEmpty
+                    ? const Center(child: Text('No audit events found.'))
+                    : ListView.separated(
+                        itemCount: _events.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) =>
+                            _eventCard(_events[index]),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _eventCard(Map<String, dynamic> event) {
+    final type = event['event_type'] as String? ?? 'event';
+    final details = (event['details'] as Map?)?.cast<String, dynamic>() ?? {};
+    final String subtitle = switch (type) {
+      'bill_voided' => [
+        'Reason: ${details['reason'] ?? 'Not provided'}',
+        if (details['tracked_stock_restocked'] == true)
+          'Returned to stock: ${((details['restocked_stock'] as List?) ?? const []).map((row) => '${(row as Map)['item_name']} ×${row['quantity']}').join(', ')}'
+        else
+          'No tracked stock was returned',
+      ].join(' · '),
+      'price_changed' =>
+        'Rs. ${details['old_price']} → Rs. ${details['new_price']}',
+      'stock_adjusted' =>
+        '${details['reason'] ?? 'Stock adjustment'} · −${details['quantity'] ?? '?'} · ${details['stock_before']} → ${details['stock_after']}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
+      'bill_corrected' => 'Previous receipt retained for review',
+      _ => '',
+    };
+    final icon = switch (type) {
+      'bill_voided' => Icons.block_outlined,
+      'price_changed' => Icons.price_change_outlined,
+      'stock_adjusted' => Icons.inventory_2_outlined,
+      'bill_corrected' => Icons.edit_note_outlined,
+      _ => Icons.history,
+    };
+    final color = type == 'bill_voided' || type == 'stock_adjusted'
+        ? Colors.orangeAccent
+        : AppTheme.posGreen;
+    return Card(
+      color: AppTheme.posPanel,
+      elevation: 0,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    event['title'] as String? ?? 'Audit event',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(subtitle),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_date(event['event_at'])}${event['actor_id'] == null ? '' : ' · Staff ${event['actor_id']}'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF99A69B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (type == 'bill_voided')
+              Text(
+                'Rs. ${(((details['total_cents'] as num?)?.toInt() ?? 0) / 100).toStringAsFixed(2)}',
+                style: TextStyle(color: color, fontWeight: FontWeight.w700),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

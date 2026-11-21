@@ -36,7 +36,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
   late final _printer = widget.printer ?? PrinterService();
   OrderReceipt? _receipt;
   bool _loading = true, _printing = false;
-  bool _correcting = false;
+  bool _correcting = false, _voiding = false;
   String? _error, _printMessage;
   @override
   void initState() {
@@ -137,6 +137,95 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } finally {
       if (mounted) setState(() => _correcting = false);
+    }
+  }
+
+  Future<void> _voidOrder() async {
+    final receipt = _receipt;
+    if (_voiding || _correcting || _printing || receipt == null) return;
+    final reasonController = TextEditingController();
+    var restock = false;
+    final request = await showDialog<_VoidRequest>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Void bill ${receipt.order.displayNumber}?'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'The bill will remain in the audit log and be excluded from sales totals. Enter a reason.',
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reasonController,
+                  autofocus: true,
+                  maxLength: 240,
+                  minLines: 2,
+                  maxLines: 3,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Cancellation reason',
+                    hintText:
+                        'For example: customer changed order before preparation',
+                  ),
+                ),
+                CheckboxListTile(
+                  value: restock,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Return sealed tracked goods to stock'),
+                  subtitle: const Text(
+                    'Only select this for unopened drinks or cigarettes that can be sold again. Prepared food is never returned to stock.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onChanged: (value) =>
+                      setDialogState(() => restock = value ?? false),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Keep bill'),
+            ),
+            FilledButton.icon(
+              onPressed: reasonController.text.trim().length < 3
+                  ? null
+                  : () => Navigator.pop(
+                      dialogContext,
+                      _VoidRequest(reasonController.text.trim(), restock),
+                    ),
+              icon: const Icon(Icons.block_outlined),
+              label: const Text('Continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+    reasonController.dispose();
+    if (!mounted || request == null) return;
+    final allowed = await showAdminPasscodeDialog(context);
+    if (!mounted || !allowed) return;
+    setState(() => _voiding = true);
+    try {
+      await widget.repository.voidOrder(
+        orderId: receipt.order.id,
+        reason: request.reason,
+        restockTrackedStock: request.restockTrackedStock,
+      );
+      widget.onCorrected?.call();
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _printMessage = 'Bill was not voided: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _voiding = false);
     }
   }
 
@@ -312,6 +401,13 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
           label: const Text('Correct order'),
         ),
         TextButton.icon(
+          onPressed: _loading || _printing || _correcting || _voiding
+              ? null
+              : _voidOrder,
+          icon: const Icon(Icons.block_outlined, color: Colors.orangeAccent),
+          label: Text(_voiding ? 'Voiding…' : 'Void bill'),
+        ),
+        TextButton.icon(
           onPressed: _printing
               ? null
               : () => showPrinterSetupDialog(context, _printer),
@@ -331,4 +427,10 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
       ],
     ),
   );
+}
+
+class _VoidRequest {
+  const _VoidRequest(this.reason, this.restockTrackedStock);
+  final String reason;
+  final bool restockTrackedStock;
 }

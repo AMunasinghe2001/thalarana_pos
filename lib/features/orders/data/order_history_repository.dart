@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/data/app_data_sync.dart';
 import '../../accounts/data/business_report.dart';
 
 class PastOrder {
@@ -144,6 +145,27 @@ class OrderHistoryRepository {
       params: {'p_order_id': ?id, 'p_order_number': ?number},
     );
     return OrderReceipt.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<int> voidOrder({
+    required String orderId,
+    required String reason,
+    required bool restockTrackedStock,
+  }) async {
+    final number = await client.rpc(
+      'void_issued_order',
+      params: {
+        'p_order_id': orderId,
+        'p_reason': reason.trim(),
+        'p_restock_tracked_stock': restockTrackedStock,
+      },
+    );
+    AppDataSync.changed({
+      AppDataArea.orders,
+      AppDataArea.accounts,
+      AppDataArea.menu,
+    });
+    return (number as num).toInt();
   }
 }
 
