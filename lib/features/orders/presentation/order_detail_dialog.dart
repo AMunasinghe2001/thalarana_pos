@@ -43,7 +43,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
     super.initState();
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.orders},
-      refresh: _load,
+      refresh: () => _load(preserveReceipt: true),
       canRefresh: () => mounted && !_printing && !_correcting,
       canPoll: () => mounted && !_loading && !_printing && !_correcting,
     );
@@ -56,18 +56,19 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool preserveReceipt = false}) async {
     setState(() {
+      // Keep the existing receipt visible, but use _loading to prevent overlapping polls.
       _loading = true;
-      _error = null;
-      _receipt = null;
-      _printMessage = null;
+      if (!preserveReceipt || _receipt == null) _error = null;
     });
     try {
       final receipt = await widget.repository.receipt(id: widget.orderId);
       if (mounted) setState(() => _receipt = receipt);
     } catch (e) {
-      if (mounted) setState(() => _error = historyError(e));
+      if (mounted && _receipt == null) {
+        setState(() => _error = historyError(e));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -175,12 +176,12 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                         190)
                     .clamp(80.0, MediaQuery.sizeOf(context).height * .62),
           ),
-          child: _loading
+          child: _loading && _receipt == null
               ? const SizedBox(
                   height: 120,
                   child: Center(child: CircularProgressIndicator()),
                 )
-              : _error != null
+              : _error != null && _receipt == null
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -300,7 +301,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
         ),
         TextButton.icon(
           onPressed:
-              _loading ||
+              (_loading && _receipt == null) ||
                   _printing ||
                   _correcting ||
                   _receipt?.canReprint != true ||
@@ -318,7 +319,10 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
           label: const Text('Printer'),
         ),
         FilledButton.icon(
-          onPressed: _loading || _printing || _receipt?.canReprint != true
+          onPressed:
+              (_loading && _receipt == null) ||
+                  _printing ||
+                  _receipt?.canReprint != true
               ? null
               : _reprint,
           icon: const Icon(Icons.print_outlined),

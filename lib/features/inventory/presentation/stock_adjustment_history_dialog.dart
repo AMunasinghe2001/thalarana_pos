@@ -34,7 +34,7 @@ class _StockAdjustmentHistoryDialogState
     super.initState();
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.menu},
-      refresh: _reload,
+      refresh: () => _reload(preserveRows: true),
       canRefresh: () => mounted,
       canPoll: () => mounted && !_loading && !_loadingMore,
     );
@@ -49,14 +49,16 @@ class _StockAdjustmentHistoryDialogState
     super.dispose();
   }
 
-  Future<void> _reload() async {
+  Future<void> _reload({bool preserveRows = false}) async {
     final request = ++_request;
     setState(() {
       _loading = true;
       _loadingMore = false;
-      _error = null;
-      _rows.clear();
-      _hasMore = true;
+      if (!preserveRows || _rows.isEmpty) _error = null;
+      if (!preserveRows) {
+        _rows.clear();
+        _hasMore = true;
+      }
     });
     try {
       final rows = await widget.repository.stockAdjustmentLog(
@@ -65,11 +67,14 @@ class _StockAdjustmentHistoryDialogState
       );
       if (!mounted || request != _request) return;
       setState(() {
-        _rows.addAll(rows);
+        _rows
+          ..clear()
+          ..addAll(rows);
         _hasMore = rows.length == _pageSize;
+        _error = null;
       });
     } catch (error) {
-      if (mounted && request == _request) {
+      if (mounted && request == _request && _rows.isEmpty) {
         setState(
           () => _error = error.toString().contains('PGRST202')
               ? 'Stock history RPC is not installed. Run supabase/stock_adjustments.sql in Supabase.'
@@ -238,6 +243,11 @@ class _StockAdjustmentHistoryDialogState
                     ),
                   )
                 else ...[
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(

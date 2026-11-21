@@ -48,7 +48,7 @@ class AdminHomePage extends StatefulWidget {
 
 class _AdminHomePageState extends State<AdminHomePage> {
   late final AppAutoRefresh _autoRefresh;
-  bool _opening = false, _loading = true;
+  bool _opening = false, _loading = true, _refreshing = false;
   ReportPeriod _period = ReportPeriod.month;
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
@@ -80,6 +80,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       canPoll: () =>
           mounted &&
           !_loading &&
+          !_refreshing &&
           !_history &&
           !_inventory &&
           !_suppliers &&
@@ -99,11 +100,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
   }
 
   Future<void> _load() async {
+    if (_refreshing) return;
+    _refreshing = true;
     final request = ++_request;
     setState(() {
-      _loading = true;
-      _error = null;
-      _report = null;
+      _loading = _report == null;
+      if (_report == null) _error = null;
     });
     try {
       final repository =
@@ -129,10 +131,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
     } catch (error) {
       if (mounted && request == _request) {
         setState(() {
-          _error = accountsError(error);
+          if (_report == null) _error = accountsError(error);
           _loading = false;
         });
       }
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
     }
   }
 
@@ -372,7 +376,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       ? () => _historyKey.currentState?.refresh()
                       : _financeCategories
                       ? () => _financeCategoriesKey.currentState?.refresh()
-                      : _loading
+                      : _loading || _refreshing
                       ? null
                       : _load,
                   icon: const Icon(Icons.refresh),
@@ -491,7 +495,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                               },
                             ),
                             const SizedBox(height: 20),
-                            if (_loading)
+                            if (_loading && _report == null)
                               const Padding(
                                 padding: EdgeInsets.all(56),
                                 child: Center(

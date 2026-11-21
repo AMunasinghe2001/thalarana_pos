@@ -41,10 +41,12 @@ class _PosPageState extends State<PosPage> {
   String? _categoryId;
   String _search = '';
   bool _loading = true;
+  bool _hasLoadedCatalog = false;
   int _loadRequest = 0;
   String? _loadError;
   bool _checkingOut = false;
   bool _offlineMode = false, _syncingPending = false;
+  bool _catalogRefreshing = false;
   int _pendingSyncCount = 0;
   OrderReceipt? _issuedReceipt;
   int? _issuedNumber;
@@ -74,6 +76,7 @@ class _PosPageState extends State<PosPage> {
       canPoll: () =>
           mounted &&
           !_loading &&
+          !_catalogRefreshing &&
           !_checkingOut &&
           (ModalRoute.of(context)?.isCurrent ?? true),
     );
@@ -84,10 +87,12 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _load() async {
+    if (_catalogRefreshing) return;
+    _catalogRefreshing = true;
     final request = ++_loadRequest;
     setState(() {
-      _loading = true;
-      _loadError = null;
+      _loading = !_hasLoadedCatalog;
+      if (!_hasLoadedCatalog) _loadError = null;
     });
     try {
       final values = await Future.wait([
@@ -105,7 +110,9 @@ class _PosPageState extends State<PosPage> {
       setState(() {
         _categories = values[0] as List<Category>;
         _items = availableItems;
+        _hasLoadedCatalog = true;
         _offlineMode = _menu.wasLastCatalogCached;
+        _loadError = null;
         _loading = false;
       });
       if (mounted) setState(() => _pendingSyncCount = pending.length);
@@ -115,11 +122,14 @@ class _PosPageState extends State<PosPage> {
         setState(() {
           _loading = false;
           _offlineMode = true;
-          _loadError =
-              'Could not load menu. Check connection and database setup.';
+          _loadError = _hasLoadedCatalog
+              ? null
+              : 'Could not load menu. Check connection and database setup.';
         });
       }
       if (request == _loadRequest) _message('Could not load menu: $e');
+    } finally {
+      _catalogRefreshing = false;
     }
   }
 

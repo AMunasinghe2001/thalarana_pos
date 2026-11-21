@@ -39,6 +39,8 @@ class InventoryPageState extends State<InventoryPage> {
   List<MenuItem> _items = [];
   String? _error;
   bool _loading = true;
+  bool _refreshing = false;
+  bool _hasLoadedInventory = false;
   int _loadRequest = 0;
 
   @override
@@ -48,7 +50,7 @@ class InventoryPageState extends State<InventoryPage> {
       areas: {AppDataArea.menu, AppDataArea.orders},
       refresh: _load,
       canRefresh: () => mounted,
-      canPoll: () => mounted && !_loading,
+      canPoll: () => mounted && !_loading && !_refreshing,
     );
     _load();
   }
@@ -64,10 +66,12 @@ class InventoryPageState extends State<InventoryPage> {
   }
 
   Future<void> _load() async {
+    if (_refreshing) return;
+    _refreshing = true;
     final request = ++_loadRequest;
     setState(() {
-      _loading = true;
-      _error = null;
+      _loading = !_hasLoadedInventory;
+      if (!_hasLoadedInventory) _error = null;
     });
     try {
       final categories = await _menu.fetchCategories();
@@ -76,14 +80,23 @@ class InventoryPageState extends State<InventoryPage> {
       setState(() {
         _categories = categories;
         _items = items;
+        _hasLoadedInventory = true;
+        _error = null;
       });
     } catch (e) {
       if (mounted && request == _loadRequest) {
-        setState(() => _error = 'Could not load inventory: $e');
+        setState(() {
+          if (!_hasLoadedInventory) _error = 'Could not load inventory: $e';
+        });
       }
     } finally {
       if (mounted && request == _loadRequest) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _refreshing = false;
+        });
+      } else {
+        _refreshing = false;
       }
     }
   }

@@ -22,10 +22,17 @@ class DailySummaryCubit extends Cubit<DailySummaryState> {
     : super(DailySummaryState(BusinessDate.today()));
   final DailySummaryRepository repository;
   int _request = 0;
-  Future<void> load([DateTime? date]) async {
+  Future<void> load([DateTime? date, bool preserveCurrent = false]) async {
     final selected = BusinessDate.date(date ?? state.date);
+    final previous = state;
     final request = ++_request;
-    emit(DailySummaryState(selected));
+    emit(
+      DailySummaryState(
+        selected,
+        loading: true,
+        summary: preserveCurrent ? previous.summary : null,
+      ),
+    );
     try {
       final summary = await repository.fetch(selected);
       if (!isClosed && request == _request) {
@@ -36,7 +43,14 @@ class DailySummaryCubit extends Cubit<DailySummaryState> {
           ? 'Daily summary is not installed yet. Run supabase/daily_sales_summary.sql in SQL Editor.'
           : accountsError(error);
       if (!isClosed && request == _request) {
-        emit(DailySummaryState(selected, loading: false, error: message));
+        emit(
+          DailySummaryState(
+            selected,
+            loading: false,
+            summary: preserveCurrent ? previous.summary : null,
+            error: message,
+          ),
+        );
       }
     }
   }

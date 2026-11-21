@@ -46,7 +46,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     super.initState();
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.orders},
-      refresh: _apply,
+      refresh: refresh,
       canRefresh: () => mounted,
       canPoll: () => mounted && !_cubit.state.loading,
     );
@@ -76,7 +76,16 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
   /// Allows the shared admin app bar to refresh this section without a second
   /// Scaffold/app bar. Repeated refresh taps do not stack identical requests.
   void refresh() {
-    if (mounted && !_cubit.state.loading) _apply();
+    if (mounted && !_cubit.state.loading) {
+      _cubit.load(
+        HistoryFilter(
+          range: _range,
+          search: _search.text,
+          type: _type == 'all' ? null : _type,
+        ),
+        true,
+      );
+    }
   }
 
   Future<void> _pickRange(BuildContext context) async {
@@ -356,10 +365,15 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                           ),
                         ),
                       const SizedBox(height: 10),
+                      if (state.loading && state.orders.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
                     ],
                   ),
                 ),
-                if (state.loading || state.orders.isEmpty)
+                if (state.orders.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: state.loading

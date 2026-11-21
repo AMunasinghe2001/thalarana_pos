@@ -26,7 +26,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
     super.initState();
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.orders},
-      refresh: () => _cubit.load(),
+      refresh: () => _cubit.load(null, true),
       canRefresh: () => mounted,
       canPoll: () => mounted && !_cubit.state.loading,
     );
@@ -70,7 +70,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
             actions: [
               IconButton(
                 tooltip: 'Refresh daily summary',
-                onPressed: state.loading ? null : () => _cubit.load(),
+                onPressed: state.loading ? null : () => _cubit.load(null, true),
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -145,12 +145,12 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                if (state.loading)
+                if (state.loading && state.summary == null)
                   const Padding(
                     padding: EdgeInsets.all(60),
                     child: Center(child: CircularProgressIndicator()),
                   )
-                else if (state.error != null)
+                else if (state.error != null && state.summary == null)
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -171,7 +171,14 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
                     ),
                   )
                 else if (state.summary != null)
-                  DailySummaryDashboard(summary: state.summary!),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (state.loading)
+                        const LinearProgressIndicator(minHeight: 2),
+                      DailySummaryDashboard(summary: state.summary!),
+                    ],
+                  ),
                 const SizedBox(height: 16),
                 const Text(
                   'Sales totals are after discounts. Cancelled orders are excluded. Cash sales are not the physical drawer balance: opening float, cash movements, refunds and counted cash are not reconciled here. No sales history is reset.',

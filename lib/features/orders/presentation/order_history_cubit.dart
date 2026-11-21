@@ -31,10 +31,21 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
       );
   final OrderHistoryRepository repository;
   int _generation = 0;
-  Future<void> load([HistoryFilter? filter]) async {
+  Future<void> load([
+    HistoryFilter? filter,
+    bool preserveExisting = false,
+  ]) async {
     final selected = filter ?? state.filter;
+    final previous = state;
     final generation = ++_generation;
-    emit(OrderHistoryState(selected));
+    emit(
+      OrderHistoryState(
+        selected,
+        loading: true,
+        orders: preserveExisting ? previous.orders : const [],
+        hasMore: preserveExisting && previous.hasMore,
+      ),
+    );
     try {
       final page = await repository.fetch(selected);
       if (!isClosed && generation == _generation) {
@@ -50,7 +61,13 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
     } catch (e) {
       if (!isClosed && generation == _generation) {
         emit(
-          OrderHistoryState(selected, loading: false, error: historyError(e)),
+          OrderHistoryState(
+            selected,
+            loading: false,
+            orders: preserveExisting ? previous.orders : const [],
+            hasMore: preserveExisting && previous.hasMore,
+            error: historyError(e),
+          ),
         );
       }
     }

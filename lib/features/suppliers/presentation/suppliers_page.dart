@@ -31,7 +31,8 @@ class SuppliersPageState extends State<SuppliersPage> {
   List<Map<String, dynamic>> _suppliers = [];
   List<Map<String, dynamic>> _purchases = [];
   String? _selectedId;
-  bool _loading = true, _loadingPurchases = false;
+  bool _loading = true, _loadingPurchases = false, _refreshing = false;
+  bool _hasLoadedSuppliers = false;
   String? _error, _purchaseError;
   int _request = 0;
   ReportPeriod _purchasePeriod = ReportPeriod.month;
@@ -47,7 +48,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       areas: {AppDataArea.suppliers},
       refresh: refresh,
       canRefresh: () => mounted,
-      canPoll: () => mounted && !_loading && !_loadingPurchases,
+      canPoll: () => mounted && !_loading && !_loadingPurchases && !_refreshing,
     );
     _load();
   }
@@ -64,10 +65,12 @@ class SuppliersPageState extends State<SuppliersPage> {
   }
 
   Future<void> _load({bool keepSelection = true, String? selectId}) async {
+    if (_refreshing) return;
+    _refreshing = true;
     final request = ++_request;
     setState(() {
-      _loading = true;
-      _error = null;
+      _loading = !_hasLoadedSuppliers;
+      if (!_hasLoadedSuppliers) _error = null;
     });
     try {
       final rows = await _repository.fetchSuppliers();
@@ -81,18 +84,33 @@ class SuppliersPageState extends State<SuppliersPage> {
       setState(() {
         _suppliers = rows;
         _selectedId = selected;
+        _hasLoadedSuppliers = true;
+        _error = null;
       });
       if (selected == null) {
         setState(() => _purchases = []);
       } else {
-        await _loadPurchases(selected, request: request);
+        await _loadPurchases(
+          selected,
+          request: request,
+          preserveExisting: keepSelection && selectId == null,
+        );
       }
     } catch (error) {
       if (mounted && request == _request) {
-        setState(() => _error = _setupError(error));
+        setState(() {
+          if (!_hasLoadedSuppliers) _error = _setupError(error);
+        });
       }
     } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
+      if (mounted && request == _request) {
+        setState(() {
+          _loading = false;
+          _refreshing = false;
+        });
+      } else {
+        _refreshing = false;
+      }
     }
   }
 
@@ -100,12 +118,16 @@ class SuppliersPageState extends State<SuppliersPage> {
       ? 'Supplier database setup is missing. Run supabase/suppliers.sql in Supabase.'
       : 'Could not load suppliers: $error';
 
-  Future<void> _loadPurchases(String supplierId, {int? request}) async {
+  Future<void> _loadPurchases(
+    String supplierId, {
+    int? request,
+    bool preserveExisting = false,
+  }) async {
     final currentRequest = request ?? ++_request;
     setState(() {
       _loadingPurchases = true;
       _purchaseError = null;
-      _purchases = [];
+      if (!preserveExisting) _purchases = [];
     });
     try {
       final rows = await _repository.fetchPurchases(
@@ -142,7 +164,9 @@ class SuppliersPageState extends State<SuppliersPage> {
       _purchaseRange = range;
     });
     final supplierId = _selectedId;
-    if (supplierId != null) _loadPurchases(supplierId);
+    if (supplierId != null) {
+      _loadPurchases(supplierId, preserveExisting: true);
+    }
   }
 
   Map<String, dynamic>? get _selected =>
@@ -663,12 +687,12 @@ class SuppliersPageState extends State<SuppliersPage> {
             onChanged: _setPurchaseRange,
           ),
         ),
-        if (_purchaseError != null)
+        if (_purchaseError != null && _purchases.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: _errorPanel(_purchaseError!),
           )
-        else if (_loadingPurchases)
+        else if (_loadingPurchases && _purchases.isEmpty)
           const Expanded(child: Center(child: CircularProgressIndicator()))
         else if (_purchases.isEmpty)
           const Expanded(
@@ -679,7 +703,8 @@ class SuppliersPageState extends State<SuppliersPage> {
               ),
             ),
           )
-        else
+        else ...[
+          if (_loadingPurchases) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
@@ -688,6 +713,7 @@ class SuppliersPageState extends State<SuppliersPage> {
               itemBuilder: (context, index) => _purchaseCard(_purchases[index]),
             ),
           ),
+        ],
       ],
     ),
   );
