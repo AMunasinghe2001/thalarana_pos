@@ -61,7 +61,7 @@ begin
     select coalesce(sum((x->>'unit_price')::numeric * (x->>'quantity')::integer), 0)
       into v_extra from jsonb_array_elements(v_modifiers) x;
     select * into strict v_item from public.items where id = v_line.item_id;
-    v_total := v_total + (v_item.price + v_extra) * v_line.quantity;
+    v_total := v_total + v_item.price * v_line.quantity + v_extra;
   end loop;
 
   if p_discount_amount is null or p_discount_amount < 0 or p_discount_amount > v_total
@@ -86,7 +86,7 @@ begin
     end if;
     insert into public.order_items(order_id, item_id, quantity, unit_price, subtotal, item_name, line_position, modifiers)
       values (v_order_id, v_item.id, v_line.quantity, v_item.price,
-        v_line.quantity * (v_item.price + v_extra), v_item.name, v_line.line_position, v_modifiers);
+        v_line.quantity * v_item.price + v_extra, v_item.name, v_line.line_position, v_modifiers);
   end loop;
   return v_number;
 end $$;

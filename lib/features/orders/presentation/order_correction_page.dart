@@ -119,7 +119,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
                     price: m.unitCents / 100,
                     isAvailable: false,
                   ),
-              quantity: m.quantity,
+              quantity: line.effectiveModifierQuantity(m),
             );
           }).toList();
           lines[CartCubit.lineKey(id, modifiers)] = CartLine(
@@ -492,6 +492,11 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
           onAddSelection: _addSelected,
           onDecrease: (id) {
             if (!_saveAccepted) _cart.decrease(id);
+          },
+          onModifierQuantityChange: (lineId, modifierId, delta) {
+            if (!_saveAccepted) {
+              _cart.changeModifierQuantity(lineId, modifierId, delta);
+            }
           },
           onRemove: (id) {
             if (!_saveAccepted) _cart.remove(id);

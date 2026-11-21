@@ -38,6 +38,13 @@ class PastOrderLine {
   final List<ReceiptModifier> modifiers;
   int get modifierUnitCents =>
       modifiers.fold(0, (sum, m) => sum + m.unitCents * m.quantity);
+  // Older receipts stored extra quantity per dish. New receipts store total
+  // extra portions independently from dish quantity.
+  bool get modifiersArePerItem =>
+      quantity > 1 &&
+      subtotalCents == quantity * (unitCents + modifierUnitCents);
+  int effectiveModifierQuantity(ReceiptModifier modifier) =>
+      modifier.quantity * (modifiersArePerItem ? quantity : 1);
 }
 
 class ReceiptModifier {
@@ -81,8 +88,10 @@ class OrderReceipt {
         (l) =>
             l.quantity > 0 &&
             l.unitCents >= 0 &&
-            l.subtotalCents ==
-                l.quantity * (l.unitCents + l.modifierUnitCents) &&
+            (l.subtotalCents ==
+                    l.quantity * l.unitCents + l.modifierUnitCents ||
+                l.subtotalCents ==
+                    l.quantity * (l.unitCents + l.modifierUnitCents)) &&
             l.name != '[Item unavailable]',
       );
 }

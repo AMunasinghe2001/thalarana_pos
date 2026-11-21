@@ -647,7 +647,17 @@ Apply the database scripts in this order in Supabase SQL Editor:
 
 The modifier migration adds `item_modifiers` and `order_items.modifiers`, and
 replaces checkout so stock deduction, authoritative extra pricing, order total,
-and receipt snapshots commit atomically. The current app's Admin PIN is only a
+and receipt snapshots commit atomically. Extra portions are counted independently
+from the dish quantity: two rice dishes plus one meat portion charges
+`2 × rice price + 1 × meat portion price`; selecting two meat portions charges
+both, whether they are for one dish or split between dishes. The cart's `+`/`−`
+controls change dish quantity only; the bill now has separate `− / +` controls
+for each selected extra, so portions can be adjusted without changing the number
+of dishes. Reapply the updated `item_modifiers.sql`, `correct_issued_order.sql`, and
+`offline_order_sync.sql` scripts to use this calculation for online checkout,
+bill corrections, and queued offline bills. Existing receipts remain readable;
+their older per-dish modifier counts are recognized for reprints/corrections.
+The current app's Admin PIN is only a
 UI gate; anonymous development grants are unsafe for a public production app.
 Use authenticated staff authorization/RLS before deployment. These SQL files
 are local instructions; they have not been run against the live Supabase project.

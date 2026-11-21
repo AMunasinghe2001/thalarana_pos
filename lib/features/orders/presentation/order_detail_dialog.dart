@@ -238,7 +238,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                                     left: 10,
                                   ),
                                   child: Text(
-                                    '+ ${modifier.name} × ${modifier.quantity} · ${money(modifier.unitCents)} each',
+                                    '+ ${modifier.name} × ${line.effectiveModifierQuantity(modifier)} · ${money(modifier.unitCents)} each',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Color(0xFF26C778),

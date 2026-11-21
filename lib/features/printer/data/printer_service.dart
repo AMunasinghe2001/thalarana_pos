@@ -11,12 +11,14 @@ class ReceiptLine {
     this.unitPrice, {
     this.storedSubtotal,
     this.modifiers = const [],
+    this.modifiersPerItem = false,
   });
   final String name;
   final int quantity;
   final double unitPrice;
   final double? storedSubtotal;
   final List<ReceiptModifier> modifiers;
+  final bool modifiersPerItem;
   double get subtotal => storedSubtotal ?? quantity * unitPrice;
 }
 
@@ -85,6 +87,7 @@ class PrinterService {
               l.unitCents / 100,
               storedSubtotal: l.subtotalCents / 100,
               modifiers: l.modifiers,
+              modifiersPerItem: l.modifiersArePerItem,
             ),
           )
           .toList(),
@@ -144,7 +147,8 @@ class PrinterService {
             width: 8,
           ),
           PosColumn(
-            text: line.subtotal.toStringAsFixed(2),
+            // Modifier prices are itemized below, so this is only the base item.
+            text: (line.quantity * line.unitPrice).toStringAsFixed(2),
             width: 4,
             styles: const PosStyles(align: PosAlign.right),
           ),
@@ -155,12 +159,15 @@ class PrinterService {
           generator.row([
             PosColumn(
               text:
-                  '  + ${modifier.name} x${modifier.quantity * line.quantity}',
+                  '  + ${modifier.name} x${modifier.quantity * (line.modifiersPerItem ? line.quantity : 1)}',
               width: 8,
             ),
             PosColumn(
               text:
-                  (modifier.unitCents * modifier.quantity * line.quantity / 100)
+                  (modifier.unitCents *
+                          modifier.quantity *
+                          (line.modifiersPerItem ? line.quantity : 1) /
+                          100)
                       .toStringAsFixed(2),
               width: 4,
               styles: const PosStyles(align: PosAlign.right),

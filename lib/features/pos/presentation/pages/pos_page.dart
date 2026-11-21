@@ -550,6 +550,8 @@ class _PosPageState extends State<PosPage> {
       onAdd: _add,
       onAddSelection: _addSelected,
       onDecrease: (id) => _change(id, -1),
+      onModifierQuantityChange: (lineId, modifierId, delta) =>
+          _cartCubit.changeModifierQuantity(lineId, modifierId, delta),
       onRemove: (id) {
         if (_issuedNumber == null || _editingIssued) _cartCubit.remove(id);
       },
@@ -601,10 +603,16 @@ class _PosPageState extends State<PosPage> {
             ).receipt(id: before.order.id);
             if (!mounted) return;
             final oldLines = before.lines
-                .map((l) => '${l.itemId}:${l.quantity}:${l.unitCents}')
+                .map(
+                  (l) =>
+                      '${l.itemId}:${l.quantity}:${l.unitCents}:${l.modifiers.map((m) => '${m.id}:${m.quantity}:${m.unitCents}').join(',')}',
+                )
                 .join('|');
             final newLines = latest.lines
-                .map((l) => '${l.itemId}:${l.quantity}:${l.unitCents}')
+                .map(
+                  (l) =>
+                      '${l.itemId}:${l.quantity}:${l.unitCents}:${l.modifiers.map((m) => '${m.id}:${m.quantity}:${m.unitCents}').join(',')}',
+                )
                 .join('|');
             if (oldLines != newLines ||
                 before.order.totalCents != latest.order.totalCents ||

@@ -44,7 +44,7 @@ class _ModifierPickerState extends State<_ModifierPicker> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Choose any extras',
+                  'Choose extra portions. Their quantity is independent of the number of rice dishes.',
                   style: theme.textTheme.bodyMedium,
                 ),
               ),

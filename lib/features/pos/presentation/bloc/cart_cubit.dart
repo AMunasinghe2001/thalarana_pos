@@ -12,10 +12,10 @@ class CartLine {
   final MenuItem item;
   final int quantity;
   final List<SelectedModifier> modifiers;
-  int get unitCents =>
-      (item.price * 100).round() +
+  int get unitCents => (item.price * 100).round();
+  int get modifierTotalCents =>
       modifiers.fold(0, (sum, m) => sum + m.unitCents * m.quantity);
-  int get subtotalCents => unitCents * quantity;
+  int get subtotalCents => unitCents * quantity + modifierTotalCents;
 }
 
 class CartState {
@@ -175,6 +175,70 @@ class CartCubit extends Cubit<CartState> {
         modifiers: current.modifiers,
       ),
     });
+  }
+
+  /// Changes selected extra portions independently from the dish quantity.
+  /// The line key includes the modifier quantities, so rebuild it after edits.
+  bool changeModifierQuantity(String lineId, String modifierId, int delta) {
+    final current = state.lines[lineId];
+    if (current == null || delta == 0) return false;
+    final index = current.modifiers.indexWhere(
+      (selected) => selected.modifier.id == modifierId,
+    );
+    if (index < 0) return false;
+
+    final selected = current.modifiers[index];
+    final nextQuantity = selected.quantity + delta;
+    if (nextQuantity < 0 || nextQuantity > 100) return false;
+
+    final modifiers = [...current.modifiers];
+    if (nextQuantity == 0) {
+      modifiers.removeAt(index);
+    } else {
+      modifiers[index] = SelectedModifier(
+        modifier: selected.modifier,
+        quantity: nextQuantity,
+      );
+    }
+
+    final lines = {...state.lines}..remove(lineId);
+    var mergedQuantity = current.quantity;
+    var mergedModifiers = modifiers;
+    var nextKey = _lineKey(current.item.id, mergedModifiers);
+    while (lines.containsKey(nextKey)) {
+      final collision = lines.remove(nextKey)!;
+      mergedQuantity += collision.quantity;
+      final quantities = {
+        for (final modifier in mergedModifiers)
+          modifier.modifier.id: modifier.quantity,
+      };
+      for (final modifier in collision.modifiers) {
+        quantities.update(
+          modifier.modifier.id,
+          (quantity) => quantity + modifier.quantity,
+          ifAbsent: () => modifier.quantity,
+        );
+      }
+      final modifierById = {
+        for (final modifier in [...mergedModifiers, ...collision.modifiers])
+          modifier.modifier.id: modifier.modifier,
+      };
+      mergedModifiers = [
+        for (final entry in quantities.entries)
+          SelectedModifier(
+            modifier: modifierById[entry.key]!,
+            quantity: entry.value,
+          ),
+      ];
+      nextKey = _lineKey(current.item.id, mergedModifiers);
+    }
+    lines[nextKey] = CartLine(
+      item: current.item,
+      quantity: mergedQuantity,
+      modifiers: mergedModifiers,
+    );
+    _update(lines);
+    return true;
   }
 
   void remove(String id) {

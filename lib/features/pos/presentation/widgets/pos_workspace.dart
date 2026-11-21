@@ -27,6 +27,7 @@ class PosWorkspace extends StatelessWidget {
     required this.onAdd,
     this.onAddSelection,
     required this.onDecrease,
+    this.onModifierQuantityChange,
     required this.onRemove,
     required this.onClear,
     required this.onDiscount,
@@ -63,6 +64,8 @@ class PosWorkspace extends StatelessWidget {
   final String search, payment;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
+  final void Function(String lineId, String modifierId, int delta)?
+  onModifierQuantityChange;
   final ValueChanged<MenuItem> onAdd;
   final void Function(MenuItem, List<SelectedModifier>)? onAddSelection;
   final ValueChanged<OrderType> onOrderType;
@@ -90,6 +93,20 @@ class PosWorkspace extends StatelessWidget {
       onAdd(line.item);
     }
   }
+
+  Widget _modifierQuantityButton({
+    required String tooltip,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onPressed,
+  }) => IconButton(
+    tooltip: tooltip,
+    onPressed: enabled ? onPressed : null,
+    visualDensity: VisualDensity.compact,
+    constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+    padding: EdgeInsets.zero,
+    icon: Icon(icon, size: 17),
+  );
 
   @override
   Widget build(BuildContext context) => Theme(
@@ -763,25 +780,95 @@ class PosWorkspace extends StatelessWidget {
                                   ),
                                   if (line.modifiers.isNotEmpty)
                                     Padding(
-                                      padding: const EdgeInsets.only(top: 3),
-                                      child: Text(
-                                        line.modifiers
-                                            .map(
-                                              (m) =>
-                                                  '+ ${m.modifier.name} ×${m.quantity}',
-                                            )
-                                            .join('  ·  '),
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF26C778),
-                                        ),
+                                      padding: const EdgeInsets.only(top: 5),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: line.modifiers.map((
+                                          selected,
+                                        ) {
+                                          final lineId = CartCubit.lineKey(
+                                            line.item.id,
+                                            line.modifiers,
+                                          );
+                                          return Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 3,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    '+ ${selected.modifier.name} · Rs. ${selected.modifier.price.toStringAsFixed(2)} each',
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 11,
+                                                      color: Color(0xFF26C778),
+                                                    ),
+                                                  ),
+                                                ),
+                                                _modifierQuantityButton(
+                                                  tooltip:
+                                                      'Remove one ${selected.modifier.name}',
+                                                  icon: Icons.remove,
+                                                  enabled:
+                                                      !busy &&
+                                                      (onModifierQuantityChange !=
+                                                          null),
+                                                  onPressed: () =>
+                                                      onModifierQuantityChange
+                                                          ?.call(
+                                                            lineId,
+                                                            selected
+                                                                .modifier
+                                                                .id,
+                                                            -1,
+                                                          ),
+                                                ),
+                                                SizedBox(
+                                                  width: 22,
+                                                  child: Text(
+                                                    '${selected.quantity}',
+                                                    textAlign: TextAlign.center,
+                                                    style: const TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                                _modifierQuantityButton(
+                                                  tooltip:
+                                                      'Add one ${selected.modifier.name}',
+                                                  icon: Icons.add,
+                                                  enabled:
+                                                      !busy &&
+                                                      selected.quantity < 100 &&
+                                                      (onModifierQuantityChange !=
+                                                          null),
+                                                  onPressed: () =>
+                                                      onModifierQuantityChange
+                                                          ?.call(
+                                                            lineId,
+                                                            selected
+                                                                .modifier
+                                                                .id,
+                                                            1,
+                                                          ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        }).toList(),
                                       ),
                                     ),
                                   Row(
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'Rs. ${(line.unitCents / 100).toStringAsFixed(2)} each',
+                                          'Base: Rs. ${line.item.price.toStringAsFixed(2)} each',
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey,
