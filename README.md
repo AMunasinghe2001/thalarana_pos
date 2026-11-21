@@ -639,7 +639,8 @@ Apply the database scripts in this order in Supabase SQL Editor:
 2. `supabase/item_modifiers.sql`
 3. `supabase/order_history.sql`
 4. `supabase/correct_issued_order.sql`
-5. For the current login-bypassed development app only, apply
+5. `supabase/offline_order_sync.sql`
+6. For the current login-bypassed development app only, apply
    `supabase/item_modifiers_access_development.sql` and the existing
    `supabase/correct_issued_order_development.sql` grants/policies as needed.
 
@@ -649,3 +650,31 @@ and receipt snapshots commit atomically. The current app's Admin PIN is only a
 UI gate; anonymous development grants are unsafe for a public production app.
 Use authenticated staff authorization/RLS before deployment. These SQL files
 are local instructions; they have not been run against the live Supabase project.
+
+### Offline checkout and sync
+
+The POS caches the last successfully loaded categories, available items and
+modifiers on the tablet. If checkout fails because of a network/connection
+error, it saves the bill and receipt snapshot in a local SharedPreferences
+outbox, prints locally when a printer is connected, and shows a `LOCAL-…`
+receipt number with a pending-sync indicator. The top-bar pending-bills action
+lets staff review/print queued receipts and retry sync. The app retries on
+startup and periodically while it remains open. A stable client UUID makes a
+retry safe when the server committed an order but the response was lost.
+
+Before using this build, apply `supabase/offline_order_sync.sql` after
+`item_modifiers.sql`. It adds `orders.client_order_id` and an idempotent
+`checkout_order` RPC overload while preserving the existing RPC signature.
+The migration is local only; it has not been applied to Supabase. Until it is
+applied, online checkout works only if the old RPC is still present, but offline
+queued bills cannot sync.
+
+This is a single-tablet offline outbox, not branch-aware inventory replication.
+Tracked stock is checked again by Supabase during sync; if another sale used the
+remaining stock while this tablet was offline, the queued order stays pending
+for staff review rather than forcing inventory below zero. The server also
+validates current menu prices and modifiers, so changing/removing those while a
+bill is queued may require resolving the queued bill before it can sync. First
+load the menu while online so there is a local catalog cache. Do not clear app
+storage while there are pending bills. Offline orders are not yet included in
+cloud Order History or shared with another device until sync succeeds.

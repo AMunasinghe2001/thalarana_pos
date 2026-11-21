@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../../../core/data/app_data_sync.dart';
 import '../models/menu_models.dart';
+import 'offline_order_store.dart';
 
 class CheckoutLine {
   const CheckoutLine({
@@ -32,10 +36,12 @@ class OrderRepository {
     String paymentMethod, {
     required String orderType,
     int discountCents = 0,
+    String? clientOrderId,
   }) async {
     final result = await _client.rpc(
       'checkout_order',
       params: {
+        'p_client_order_id': clientOrderId ?? const Uuid().v4(),
         'p_payment_method': paymentMethod,
         'p_order_type': orderType,
         'p_discount_amount': discountCents / 100,
@@ -44,6 +50,24 @@ class OrderRepository {
     );
     AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
     return (result as num).toInt();
+  }
+
+  Future<int> syncOfflineOrder(PendingOfflineOrder order) async {
+    final result = await _client.rpc(
+      'checkout_order',
+      params: order.rpcPayload,
+    );
+    AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
+    return (result as num).toInt();
+  }
+
+  static bool isNetworkFailure(Object error) {
+    if (error is PostgrestException || error is AuthException) return false;
+    return error is SocketException ||
+        error is TimeoutException ||
+        error is HttpException ||
+        error.runtimeType.toString() == 'ClientException' ||
+        error.runtimeType.toString() == 'HandshakeException';
   }
 
   Future<int> correctIssuedOrder(

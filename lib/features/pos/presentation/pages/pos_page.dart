@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/data/app_data_sync.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../../printer/data/printer_service.dart';
 import '../../data/models/menu_models.dart';
 import '../../data/repositories/menu_repository.dart';
 import '../../data/repositories/order_repository.dart';
+import '../../data/repositories/offline_order_store.dart';
 import '../bloc/cart_cubit.dart';
 import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
@@ -28,6 +31,8 @@ class _PosPageState extends State<PosPage> {
   late final OrderRepository _orders = OrderRepository(
     Supabase.instance.client,
   );
+  final _offlineOrders = OfflineOrderStore();
+  late final Timer _syncTimer;
   final _printer = PrinterService();
   final _cartCubit = CartCubit();
   Map<String, CartLine> get _cart => _cartCubit.state.lines;
@@ -39,6 +44,8 @@ class _PosPageState extends State<PosPage> {
   int _loadRequest = 0;
   String? _loadError;
   bool _checkingOut = false;
+  bool _offlineMode = false, _syncingPending = false;
+  int _pendingSyncCount = 0;
   OrderReceipt? _issuedReceipt;
   int? _issuedNumber;
   bool _editingIssued = false;
@@ -49,6 +56,7 @@ class _PosPageState extends State<PosPage> {
   @override
   void dispose() {
     _autoRefresh.dispose();
+    _syncTimer.cancel();
     _cartCubit.close();
     super.dispose();
   }
@@ -69,6 +77,9 @@ class _PosPageState extends State<PosPage> {
           !_checkingOut &&
           (ModalRoute.of(context)?.isCurrent ?? true),
     );
+    _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _syncPendingOrders();
+    });
     _load();
   }
 
@@ -86,21 +97,65 @@ class _PosPageState extends State<PosPage> {
       if (!mounted || request != _loadRequest) {
         return;
       }
+      final pending = await _offlineOrders.pending();
+      final availableItems = _applyPendingStock(
+        values[1] as List<MenuItem>,
+        pending,
+      );
       setState(() {
         _categories = values[0] as List<Category>;
-        _items = values[1] as List<MenuItem>;
+        _items = availableItems;
+        _offlineMode = _menu.wasLastCatalogCached;
         _loading = false;
       });
+      if (mounted) setState(() => _pendingSyncCount = pending.length);
+      unawaited(_syncPendingOrders());
     } catch (e) {
       if (mounted && request == _loadRequest) {
         setState(() {
           _loading = false;
+          _offlineMode = true;
           _loadError =
               'Could not load menu. Check connection and database setup.';
         });
       }
       if (request == _loadRequest) _message('Could not load menu: $e');
     }
+  }
+
+  List<MenuItem> _applyPendingStock(
+    List<MenuItem> source,
+    List<PendingOfflineOrder> queued,
+  ) {
+    final deductions = <String, int>{};
+    for (final order in queued) {
+      for (final line in order.items) {
+        final id = line['item_id'] as String;
+        deductions.update(
+          id,
+          (quantity) => quantity + (line['quantity'] as num).toInt(),
+          ifAbsent: () => (line['quantity'] as num).toInt(),
+        );
+      }
+    }
+    return source
+        .map((item) {
+          if (item.stockQuantity == null || !deductions.containsKey(item.id)) {
+            return item;
+          }
+          return MenuItem(
+            id: item.id,
+            categoryId: item.categoryId,
+            name: item.name,
+            price: item.price,
+            stockQuantity: (item.stockQuantity! - deductions[item.id]!)
+                .clamp(0, 1 << 30)
+                .toInt(),
+            isAvailable: item.isAvailable,
+            modifiers: item.modifiers,
+          );
+        })
+        .toList(growable: false);
   }
 
   Future<void> _add(MenuItem item, [List<SelectedModifier>? selected]) async {
@@ -156,6 +211,7 @@ class _PosPageState extends State<PosPage> {
     }
     setState(() => _checkingOut = true);
     try {
+      final clientOrderId = const Uuid().v4();
       final lines = _cart.values
           .map(
             (v) => CheckoutLine(
@@ -168,20 +224,69 @@ class _PosPageState extends State<PosPage> {
           .toList();
       final orderType = _cartCubit.state.orderType;
       final discountCents = _cartCubit.state.discountCents;
-      final number = _editingIssued
-          ? await _orders.correctIssuedOrder(
-              _issuedReceipt!.order.id,
-              lines,
-              _payment,
-              orderType: orderType.name,
-              discountCents: discountCents,
-            )
-          : await _orders.checkout(
-              lines,
-              _payment,
-              orderType: orderType.name,
-              discountCents: discountCents,
-            );
+      var offlineReceipt = false;
+      late final int number;
+      if (_editingIssued) {
+        number = await _orders.correctIssuedOrder(
+          _issuedReceipt!.order.id,
+          lines,
+          _payment,
+          orderType: orderType.name,
+          discountCents: discountCents,
+        );
+      } else {
+        try {
+          number = await _orders.checkout(
+            lines,
+            _payment,
+            orderType: orderType.name,
+            discountCents: discountCents,
+            clientOrderId: clientOrderId,
+          );
+        } catch (error) {
+          if (!OrderRepository.isNetworkFailure(error)) rethrow;
+          final now = DateTime.now().toUtc();
+          final pending = await _offlineOrders.enqueue({
+            'client_order_id': clientOrderId,
+            'local_number': -now.millisecondsSinceEpoch,
+            'created_at': now.toIso8601String(),
+            'order_type': orderType.name,
+            'payment_method': _payment,
+            'discount_cents': discountCents,
+            'total_cents': _cartCubit.state.payableCents,
+            'items': _cart.values
+                .map(
+                  (line) => {
+                    'item_id': line.item.id,
+                    'name': line.item.name,
+                    'quantity': line.quantity,
+                    'unit_price_cents': (line.item.price * 100).round(),
+                    'subtotal_cents': line.subtotalCents,
+                    'modifiers': line.modifiers
+                        .map(
+                          (selected) => {
+                            'modifier_id': selected.modifier.id,
+                            'name': selected.modifier.name,
+                            'quantity': selected.quantity,
+                            'unit_price_cents': selected.unitCents,
+                          },
+                        )
+                        .toList(),
+                  },
+                )
+                .toList(),
+          });
+          number = pending.localNumber;
+          offlineReceipt = true;
+          if (mounted) {
+            setState(() {
+              _offlineMode = true;
+              _pendingSyncCount++;
+              _issuedReceipt = pending.receipt;
+            });
+          }
+        }
+      }
       if (!mounted) return;
       setState(() {
         _issuedNumber = number;
@@ -189,16 +294,24 @@ class _PosPageState extends State<PosPage> {
       });
       await _load();
       try {
-        final receipt = await OrderHistoryRepository(
-          Supabase.instance.client,
-        ).receipt(number: number);
+        final receipt = offlineReceipt
+            ? _issuedReceipt!
+            : await OrderHistoryRepository(
+                Supabase.instance.client,
+              ).receipt(number: number);
         if (mounted) setState(() => _issuedReceipt = receipt);
         if (await _printer.isConnected) {
           await _printer.printOrderReceipt(receipt);
-          _message('Bill #$number saved; receipt sent to printer.');
+          _message(
+            offlineReceipt
+                ? 'Offline bill ${receipt.order.displayNumber} saved on this tablet and printed. It will sync when the internet returns.'
+                : 'Bill #$number saved; receipt sent to printer.',
+          );
         } else {
           _message(
-            'Bill #$number saved. Connect a printer later to reprint it from Order History.',
+            offlineReceipt
+                ? 'Offline bill ${receipt.order.displayNumber} is saved on this tablet and will sync when online. Printer is not connected.'
+                : 'Bill #$number saved. Connect a printer later to reprint it from Order History.',
           );
         }
       } catch (e) {
@@ -213,6 +326,119 @@ class _PosPageState extends State<PosPage> {
     } finally {
       if (mounted) setState(() => _checkingOut = false);
     }
+  }
+
+  Future<void> _syncPendingOrders({bool showResult = false}) async {
+    if (_syncingPending || !mounted) return;
+    _syncingPending = true;
+    try {
+      final queued = await _offlineOrders.pending();
+      if (mounted && queued.length != _pendingSyncCount) {
+        setState(() => _pendingSyncCount = queued.length);
+      }
+      for (final pending in queued) {
+        try {
+          final serverNumber = await _orders.syncOfflineOrder(pending);
+          await _offlineOrders.remove(pending.clientOrderId);
+          if (!mounted) return;
+          setState(
+            () => _pendingSyncCount = (_pendingSyncCount - 1)
+                .clamp(0, 1 << 30)
+                .toInt(),
+          );
+          if (_issuedReceipt?.order.id == pending.clientOrderId) {
+            try {
+              final syncedReceipt = await OrderHistoryRepository(
+                Supabase.instance.client,
+              ).receipt(number: serverNumber);
+              if (mounted &&
+                  _issuedReceipt?.order.id == pending.clientOrderId) {
+                setState(() {
+                  _issuedNumber = serverNumber;
+                  _issuedReceipt = syncedReceipt;
+                });
+              }
+            } catch (_) {
+              // The sale is committed; keep the local receipt if history read fails.
+            }
+          }
+          if (showResult) {
+            _message('Offline bill #$serverNumber synced successfully.');
+          }
+        } catch (error) {
+          await _offlineOrders.recordFailure(pending.clientOrderId, error);
+          if (showResult) _message('Offline bills remain queued: $error');
+          break;
+        }
+      }
+      if (mounted) {
+        final remaining = await _offlineOrders.pending();
+        setState(() => _pendingSyncCount = remaining.length);
+      }
+    } finally {
+      _syncingPending = false;
+    }
+  }
+
+  Future<void> _showPendingBills() async {
+    final pending = await _offlineOrders.pending();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Offline bills waiting to sync'),
+        content: SizedBox(
+          width: 560,
+          height: 420,
+          child: pending.isEmpty
+              ? const Center(child: Text('No bills are waiting to sync.'))
+              : ListView.separated(
+                  itemCount: pending.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final bill = pending[index];
+                    return ListTile(
+                      title: Text(
+                        '${bill.localLabel} · Rs. ${(bill.totalCents / 100).toStringAsFixed(2)}',
+                      ),
+                      subtitle: Text(
+                        '${bill.createdAt.toLocal()} · ${bill.orderType} · ${bill.lastError.isEmpty ? 'Waiting for connection' : bill.lastError}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Print local receipt',
+                        onPressed: () async {
+                          try {
+                            await _printer.printOrderReceipt(bill.receipt);
+                          } catch (error) {
+                            if (mounted) {
+                              _message('Could not print local bill: $error');
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.print_outlined),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _syncPendingOrders(showResult: true);
+            },
+            icon: const Icon(Icons.sync),
+            label: const Text('Sync now'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _discount() async {
@@ -240,6 +466,8 @@ class _PosPageState extends State<PosPage> {
         content: Text(
           _issuedNumber == null
               ? 'All items and the discount will be removed.'
+              : _issuedNumber! < 0
+              ? 'Offline bill LOCAL-${_issuedNumber!.abs()} remains on this tablet and will sync when the internet returns.'
               : 'Bill #$_issuedNumber stays saved. You can find it later in Order History.',
         ),
         actions: [
@@ -265,7 +493,12 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _correctIssued() async {
-    if (_issuedNumber == null || _editingIssued || _checkingOut) return;
+    if (_issuedNumber == null ||
+        _issuedNumber! < 0 ||
+        _editingIssued ||
+        _checkingOut) {
+      return;
+    }
     final allowed = await showAdminPasscodeDialog(context);
     if (!mounted || !allowed) return;
     if (_issuedReceipt == null) {
@@ -299,6 +532,9 @@ class _PosPageState extends State<PosPage> {
       search: _search,
       payment: _payment,
       error: _loadError,
+      offlineMode: _offlineMode,
+      pendingSyncCount: _pendingSyncCount,
+      onPendingBills: _showPendingBills,
       onCategory: (id) => setState(() => _categoryId = id),
       onSearch: (text) => setState(() => _search = text),
       onAdd: _add,

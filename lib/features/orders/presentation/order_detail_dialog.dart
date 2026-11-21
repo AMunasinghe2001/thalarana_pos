@@ -163,7 +163,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
       title: Text(
         _receipt == null
             ? 'Order details'
-            : 'Receipt #${_receipt!.order.number}',
+            : 'Receipt ${_receipt!.order.displayNumber}',
       ),
       content: SizedBox(
         width: 580,

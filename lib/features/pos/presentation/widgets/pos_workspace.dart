@@ -45,6 +45,9 @@ class PosWorkspace extends StatelessWidget {
     this.checkoutLocked = false,
     this.onAdmin,
     this.onCashDrawer,
+    this.offlineMode = false,
+    this.pendingSyncCount = 0,
+    this.onPendingBills,
   });
   final List<Category> categories;
   final List<MenuItem> items;
@@ -54,6 +57,9 @@ class PosWorkspace extends StatelessWidget {
   final String? saveError;
   final bool checkoutLocked;
   final VoidCallback? onAdmin, onCashDrawer;
+  final bool offlineMode;
+  final int pendingSyncCount;
+  final VoidCallback? onPendingBills;
   final String search, payment;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
@@ -141,6 +147,13 @@ class PosWorkspace extends StatelessWidget {
                             value: onAdmin,
                             child: const Text('Admin'),
                           ),
+                        if (pendingSyncCount > 0)
+                          PopupMenuItem(
+                            value: onPendingBills!,
+                            child: Text(
+                              '$pendingSyncCount offline bill(s) to sync',
+                            ),
+                          ),
                         PopupMenuItem(
                           value: onRefresh,
                           child: const Text('Refresh menu'),
@@ -152,6 +165,36 @@ class PosWorkspace extends StatelessWidget {
                       ],
                     )
                   else ...[
+                    if (offlineMode || pendingSyncCount > 0)
+                      if (box.maxWidth > 950)
+                        TextButton.icon(
+                          onPressed: pendingSyncCount > 0
+                              ? onPendingBills
+                              : null,
+                          icon: const Icon(
+                            Icons.cloud_off_outlined,
+                            color: Colors.orangeAccent,
+                          ),
+                          label: Text(
+                            pendingSyncCount > 0
+                                ? '$pendingSyncCount pending'
+                                : 'Offline menu',
+                            style: const TextStyle(color: Colors.orangeAccent),
+                          ),
+                        )
+                      else
+                        IconButton(
+                          tooltip: pendingSyncCount > 0
+                              ? '$pendingSyncCount offline bills waiting to sync'
+                              : 'Using saved offline menu',
+                          onPressed: pendingSyncCount > 0
+                              ? onPendingBills
+                              : null,
+                          icon: const Icon(
+                            Icons.cloud_off_outlined,
+                            color: Colors.orangeAccent,
+                          ),
+                        ),
                     if (onCashDrawer != null && box.maxWidth > 950)
                       TextButton.icon(
                         onPressed: busy ? null : onCashDrawer,
@@ -870,7 +913,9 @@ class PosWorkspace extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            editingIssued
+                            issuedNumber! < 0
+                                ? 'Offline bill LOCAL-${issuedNumber!.abs()} · awaiting sync'
+                                : editingIssued
                                 ? 'Correcting bill #$issuedNumber'
                                 : 'Bill #$issuedNumber issued',
                             style: const TextStyle(
@@ -884,7 +929,7 @@ class PosWorkspace extends StatelessWidget {
                               'Use the menu to replace items. Current menu prices apply.',
                               style: TextStyle(fontSize: 11),
                             ),
-                          if (!editingIssued)
+                          if (!editingIssued && issuedNumber! > 0)
                             TextButton.icon(
                               onPressed: busy ? null : onCorrectIssued,
                               icon: const Icon(

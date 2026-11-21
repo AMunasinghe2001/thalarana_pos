@@ -88,6 +88,7 @@ class CapturingPrinter extends PrinterService {
     double discount = 0,
     String paymentMethod = 'cash',
     double? subtotal,
+    String? orderLabel,
   }) async {
     writes++;
     capturedLines = lines;

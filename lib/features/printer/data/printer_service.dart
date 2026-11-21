@@ -31,6 +31,7 @@ class PrinterService {
 
   Future<void> printReceipt({
     required int orderNumber,
+    String? orderLabel,
     required DateTime dateTime,
     required List<ReceiptLine> lines,
     required double total,
@@ -49,6 +50,7 @@ class PrinterService {
       }
       final bytes = await buildReceiptBytes(
         orderNumber: orderNumber,
+        orderLabel: orderLabel,
         dateTime: dateTime,
         lines: lines,
         total: total,
@@ -71,6 +73,9 @@ class PrinterService {
     }
     await printReceipt(
       orderNumber: receipt.order.number,
+      orderLabel: receipt.order.isPendingSync
+          ? 'LOCAL-${receipt.order.number.abs()} - PENDING SYNC'
+          : null,
       dateTime: receipt.order.createdAt,
       lines: receipt.lines
           .map(
@@ -93,6 +98,7 @@ class PrinterService {
 
   Future<Uint8List> buildReceiptBytes({
     required int orderNumber,
+    String? orderLabel,
     required DateTime dateTime,
     required List<ReceiptLine> lines,
     required double total,
@@ -116,7 +122,7 @@ class PrinterService {
     );
     bytes.addAll(
       generator.text(
-        'Order #$orderNumber',
+        orderLabel ?? 'Order #$orderNumber',
         styles: const PosStyles(align: PosAlign.center),
       ),
     );

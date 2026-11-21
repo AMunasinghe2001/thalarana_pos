@@ -447,7 +447,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Order #${order.number}',
+                                      'Order ${order.displayNumber}',
                                       style: const TextStyle(
                                         fontSize: 17,
                                         fontWeight: FontWeight.w800,

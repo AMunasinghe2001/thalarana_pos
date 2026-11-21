@@ -13,6 +13,9 @@ class PastOrder {
   final String id, type, payment;
   final DateTime createdAt;
   final int number, totalCents, discountCents;
+  bool get isPendingSync => number < 0;
+  String get displayNumber =>
+      isPendingSync ? 'LOCAL-${number.abs()}' : '#$number';
 }
 
 class PastOrderLine {
