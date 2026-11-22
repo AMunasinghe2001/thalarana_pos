@@ -378,18 +378,26 @@ SELECT grants/RLS still apply. For the login-bypassed development build, the
 orders report-read policy in `business_accounts_access_development.sql` supplies
 access; use staff-only policies in production. No remote SQL was applied here.
 
-**Cash Drawer** opens the shift screen without an Admin PIN. Open a shift with
-the counted opening float, record any cash paid in/out with a reason, and close
-with the physical cash count to save expected cash and over/short variance.
-The screen shows cash sales, cash expenses, cash supplier payments, and drawer
-movements. Its **Daily sales** action still opens the historical cashier summary.
+**Cash Drawer** on POS opens a compact cashier dialog without an Admin PIN.
+The cashier enters the counted opening float or closing cash. The Admin Cash
+Drawer page shows shift totals, cash movement controls, recent paid-in/out
+history with reasons and timestamps, and earlier shift tallies. The shared
+Today/week/month/year/custom date controls filter both histories by Sri Lanka
+date (movement time or shift opening time). Use **Show older** to load more
+within the selected range. Manual paid-out movements should not duplicate
+cash expenses or supplier payments, which have their own accounting histories.
+The Admin Dashboard's Today filter shows daily sales; the separate Daily sales
+page is no longer in navigation.
 Cash expenses now ask for a payment method; only cash expenses affect the drawer.
 Supplier payments are already classified by payment method. Older manual expenses
 with no payment method are intentionally excluded from drawer reconciliation.
 
 Apply `supabase/cashier_shifts.sql` after `business_accounts.sql`,
 `finance_categories.sql`, `suppliers.sql`, and the latest checkout/order sync
-migrations. For this login-bypassed development app, also apply
+migrations. Then apply `supabase/cashier_shift_once_per_day.sql`. It allows only
+one shift opening per Asia/Colombo calendar day, even after closing. Existing
+duplicate-day shifts remain in history but cannot be reopened on that day.
+For this login-bypassed development app, also apply
 `supabase/cashier_shifts_access_development.sql`. It grants public-key callers
 cashier-shift access and must be replaced with staff-authenticated policies
 before production. The SQL migrations are local files and have not been applied

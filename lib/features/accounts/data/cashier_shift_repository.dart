@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/data/app_data_sync.dart';
+import 'business_report.dart';
 
 class CashierShift {
   const CashierShift({
@@ -58,6 +59,31 @@ class CashierShift {
   static int _int(Object? value) => (value as num?)?.toInt() ?? 0;
 }
 
+class CashDrawerMovement {
+  const CashDrawerMovement({
+    required this.id,
+    required this.shiftId,
+    required this.type,
+    required this.amountCents,
+    required this.reason,
+    required this.createdAt,
+  });
+
+  final String id, shiftId, type, reason;
+  final int amountCents;
+  final DateTime createdAt;
+
+  factory CashDrawerMovement.fromJson(Map<String, dynamic> json) =>
+      CashDrawerMovement(
+        id: json['id'] as String,
+        shiftId: json['shift_id'] as String,
+        type: json['movement_type'] as String,
+        amountCents: (json['amount_cents'] as num).toInt(),
+        reason: json['reason'] as String,
+        createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
+      );
+}
+
 class CashierShiftRepository {
   CashierShiftRepository(this.client);
   final SupabaseClient client;
@@ -66,6 +92,63 @@ class CashierShiftRepository {
     final data = await client.rpc('get_current_cashier_shift');
     if (data == null) return null;
     return CashierShift.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<CashDrawerMovement>> movements({
+    int limit = 50,
+    ReportRange? range,
+  }) async {
+    final bounds = range == null ? null : _utcBounds(range);
+    var query = client
+        .from('cash_drawer_movements')
+        .select(
+          'id, shift_id, movement_type, amount_cents, reason, created_at',
+        );
+    if (bounds != null) {
+      query = query.gte('created_at', bounds.$1).lt('created_at', bounds.$2);
+    }
+    final rows = await query
+        .order('created_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(limit);
+    return rows.map(CashDrawerMovement.fromJson).toList();
+  }
+
+  Future<List<CashierShift>> recentShifts({
+    int limit = 20,
+    ReportRange? range,
+  }) async {
+    final bounds = range == null ? null : _utcBounds(range);
+    var query = client
+        .from('cashier_shifts')
+        .select(
+          'id, opened_at, closed_at, opening_cash_cents, '
+          'expected_cash_cents, actual_cash_cents, variance_cents',
+        );
+    if (bounds != null) {
+      query = query.gte('opened_at', bounds.$1).lt('opened_at', bounds.$2);
+    }
+    final rows = await query
+        .order('opened_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(limit);
+    return rows.map(CashierShift.fromJson).toList();
+  }
+
+  /// Inclusive Sri Lanka business dates expressed as a half-open UTC range.
+  static (String, String) _utcBounds(ReportRange range) {
+    const offset = Duration(hours: 5, minutes: 30);
+    final start = DateTime.utc(
+      range.start.year,
+      range.start.month,
+      range.start.day,
+    ).subtract(offset);
+    final end = DateTime.utc(
+      range.end.year,
+      range.end.month,
+      range.end.day + 1,
+    ).subtract(offset);
+    return (start.toIso8601String(), end.toIso8601String());
   }
 
   Future<void> open(int openingCashCents) async {
@@ -109,7 +192,11 @@ String shiftError(Object error) {
         error.code == '42703') {
       return 'Shift setup is missing. Apply supabase/cashier_shifts.sql and its development access script.';
     }
-    if (error.code == '23505') return 'A cashier shift is already open.';
+    if (error.code == '23505') {
+      return error.message.contains('cashier_shifts_one_business_day_idx')
+          ? 'A cash shift has already been opened for this Sri Lanka business day.'
+          : 'A cashier shift is already open.';
+    }
     if (error.code == '42501') {
       return 'Your account cannot access cashier shifts.';
     }

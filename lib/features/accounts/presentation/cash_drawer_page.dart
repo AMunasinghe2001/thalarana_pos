@@ -7,6 +7,7 @@ import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
 import '../data/business_report.dart';
 import '../data/cashier_shift_repository.dart';
+import 'business_date_controls.dart';
 
 class CashDrawerPage extends StatefulWidget {
   const CashDrawerPage({
@@ -37,9 +38,23 @@ class CashDrawerPageState extends State<CashDrawerPage> {
   late final OfflineOrderStore _offlineOrders = OfflineOrderStore();
   late final AppAutoRefresh _autoRefresh;
   CashierShift? _shift;
+  List<CashDrawerMovement> _movements = const [];
+  List<CashierShift> _recentShifts = const [];
+  int _movementLimit = 50, _shiftLimit = 20, _historyRequest = 0;
+  ReportPeriod _historyPeriod = ReportPeriod.day;
+  late ReportRange _historyRange = ReportRange.forPeriod(
+    _historyPeriod,
+    BusinessDate.today(),
+  );
+  bool _historyLoading = false;
+  String? _historyError;
   int _pendingBills = 0;
   bool _loading = true, _busy = false;
   String? _error;
+  bool get _shiftUsedToday =>
+      _shift != null &&
+      !_shift!.isOpen &&
+      BusinessDate.today(_shift!.openedAt) == BusinessDate.today();
 
   @override
   void initState() {
@@ -83,6 +98,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
         _pendingBills = (results[1] as List).length;
         _error = null;
       });
+      if (widget.adminView) await _loadHistory();
     } catch (error) {
       if (mounted) setState(() => _error = shiftError(error));
     } finally {
@@ -90,7 +106,36 @@ class CashDrawerPageState extends State<CashDrawerPage> {
     }
   }
 
+  Future<void> _loadHistory() async {
+    final request = ++_historyRequest;
+    setState(() => _historyLoading = true);
+    try {
+      final results = await Future.wait<Object>([
+        _repository.movements(limit: _movementLimit, range: _historyRange),
+        _repository.recentShifts(limit: _shiftLimit, range: _historyRange),
+      ]);
+      if (!mounted || request != _historyRequest) return;
+      setState(() {
+        _movements = results[0] as List<CashDrawerMovement>;
+        _recentShifts = results[1] as List<CashierShift>;
+        _historyError = null;
+      });
+    } catch (error) {
+      if (mounted && request == _historyRequest) {
+        setState(() => _historyError = shiftError(error));
+      }
+    } finally {
+      if (mounted && request == _historyRequest) {
+        setState(() => _historyLoading = false);
+      }
+    }
+  }
+
   Future<void> _openShift(BuildContext pageContext) async {
+    if (_shiftUsedToday) {
+      _toast('Today\'s cash shift is closed. Open the next shift tomorrow.');
+      return;
+    }
     final cents = await _amountDialog(
       pageContext: pageContext,
       title: 'Open cash shift',
@@ -400,7 +445,8 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                             padding: EdgeInsets.all(56),
                             child: Center(child: CircularProgressIndicator()),
                           )
-                        else if (_shift == null || !_shift!.isOpen)
+                        else if (_shift == null ||
+                            (!_shift!.isOpen && !widget.adminView))
                           _closedPanel(pageContext)
                         else if (_shift!.isOpen)
                           _openPanel(_shift!, pageContext),
@@ -410,6 +456,10 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                           _closedSummary(_shift!),
                           const SizedBox(height: 14),
                           _closedPanel(pageContext),
+                        ],
+                        if (widget.adminView) ...[
+                          const SizedBox(height: 20),
+                          _history(),
                         ],
                         if (widget.adminView) ...[
                           const SizedBox(height: 20),
@@ -476,6 +526,8 @@ class CashDrawerPageState extends State<CashDrawerPage> {
             Text(
               _shift?.isOpen == true
                   ? 'Count the cash in the drawer when service ends.'
+                  : _shiftUsedToday
+                  ? 'Today\'s shift is closed. The next shift can open tomorrow.'
                   : 'Enter the counted opening cash to start service.',
               style: const TextStyle(color: Color(0xFF99A69B)),
             ),
@@ -499,7 +551,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                 icon: const Icon(Icons.lock_outline),
                 label: const Text('Close shift · enter counted cash'),
               )
-            else
+            else if (!_shiftUsedToday)
               FilledButton.icon(
                 onPressed: _busy || _pendingBills > 0
                     ? null
@@ -527,7 +579,9 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            widget.adminView
+            _shiftUsedToday
+                ? 'Today\'s shift is closed. Only one shift can be opened per Sri Lanka business day.'
+                : widget.adminView
                 ? 'Count the opening cash before starting service. Card and bank transactions are not part of the physical drawer.'
                 : 'Enter the counted opening float to start taking orders.',
             style: TextStyle(color: Color(0xFF99A69B)),
@@ -537,13 +591,14 @@ class CashDrawerPageState extends State<CashDrawerPage> {
             spacing: 10,
             runSpacing: 10,
             children: [
-              FilledButton.icon(
-                onPressed: _busy || _pendingBills > 0
-                    ? null
-                    : () => _openShift(pageContext),
-                icon: const Icon(Icons.lock_open),
-                label: Text(_busy ? 'Saving…' : 'Open shift'),
-              ),
+              if (!_shiftUsedToday)
+                FilledButton.icon(
+                  onPressed: _busy || _pendingBills > 0
+                      ? null
+                      : () => _openShift(pageContext),
+                  icon: const Icon(Icons.lock_open),
+                  label: Text(_busy ? 'Saving…' : 'Open shift'),
+                ),
               if (widget.adminView)
                 OutlinedButton.icon(
                   onPressed: _openPhysicalDrawer,
@@ -715,6 +770,199 @@ class CashDrawerPageState extends State<CashDrawerPage> {
       ),
     ],
   );
+
+  Widget _history() {
+    final earlierShifts = _recentShifts
+        .where((shift) => shift.id != _shift?.id)
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'History by date',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'Cash movements use their recorded date; shift tallies use the opening date (Sri Lanka time).',
+          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        BusinessDateControls(
+          period: _historyPeriod,
+          range: _historyRange,
+          onChanged: (period, range) {
+            setState(() {
+              _historyPeriod = period;
+              _historyRange = range;
+              _movementLimit = 50;
+              _shiftLimit = 20;
+              _movements = const [];
+              _recentShifts = const [];
+            });
+            _loadHistory();
+          },
+        ),
+        const SizedBox(height: 16),
+        if (_historyError != null) _notice(_historyError!, Colors.orangeAccent),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Cash movement history',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'Manual cash paid in and paid out, with the recorded reason and time.',
+                  style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+                ),
+                const SizedBox(height: 14),
+                if (_historyLoading && _movements.isEmpty)
+                  const Center(child: CircularProgressIndicator())
+                else if (_movements.isEmpty)
+                  const Text('No cash movements in this date range.')
+                else
+                  for (final movement in _movements) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            movement.type == 'paid_out'
+                                ? Icons.remove_circle_outline
+                                : Icons.add_circle_outline,
+                            color: movement.type == 'paid_out'
+                                ? Colors.orangeAccent
+                                : AppTheme.posGreen,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  movement.type == 'paid_out'
+                                      ? 'Cash paid out'
+                                      : 'Cash paid in',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(movement.reason),
+                                Text(
+                                  _dateTime(movement.createdAt),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF99A69B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '${movement.type == 'paid_out' ? '−' : '+'}${_money(movement.amountCents)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: movement.type == 'paid_out'
+                                  ? Colors.orangeAccent
+                                  : AppTheme.posGreen,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                  ],
+                if (_movements.length >= _movementLimit)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _historyLoading
+                          ? null
+                          : () {
+                              _movementLimit += 50;
+                              _loadHistory();
+                            },
+                      child: const Text('Show older movements'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Earlier shift tallies',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                if (_historyLoading && _recentShifts.isEmpty)
+                  const Center(child: CircularProgressIndicator())
+                else if (earlierShifts.isEmpty)
+                  const Text('No earlier shifts in this date range.')
+                else
+                  for (final shift in earlierShifts) ...[
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text('Opened ${_dateTime(shift.openedAt)}'),
+                      subtitle: Text(
+                        shift.closedAt == null
+                            ? 'In progress'
+                            : 'Closed ${_dateTime(shift.closedAt!)}',
+                      ),
+                      trailing: Text(
+                        shift.closedAt == null
+                            ? 'Open'
+                            : _money(shift.actualCents ?? 0),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      children: [
+                        _summaryRow('Opening cash', shift.openingCents),
+                        if (shift.closedAt != null) ...[
+                          _summaryRow('Expected cash', shift.expectedCents),
+                          _summaryRow('Actual cash', shift.actualCents ?? 0),
+                          _summaryRow(
+                            'Over / (short)',
+                            shift.varianceCents ?? 0,
+                            highlight: true,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                if (_recentShifts.length >= _shiftLimit)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _historyLoading
+                          ? null
+                          : () {
+                              _shiftLimit += 20;
+                              _loadHistory();
+                            },
+                      child: const Text('Show earlier shifts'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _closedSummary(CashierShift shift) => Card(
     child: Padding(
