@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:thalarana_pos/features/accounts/data/cashier_shift_repository.dart';
+import 'package:thalarana_pos/features/accounts/data/accounts_repository.dart';
 import 'package:thalarana_pos/features/accounts/data/business_report.dart';
 import 'package:thalarana_pos/features/accounts/presentation/cash_drawer_page.dart';
+import 'package:thalarana_pos/features/pos/data/repositories/offline_order_store.dart';
+
+class _OfflineStore extends OfflineOrderStore {
+  @override
+  Future<List<PendingOfflineOrder>> pending() async => [];
+}
 
 class _ShiftRepository implements CashierShiftRepository {
   @override
@@ -16,7 +22,13 @@ class _ShiftRepository implements CashierShiftRepository {
     required String type,
     required int cents,
     required String reason,
-  }) async => throw UnsupportedError('No cash movement in this test');
+    String? financeCategory,
+    String? requestId,
+  }) async {
+    movementsSaved.add((type, cents, reason, financeCategory, requestId));
+  }
+
+  final movementsSaved = <(String, int, String, String?, String?)>[];
 
   CashierShift? shift;
   final openingAmounts = <int>[];
@@ -66,15 +78,37 @@ class _ShiftRepository implements CashierShiftRepository {
   );
 }
 
+class _AccountsRepository implements AccountsRepository {
+  @override
+  SupabaseClient get client =>
+      throw UnsupportedError('No backend in this test');
+
+  @override
+  Future<List<FinanceCategory>> fetchCategories(String type) async => [
+    FinanceCategory(
+      id: 'category',
+      type: type,
+      name: type == 'expense' ? 'Repairs & maintenance' : 'Other income',
+    ),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   testWidgets('Continue opens and closes shifts through dialog transitions', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
     addTearDown(tester.view.resetViewInsets);
     final repository = _ShiftRepository();
     await tester.pumpWidget(
-      MaterialApp(home: CashDrawerPage(repository: repository)),
+      MaterialApp(
+        home: CashDrawerPage(
+          repository: repository,
+          offlineOrderStore: _OfflineStore(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -104,5 +138,64 @@ void main() {
     expect(find.text('No shift is open'), findsOneWidget);
     expect(find.text('Open shift'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Cash paid out can create a linked expense with a category', (
+    tester,
+  ) async {
+    final repository = _ShiftRepository()
+      ..shift = _ShiftRepository()._makeShift(500000);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CashDrawerPage(
+          repository: repository,
+          accountsRepository: _AccountsRepository(),
+          offlineOrderStore: _OfflineStore(),
+          adminView: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(find.text('Cash paid out').last);
+    await tester.tap(find.text('Cash paid out').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash transfer only').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expense + cash out').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Repairs & maintenance').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '450.00');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Emergency cable');
+    await tester.tap(find.text('Record'));
+    await tester.pumpAndSettle();
+    expect(repository.movementsSaved.single.$1, 'paid_out');
+    expect(repository.movementsSaved.single.$2, 45000);
+    expect(repository.movementsSaved.single.$4, 'Repairs & maintenance');
+    expect(repository.movementsSaved.single.$5, isNotNull);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Cash paid in').last);
+    await tester.tap(find.text('Cash paid in').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash transfer only').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other income + cash in').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other income').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '125.00');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Delivery fee');
+    await tester.tap(find.text('Record'));
+    await tester.pumpAndSettle();
+    expect(repository.movementsSaved.last.$1, 'paid_in');
+    expect(repository.movementsSaved.last.$2, 12500);
+    expect(repository.movementsSaved.last.$4, 'Other income');
+    expect(tester.takeException(), isNull);
   });
 }

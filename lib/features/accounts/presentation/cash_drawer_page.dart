@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../pos/data/repositories/offline_order_store.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
 import '../data/business_report.dart';
+import '../data/accounts_repository.dart';
 import '../data/cashier_shift_repository.dart';
 import 'business_date_controls.dart';
 
@@ -13,12 +15,16 @@ class CashDrawerPage extends StatefulWidget {
   const CashDrawerPage({
     super.key,
     this.repository,
+    this.accountsRepository,
+    this.offlineOrderStore,
     this.adminView = false,
     this.embedded = false,
     this.dialog = false,
     this.navigation,
   });
   final CashierShiftRepository? repository;
+  final AccountsRepository? accountsRepository;
+  final OfflineOrderStore? offlineOrderStore;
 
   /// Admins can inspect the tally and record cash movements. Cashiers only
   /// see the open/close actions and enter the amount being counted.
@@ -34,8 +40,11 @@ class CashDrawerPage extends StatefulWidget {
 class CashDrawerPageState extends State<CashDrawerPage> {
   late final CashierShiftRepository _repository =
       widget.repository ?? CashierShiftRepository(Supabase.instance.client);
+  late final AccountsRepository _accountsRepository =
+      widget.accountsRepository ?? AccountsRepository(_repository.client);
   late final PrinterService _printer = PrinterService();
-  late final OfflineOrderStore _offlineOrders = OfflineOrderStore();
+  late final OfflineOrderStore _offlineOrders =
+      widget.offlineOrderStore ?? OfflineOrderStore();
   late final AppAutoRefresh _autoRefresh;
   CashierShift? _shift;
   List<CashDrawerMovement> _movements = const [];
@@ -51,6 +60,8 @@ class CashDrawerPageState extends State<CashDrawerPage> {
   int _pendingBills = 0;
   bool _loading = true, _busy = false;
   String? _error;
+  (String, int, String, String?)? _pendingMovement;
+  String? _pendingMovementRequestId;
   bool get _shiftUsedToday =>
       _shift != null &&
       !_shift!.isOpen &&
@@ -179,15 +190,36 @@ class CashDrawerPageState extends State<CashDrawerPage> {
   }
 
   Future<void> _movement(BuildContext pageContext, String type) async {
-    final result = await _movementDialog(pageContext, type);
+    List<FinanceCategory> categories;
+    try {
+      categories = (await _accountsRepository.fetchCategories(
+        type == 'paid_in' ? 'income' : 'expense',
+      )).where((category) => category.isActive).toList();
+    } catch (error) {
+      if (mounted) _toast(accountsError(error));
+      return;
+    }
+    if (!mounted || !pageContext.mounted) return;
+    final result = await _movementDialog(pageContext, type, categories);
     if (result == null || !mounted) return;
-    await _perform(
+    final details = (type, result.$1, result.$2, result.$3);
+    if (_pendingMovement != details) {
+      _pendingMovement = details;
+      _pendingMovementRequestId = const Uuid().v4();
+    }
+    final saved = await _perform(
       () => _repository.recordMovement(
         type: type,
         cents: result.$1,
         reason: result.$2,
+        financeCategory: result.$3,
+        requestId: _pendingMovementRequestId,
       ),
     );
+    if (saved) {
+      _pendingMovement = null;
+      _pendingMovementRequestId = null;
+    }
   }
 
   Future<bool> _perform(Future<void> Function() action) async {
@@ -280,87 +312,185 @@ class CashDrawerPageState extends State<CashDrawerPage> {
     );
   }
 
-  Future<(int, String)?> _movementDialog(
+  Future<(int, String, String?)?> _movementDialog(
     BuildContext pageContext,
     String type,
+    List<FinanceCategory> categories,
   ) {
     final form = GlobalKey<FormState>();
     int? cents;
     String? reason;
-    return showDialog<(int, String)>(
+    String mode = 'transfer';
+    String? categoryId;
+    bool categoryMissing = false;
+    return showDialog<(int, String, String?)>(
       context: pageContext,
       barrierDismissible: true,
-      builder: (dialogContext) {
-        void submit() {
-          final state = form.currentState;
-          if (ModalRoute.of(dialogContext)?.isCurrent != true ||
-              state == null ||
-              !state.validate()) {
-            return;
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) {
+          void submit() {
+            final state = form.currentState;
+            if (ModalRoute.of(dialogContext)?.isCurrent != true ||
+                state == null ||
+                !state.validate()) {
+              return;
+            }
+            if (mode == 'accounts' && categoryId == null) {
+              updateDialog(() => categoryMissing = true);
+              return;
+            }
+            state.save();
+            final selected = mode == 'accounts'
+                ? categories.firstWhere((c) => c.id == categoryId).name
+                : null;
+            Navigator.pop(dialogContext, (cents!, reason!, selected));
           }
-          state.save();
-          Navigator.pop(dialogContext, (cents!, reason!));
-        }
 
-        return AlertDialog(
-          title: Text(type == 'paid_in' ? 'Cash paid in' : 'Cash paid out'),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Form(
-                key: form,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      type == 'paid_in'
-                          ? 'Record cash added to the drawer outside of sales.'
-                          : 'Record cash removed for a reason not already entered as an expense or supplier payment.',
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      onSaved: (value) => cents = parseMoneyCents(value ?? ''),
-                      textInputAction: TextInputAction.next,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+          return AlertDialog(
+            title: Text(type == 'paid_in' ? 'Cash paid in' : 'Cash paid out'),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: form,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        type == 'paid_in'
+                            ? 'Record cash added to the drawer outside of sales.'
+                            : 'Record cash removed from the drawer.',
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Amount (Rs.)',
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: mode,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Record as',
+                        ),
+                        items: [
+                          const DropdownMenuItem(
+                            value: 'transfer',
+                            child: Text('Cash transfer only'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'accounts',
+                            child: Text(
+                              type == 'paid_in'
+                                  ? 'Other income + cash in'
+                                  : 'Expense + cash out',
+                            ),
+                          ),
+                        ],
+                        onChanged: (value) => updateDialog(() {
+                          mode = value ?? 'transfer';
+                          categoryId = null;
+                          categoryMissing = false;
+                        }),
                       ),
-                      validator: (value) =>
-                          (parseMoneyCents(value ?? '') ?? 0) <= 0
-                          ? 'Enter a positive amount'
-                          : null,
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      onSaved: (value) => reason = value?.trim(),
-                      maxLength: 120,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => submit(),
-                      decoration: const InputDecoration(
-                        labelText: 'Reason (required)',
+                      const SizedBox(height: 10),
+                      Text(
+                        mode == 'transfer'
+                            ? 'For a float or bank transfer. Changes drawer cash only.'
+                            : 'Creates one linked ${type == 'paid_in' ? 'income' : 'expense'} entry in Income & Expenses. Drawer cash changes once.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF99A69B),
+                        ),
                       ),
-                      validator: (value) => (value ?? '').trim().isEmpty
-                          ? 'Enter a reason for the audit trail'
-                          : null,
-                    ),
-                  ],
+                      if (mode == 'accounts') ...[
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<String>(
+                          key: ValueKey('cash-category-$type'),
+                          initialValue: categoryId,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: 'Category',
+                            errorText: categoryMissing
+                                ? 'Select a category'
+                                : null,
+                          ),
+                          hint: const Text('Select a category'),
+                          items: [
+                            for (final category in categories)
+                              DropdownMenuItem(
+                                value: category.id,
+                                child: Text(
+                                  category.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: categories.isEmpty
+                              ? null
+                              : (value) => updateDialog(() {
+                                  categoryId = value;
+                                  categoryMissing = false;
+                                }),
+                        ),
+                        if (categories.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Add an active category in Admin > Manage categories first.',
+                              style: TextStyle(color: Colors.orangeAccent),
+                            ),
+                          ),
+                      ],
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        onSaved: (value) =>
+                            cents = parseMoneyCents(value ?? ''),
+                        textInputAction: TextInputAction.next,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount (Rs.)',
+                        ),
+                        validator: (value) =>
+                            (parseMoneyCents(value ?? '') ?? 0) <= 0
+                            ? 'Enter a positive amount'
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        onSaved: (value) => reason = value?.trim(),
+                        maxLength: 120,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => submit(),
+                        decoration: const InputDecoration(
+                          labelText: 'Reason (required)',
+                        ),
+                        validator: (value) => (value ?? '').trim().isEmpty
+                            ? 'Enter a reason for the audit trail'
+                            : null,
+                      ),
+                      const Text(
+                        'Already recorded as an expense, income or supplier payment? Do not record the same cash movement again.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF99A69B),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          actionsOverflowDirection: VerticalDirection.up,
-          actionsOverflowAlignment: OverflowBarAlignment.end,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(onPressed: submit, child: const Text('Record')),
-          ],
-        );
-      },
+            actionsOverflowDirection: VerticalDirection.up,
+            actionsOverflowAlignment: OverflowBarAlignment.end,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(onPressed: submit, child: const Text('Record')),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -817,7 +947,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                 ),
                 const SizedBox(height: 5),
                 const Text(
-                  'Manual cash paid in and paid out, with the recorded reason and time.',
+                  'Manual cash paid in and paid out, with reason, time and linked Accounts entries.',
                   style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
                 ),
                 const SizedBox(height: 14),
@@ -854,6 +984,16 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                                   ),
                                 ),
                                 Text(movement.reason),
+                                if (movement.financeEntryId != null)
+                                  Text(
+                                    movement.type == 'paid_in'
+                                        ? 'Linked to Income & Expenses · Income'
+                                        : 'Linked to Income & Expenses · Expense',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.posGreen,
+                                    ),
+                                  ),
                                 Text(
                                   _dateTime(movement.createdAt),
                                   style: const TextStyle(

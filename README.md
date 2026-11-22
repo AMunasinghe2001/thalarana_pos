@@ -381,11 +381,20 @@ access; use staff-only policies in production. No remote SQL was applied here.
 **Cash Drawer** on POS opens a compact cashier dialog without an Admin PIN.
 The cashier enters the counted opening float or closing cash. The Admin Cash
 Drawer page shows shift totals, cash movement controls, recent paid-in/out
-history with reasons and timestamps, and earlier shift tallies. The shared
+history with reasons, timestamps and linked accounting entries, and earlier shift tallies. The shared
 Today/week/month/year/custom date controls filter both histories by Sri Lanka
 date (movement time or shift opening time). Use **Show older** to load more
-within the selected range. Manual paid-out movements should not duplicate
-cash expenses or supplier payments, which have their own accounting histories.
+within the selected range. For **Cash paid in/out**, choose **Cash transfer only**
+when moving existing money between the drawer and another location (for example,
+a bank deposit or float). Choose **Other income + cash in** or **Expense + cash
+out** and an active finance category when this is a new business receipt or
+cost. The reason is also saved as the linked Income & Expenses note. A linked
+cash expense counts once in the expected drawer balance; its finance entry
+remains visible in the accounts history and business reports. Do not separately
+record an expense, income or supplier payment already entered elsewhere.
+Supplier payments and ordinary cash expenses affect the drawer automatically.
+Linked account entries cannot be voided on their own while their physical drawer
+movement remains recorded.
 The Admin Dashboard's Today filter shows daily sales; the separate Daily sales
 page is no longer in navigation.
 Cash expenses now ask for a payment method; only cash expenses affect the drawer.
@@ -394,8 +403,12 @@ with no payment method are intentionally excluded from drawer reconciliation.
 
 Apply `supabase/cashier_shifts.sql` after `business_accounts.sql`,
 `finance_categories.sql`, `suppliers.sql`, and the latest checkout/order sync
-migrations. Then apply `supabase/cashier_shift_once_per_day.sql`. It allows only
-one shift opening per Asia/Colombo calendar day, even after closing. Existing
+migrations. Then apply `supabase/cashier_shift_once_per_day.sql` and
+`supabase/cash_drawer_finance_link.sql`, in that order. The latter adds an atomic,
+retry-safe cash movement with an optional finance entry, and excludes linked
+expenses from the separate cash-expense subtotal to prevent double subtraction.
+The one-per-day migration allows only one shift opening per Asia/Colombo calendar
+day, even after closing. Existing
 duplicate-day shifts remain in history but cannot be reopened on that day.
 For this login-bypassed development app, also apply
 `supabase/cashier_shifts_access_development.sql`. It grants public-key callers

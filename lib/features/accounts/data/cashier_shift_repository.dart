@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../../core/data/app_data_sync.dart';
 import 'business_report.dart';
 
@@ -67,11 +68,13 @@ class CashDrawerMovement {
     required this.amountCents,
     required this.reason,
     required this.createdAt,
+    this.financeEntryId,
   });
 
   final String id, shiftId, type, reason;
   final int amountCents;
   final DateTime createdAt;
+  final String? financeEntryId;
 
   factory CashDrawerMovement.fromJson(Map<String, dynamic> json) =>
       CashDrawerMovement(
@@ -81,6 +84,7 @@ class CashDrawerMovement {
         amountCents: (json['amount_cents'] as num).toInt(),
         reason: json['reason'] as String,
         createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
+        financeEntryId: json['finance_entry_id'] as String?,
       );
 }
 
@@ -102,7 +106,7 @@ class CashierShiftRepository {
     var query = client
         .from('cash_drawer_movements')
         .select(
-          'id, shift_id, movement_type, amount_cents, reason, created_at',
+          'id, shift_id, movement_type, amount_cents, reason, created_at, finance_entry_id',
         );
     if (bounds != null) {
       query = query.gte('created_at', bounds.$1).lt('created_at', bounds.$2);
@@ -172,16 +176,20 @@ class CashierShiftRepository {
     required String type,
     required int cents,
     required String reason,
+    String? financeCategory,
+    String? requestId,
   }) async {
     await client.rpc(
-      'record_cash_drawer_movement',
+      'record_cash_drawer_transaction',
       params: {
         'p_movement_type': type,
         'p_amount_cents': cents,
         'p_reason': reason.trim(),
+        'p_finance_category': financeCategory,
+        'p_request_id': requestId ?? const Uuid().v4(),
       },
     );
-    AppDataSync.changed({AppDataArea.shifts});
+    AppDataSync.changed({AppDataArea.shifts, AppDataArea.accounts});
   }
 }
 
@@ -190,7 +198,7 @@ String shiftError(Object error) {
     if (error.code == 'PGRST202' ||
         error.code == '42P01' ||
         error.code == '42703') {
-      return 'Shift setup is missing. Apply supabase/cashier_shifts.sql and its development access script.';
+      return 'Shift setup is missing. Apply supabase/cashier_shifts.sql, cash_drawer_finance_link.sql and their development access scripts.';
     }
     if (error.code == '23505') {
       return error.message.contains('cashier_shifts_one_business_day_idx')
