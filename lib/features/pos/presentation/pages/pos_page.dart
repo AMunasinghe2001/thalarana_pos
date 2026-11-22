@@ -12,7 +12,7 @@ import '../../data/repositories/offline_order_store.dart';
 import '../bloc/cart_cubit.dart';
 import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
-import '../../../accounts/presentation/daily_summary_page.dart';
+import '../../../accounts/presentation/cash_drawer_page.dart';
 import '../../../admin/presentation/admin_home_page.dart';
 import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
@@ -219,6 +219,7 @@ class _PosPageState extends State<PosPage> {
         (_issuedNumber != null && !_editingIssued)) {
       return;
     }
+    final wasCorrection = _editingIssued;
     setState(() => _checkingOut = true);
     try {
       final clientOrderId = const Uuid().v4();
@@ -303,6 +304,14 @@ class _PosPageState extends State<PosPage> {
         _editingIssued = false;
       });
       await _load();
+      String? drawerWarning;
+      if (!offlineReceipt && !wasCorrection && _payment == 'cash') {
+        try {
+          if (await _printer.isConnected) await _printer.openCashDrawer();
+        } catch (error) {
+          drawerWarning = ' Cash drawer did not open: $error';
+        }
+      }
       try {
         final receipt = offlineReceipt
             ? _issuedReceipt!
@@ -315,18 +324,18 @@ class _PosPageState extends State<PosPage> {
           _message(
             offlineReceipt
                 ? 'Offline bill ${receipt.order.displayNumber} saved on this tablet and printed. It will sync when the internet returns.'
-                : 'Bill #$number saved; receipt sent to printer.',
+                : 'Bill #$number saved; receipt sent to printer.${drawerWarning ?? ''}',
           );
         } else {
           _message(
             offlineReceipt
                 ? 'Offline bill ${receipt.order.displayNumber} is saved on this tablet and will sync when online. Printer is not connected.'
-                : 'Bill #$number saved. Connect a printer later to reprint it from Order History.',
+                : 'Bill #$number saved. Connect a printer later to reprint it from Order History.${drawerWarning ?? ''}',
           );
         }
       } catch (e) {
         _message(
-          'Bill #$number saved. Printing is optional; check printer or reprint from Order History. ${e is PostgrestException ? historyError(e) : ''}',
+          'Bill #$number saved. Printing is optional; check printer or reprint from Order History. ${e is PostgrestException ? historyError(e) : ''}${drawerWarning ?? ''}',
         );
       }
     } catch (e) {
@@ -647,9 +656,11 @@ class _PosPageState extends State<PosPage> {
     }
     _cashDrawerNavigationPending = true;
     try {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const DailySummaryPage()));
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => const CashDrawerPage(dialog: true),
+      );
     } finally {
       _cashDrawerNavigationPending = false;
     }

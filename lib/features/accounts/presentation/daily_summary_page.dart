@@ -10,13 +10,20 @@ import 'daily_summary_cubit.dart';
 import 'daily_summary_dashboard.dart';
 
 class DailySummaryPage extends StatefulWidget {
-  const DailySummaryPage({super.key, this.repository});
+  const DailySummaryPage({
+    super.key,
+    this.repository,
+    this.embedded = false,
+    this.navigation,
+  });
   final DailySummaryRepository? repository;
+  final bool embedded;
+  final Widget? navigation;
   @override
-  State<DailySummaryPage> createState() => _DailySummaryPageState();
+  State<DailySummaryPage> createState() => DailySummaryPageState();
 }
 
-class _DailySummaryPageState extends State<DailySummaryPage> {
+class DailySummaryPageState extends State<DailySummaryPage> {
   late final AppAutoRefresh _autoRefresh;
   late final _cubit = DailySummaryCubit(
     widget.repository ?? DailySummaryRepository(Supabase.instance.client),
@@ -40,6 +47,8 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
     super.dispose();
   }
 
+  Future<void> refresh() => _cubit.load(null, true);
+
   Future<void> _pick(BuildContext context) async {
     final selected = await showPosDatePicker(
       context: context,
@@ -58,28 +67,36 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
       builder: (context) => BlocBuilder<DailySummaryCubit, DailySummaryState>(
         bloc: _cubit,
         builder: (_, state) => Scaffold(
-          appBar: AppBar(
-            title: const Text(
-              'CASH DRAWER',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1,
-              ),
-            ),
-            actions: [
-              IconButton(
-                tooltip: 'Refresh daily summary',
-                onPressed: state.loading ? null : () => _cubit.load(null, true),
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
+          appBar: widget.embedded
+              ? null
+              : AppBar(
+                  title: const Text(
+                    'DAILY SALES SUMMARY',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Refresh daily summary',
+                      onPressed: state.loading
+                          ? null
+                          : () => _cubit.load(null, true),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                ),
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.navigation != null) ...[
+                  widget.navigation!,
+                  const SizedBox(height: 16),
+                ],
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
@@ -90,7 +107,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Daily cash drawer summary',
+                          'Daily sales summary',
                           style: TextStyle(
                             fontSize: 25,
                             fontWeight: FontWeight.w800,

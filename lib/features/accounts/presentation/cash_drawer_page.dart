@@ -1,0 +1,821 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/data/app_data_sync.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../pos/data/repositories/offline_order_store.dart';
+import '../../printer/data/printer_service.dart';
+import '../../printer/presentation/printer_setup_dialog.dart';
+import '../data/business_report.dart';
+import '../data/cashier_shift_repository.dart';
+
+class CashDrawerPage extends StatefulWidget {
+  const CashDrawerPage({
+    super.key,
+    this.repository,
+    this.adminView = false,
+    this.embedded = false,
+    this.dialog = false,
+    this.navigation,
+  });
+  final CashierShiftRepository? repository;
+
+  /// Admins can inspect the tally and record cash movements. Cashiers only
+  /// see the open/close actions and enter the amount being counted.
+  final bool adminView;
+  final bool embedded;
+  final bool dialog;
+  final Widget? navigation;
+
+  @override
+  State<CashDrawerPage> createState() => CashDrawerPageState();
+}
+
+class CashDrawerPageState extends State<CashDrawerPage> {
+  late final CashierShiftRepository _repository =
+      widget.repository ?? CashierShiftRepository(Supabase.instance.client);
+  late final PrinterService _printer = PrinterService();
+  late final OfflineOrderStore _offlineOrders = OfflineOrderStore();
+  late final AppAutoRefresh _autoRefresh;
+  CashierShift? _shift;
+  int _pendingBills = 0;
+  bool _loading = true, _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {
+        AppDataArea.shifts,
+        AppDataArea.orders,
+        AppDataArea.accounts,
+        AppDataArea.suppliers,
+      },
+      refresh: () => _load(preserve: true),
+      canRefresh: () => mounted,
+      canPoll: () => mounted && !_loading && !_busy,
+    );
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _autoRefresh.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh() => _load();
+
+  Future<void> _load({bool preserve = false}) async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      if (!preserve) _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        _repository.current(),
+        _offlineOrders.pending(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _shift = results[0] as CashierShift?;
+        _pendingBills = (results[1] as List).length;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = shiftError(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _openShift(BuildContext pageContext) async {
+    final cents = await _amountDialog(
+      pageContext: pageContext,
+      title: 'Open cash shift',
+      message: 'Count the cash float placed in the drawer before service.',
+      amountLabel: 'Opening cash (Rs.)',
+      allowZero: true,
+    );
+    if (cents == null || !mounted) return;
+    if (_pendingBills > 0) {
+      _toast('Sync the $_pendingBills offline bill(s) before opening a shift.');
+      return;
+    }
+    final saved = await _perform(() => _repository.open(cents));
+    if (saved && widget.dialog && pageContext.mounted) {
+      Navigator.of(pageContext).pop();
+    }
+  }
+
+  Future<void> _closeShift(BuildContext pageContext) async {
+    final cents = await _amountDialog(
+      pageContext: pageContext,
+      title: 'Close cash shift',
+      message:
+          'Count the cash currently in the drawer. This saves the tally and variance.',
+      amountLabel: 'Actual cash counted (Rs.)',
+      allowZero: true,
+    );
+    if (cents == null || !mounted) return;
+    if (_pendingBills > 0) {
+      _toast(
+        'Sync the $_pendingBills offline bill(s) before closing this shift.',
+      );
+      return;
+    }
+    final saved = await _perform(() async {
+      await _repository.close(cents);
+    });
+    if (saved && widget.dialog && pageContext.mounted) {
+      Navigator.of(pageContext).pop();
+    }
+  }
+
+  Future<void> _movement(BuildContext pageContext, String type) async {
+    final result = await _movementDialog(pageContext, type);
+    if (result == null || !mounted) return;
+    await _perform(
+      () => _repository.recordMovement(
+        type: type,
+        cents: result.$1,
+        reason: result.$2,
+      ),
+    );
+  }
+
+  Future<bool> _perform(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      if (!widget.dialog) await _load(preserve: true);
+      return true;
+    } catch (error) {
+      if (mounted) setState(() => _error = shiftError(error));
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<int?> _amountDialog({
+    required BuildContext pageContext,
+    required String title,
+    required String message,
+    required String amountLabel,
+    required bool allowZero,
+  }) {
+    final form = GlobalKey<FormState>();
+    int? cents;
+    return showDialog<int>(
+      context: pageContext,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        void submit() {
+          final state = form.currentState;
+          if (ModalRoute.of(dialogContext)?.isCurrent != true ||
+              state == null ||
+              !state.validate()) {
+            return;
+          }
+          state.save();
+          Navigator.pop(dialogContext, cents);
+        }
+
+        return AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Form(
+                key: form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(message),
+                    const SizedBox(height: 18),
+                    TextFormField(
+                      onSaved: (value) => cents = parseMoneyCents(value ?? ''),
+                      autofocus: true,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => submit(),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(labelText: amountLabel),
+                      validator: (value) {
+                        final cents = parseMoneyCents(value ?? '');
+                        if (cents == null || cents < (allowZero ? 0 : 1)) {
+                          return 'Enter a valid amount';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actionsOverflowDirection: VerticalDirection.up,
+          actionsOverflowAlignment: OverflowBarAlignment.end,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: submit, child: const Text('Continue')),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<(int, String)?> _movementDialog(
+    BuildContext pageContext,
+    String type,
+  ) {
+    final form = GlobalKey<FormState>();
+    int? cents;
+    String? reason;
+    return showDialog<(int, String)>(
+      context: pageContext,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        void submit() {
+          final state = form.currentState;
+          if (ModalRoute.of(dialogContext)?.isCurrent != true ||
+              state == null ||
+              !state.validate()) {
+            return;
+          }
+          state.save();
+          Navigator.pop(dialogContext, (cents!, reason!));
+        }
+
+        return AlertDialog(
+          title: Text(type == 'paid_in' ? 'Cash paid in' : 'Cash paid out'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Form(
+                key: form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      type == 'paid_in'
+                          ? 'Record cash added to the drawer outside of sales.'
+                          : 'Record cash removed for a reason not already entered as an expense or supplier payment.',
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      onSaved: (value) => cents = parseMoneyCents(value ?? ''),
+                      textInputAction: TextInputAction.next,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Amount (Rs.)',
+                      ),
+                      validator: (value) =>
+                          (parseMoneyCents(value ?? '') ?? 0) <= 0
+                          ? 'Enter a positive amount'
+                          : null,
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      onSaved: (value) => reason = value?.trim(),
+                      maxLength: 120,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => submit(),
+                      decoration: const InputDecoration(
+                        labelText: 'Reason (required)',
+                      ),
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? 'Enter a reason for the audit trail'
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actionsOverflowDirection: VerticalDirection.up,
+          actionsOverflowAlignment: OverflowBarAlignment.end,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: submit, child: const Text('Record')),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _openPhysicalDrawer() async {
+    try {
+      if (!await _printer.isConnected) {
+        if (mounted) await showPrinterSetupDialog(context, _printer);
+      }
+      if (!await _printer.isConnected) return;
+      await _printer.openCashDrawer();
+      if (mounted) _toast('Cash drawer pulse sent to the connected printer.');
+    } catch (error) {
+      if (mounted) _toast('Could not open the physical drawer: $error');
+    }
+  }
+
+  void _toast(String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.pos,
+    child: Builder(
+      builder: (pageContext) => widget.dialog
+          ? _cashierDialog(pageContext)
+          : Scaffold(
+              appBar: widget.embedded
+                  ? null
+                  : AppBar(
+                      title: const Text(
+                        'CASH DRAWER',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                      actions: [
+                        IconButton(
+                          tooltip: 'Refresh shift',
+                          onPressed: _loading ? null : () => _load(),
+                          icon: const Icon(Icons.refresh),
+                        ),
+                      ],
+                    ),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Shift & cash drawer',
+                          style: TextStyle(
+                            fontSize: 27,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          widget.adminView
+                              ? 'Review shift totals and cash movements, or record a counted open/close amount.'
+                              : 'Enter the counted opening float to start service, then enter the drawer count when closing.',
+                          style: TextStyle(color: Color(0xFF99A69B)),
+                        ),
+                        const SizedBox(height: 18),
+                        if (widget.navigation != null) ...[
+                          widget.navigation!,
+                          const SizedBox(height: 16),
+                        ],
+                        if (_pendingBills > 0)
+                          _notice(
+                            '$_pendingBills offline bill(s) are waiting to sync. Sync them before opening or closing a shift so cash is counted in the right shift.',
+                            Colors.orangeAccent,
+                          ),
+                        if (_error != null) _notice(_error!, Colors.redAccent),
+                        if (_loading && _shift == null)
+                          const Padding(
+                            padding: EdgeInsets.all(56),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_shift == null || !_shift!.isOpen)
+                          _closedPanel(pageContext)
+                        else if (_shift!.isOpen)
+                          _openPanel(_shift!, pageContext),
+                        if (widget.adminView &&
+                            _shift != null &&
+                            !_shift!.isOpen) ...[
+                          _closedSummary(_shift!),
+                          const SizedBox(height: 14),
+                          _closedPanel(pageContext),
+                        ],
+                        if (widget.adminView) ...[
+                          const SizedBox(height: 20),
+                          const Text(
+                            'Expected cash = opening float + cash sales + cash paid in − cash paid out − cash expenses − cash supplier payments.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: Color(0xFF99A69B),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        if (widget.adminView)
+                          const Text(
+                            'Only cash movements affect the drawer. Card and bank payments are excluded. Older manual expenses without a payment method are not included in cash calculations.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: Color(0xFF99A69B),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+    ),
+  );
+
+  Widget _cashierDialog(BuildContext pageContext) => Dialog(
+    backgroundColor: AppTheme.posPanel,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: 520,
+        maxHeight: MediaQuery.sizeOf(pageContext).height * .85,
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.point_of_sale, color: AppTheme.posGreen),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Cash shift',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(pageContext).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _shift?.isOpen == true
+                  ? 'Count the cash in the drawer when service ends.'
+                  : 'Enter the counted opening cash to start service.',
+              style: const TextStyle(color: Color(0xFF99A69B)),
+            ),
+            const SizedBox(height: 20),
+            if (_pendingBills > 0)
+              _notice(
+                'Sync $_pendingBills pending offline bill(s) before changing the shift.',
+                Colors.orangeAccent,
+              ),
+            if (_error != null) _notice(_error!, Colors.redAccent),
+            if (_loading && _shift == null)
+              const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_shift?.isOpen == true)
+              FilledButton.icon(
+                onPressed: _busy || _pendingBills > 0
+                    ? null
+                    : () => _closeShift(pageContext),
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Close shift · enter counted cash'),
+              )
+            else
+              FilledButton.icon(
+                onPressed: _busy || _pendingBills > 0
+                    ? null
+                    : () => _openShift(pageContext),
+                icon: const Icon(Icons.lock_open),
+                label: const Text('Open shift · enter opening cash'),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _closedPanel(BuildContext pageContext) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.point_of_sale, color: AppTheme.posGreen, size: 34),
+          const SizedBox(height: 12),
+          const Text(
+            'No shift is open',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.adminView
+                ? 'Count the opening cash before starting service. Card and bank transactions are not part of the physical drawer.'
+                : 'Enter the counted opening float to start taking orders.',
+            style: TextStyle(color: Color(0xFF99A69B)),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              FilledButton.icon(
+                onPressed: _busy || _pendingBills > 0
+                    ? null
+                    : () => _openShift(pageContext),
+                icon: const Icon(Icons.lock_open),
+                label: Text(_busy ? 'Saving…' : 'Open shift'),
+              ),
+              if (widget.adminView)
+                OutlinedButton.icon(
+                  onPressed: _openPhysicalDrawer,
+                  icon: const Icon(Icons.point_of_sale),
+                  label: const Text('Open physical drawer'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _openPanel(CashierShift shift, BuildContext pageContext) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.lock_open, color: AppTheme.posGreen),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'SHIFT IN PROGRESS',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Opened ${_dateTime(shift.openedAt)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF99A69B),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  if (widget.adminView)
+                    _metric(
+                      'Opening cash',
+                      shift.openingCents,
+                      Icons.savings_outlined,
+                      Colors.lightBlueAccent,
+                    ),
+                  if (widget.adminView)
+                    _metric(
+                      'Cash sales',
+                      shift.cashSalesCents,
+                      Icons.payments_outlined,
+                      AppTheme.posGreen,
+                    ),
+                  if (widget.adminView)
+                    _metric(
+                      'Cash paid in',
+                      shift.paidInCents,
+                      Icons.add_circle_outline,
+                      AppTheme.posGreen,
+                    ),
+                  if (widget.adminView)
+                    _metric(
+                      'Cash paid out',
+                      shift.paidOutCents,
+                      Icons.remove_circle_outline,
+                      Colors.orangeAccent,
+                    ),
+                  if (widget.adminView)
+                    _metric(
+                      'Cash expenses',
+                      shift.expenseCashOutCents,
+                      Icons.receipt_long_outlined,
+                      Colors.orangeAccent,
+                    ),
+                  if (widget.adminView)
+                    _metric(
+                      'Supplier cash paid',
+                      shift.supplierCashOutCents,
+                      Icons.storefront_outlined,
+                      Colors.orangeAccent,
+                    ),
+                ],
+              ),
+              if (widget.adminView) const SizedBox(height: 20),
+              if (widget.adminView)
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF26352D),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Expected cash in drawer',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        _money(shift.expectedCents),
+                        style: const TextStyle(
+                          fontSize: 25,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.posGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (widget.adminView) const SizedBox(height: 8),
+              if (widget.adminView)
+                Text(
+                  '${shift.orderCount} cash sale(s) in this shift',
+                  style: const TextStyle(color: Color(0xFF99A69B)),
+                ),
+              if (widget.adminView) const SizedBox(height: 18),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  if (widget.adminView)
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _movement(pageContext, 'paid_in'),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Cash paid in'),
+                    ),
+                  if (widget.adminView)
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _movement(pageContext, 'paid_out'),
+                      icon: const Icon(Icons.remove),
+                      label: const Text('Cash paid out'),
+                    ),
+                  if (widget.adminView)
+                    OutlinedButton.icon(
+                      onPressed: _openPhysicalDrawer,
+                      icon: const Icon(Icons.point_of_sale),
+                      label: const Text('Open physical drawer'),
+                    ),
+                  FilledButton.icon(
+                    onPressed: _busy || _pendingBills > 0
+                        ? null
+                        : () => _closeShift(pageContext),
+                    icon: const Icon(Icons.lock_outline),
+                    label: Text(_busy ? 'Saving…' : 'Close shift & tally'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _closedSummary(CashierShift shift) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Last shift tally',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          _summaryRow('Opening cash', shift.openingCents),
+          _summaryRow('Expected cash', shift.expectedCents),
+          _summaryRow('Actual cash counted', shift.actualCents ?? 0),
+          const Divider(height: 22),
+          _summaryRow(
+            'Over / (short)',
+            shift.varianceCents ?? 0,
+            highlight: true,
+          ),
+          if (shift.closedAt != null)
+            Text(
+              'Closed ${_dateTime(shift.closedAt!)}',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _metric(
+    String label,
+    int cents,
+    IconData icon,
+    Color color,
+  ) => SizedBox(
+    width: 170,
+    child: Card(
+      color: const Color(0xFF18221D),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _money(cents),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _summaryRow(String label, int cents, {bool highlight = false}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Expanded(child: Text(label)),
+            Text(
+              _money(cents),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: highlight
+                    ? (cents < 0 ? Colors.orangeAccent : AppTheme.posGreen)
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _notice(String text, Color color) => Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.info_outline, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(text, style: TextStyle(color: color)),
+        ),
+      ],
+    ),
+  );
+
+  String _money(int cents) => 'Rs. ${(cents / 100).toStringAsFixed(2)}';
+  String _dateTime(DateTime date) =>
+      '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+}

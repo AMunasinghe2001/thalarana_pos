@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 /// Signals successful local writes. Visible screens also poll so changes made
 /// on another tablet appear without requiring Supabase Realtime publication.
-enum AppDataArea { orders, menu, accounts, suppliers }
+enum AppDataArea { orders, menu, accounts, suppliers, shifts }
 
 class AppDataSync {
   AppDataSync._();

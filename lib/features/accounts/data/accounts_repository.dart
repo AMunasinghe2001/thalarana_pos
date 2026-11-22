@@ -100,6 +100,26 @@ class AccountsRepository {
     required String category,
     required String note,
   }) async {
+    await addWithPaymentMethod(
+      requestId: requestId,
+      date: date,
+      type: type,
+      cents: cents,
+      category: category,
+      note: note,
+      paymentMethod: 'other',
+    );
+  }
+
+  Future<void> addWithPaymentMethod({
+    required String requestId,
+    required DateTime date,
+    required String type,
+    required int cents,
+    required String category,
+    required String note,
+    required String paymentMethod,
+  }) async {
     await client.rpc(
       'add_finance_entry',
       params: {
@@ -109,6 +129,7 @@ class AccountsRepository {
         'p_amount_cents': cents,
         'p_category': category.trim(),
         'p_note': note.trim(),
+        'p_payment_method': paymentMethod,
       },
     );
     AppDataSync.changed({AppDataArea.accounts});

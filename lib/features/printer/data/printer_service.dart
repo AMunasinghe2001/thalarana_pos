@@ -31,6 +31,16 @@ class PrinterService {
   Future<void> disconnect() async => _printer.disconnect();
   Future<bool> get isConnected async => await _printer.isConnected ?? false;
 
+  /// Pulses the printer's drawer kick on pin 2. The drawer must be wired to
+  /// the printer and support this pulse; Bluetooth receipt printing alone
+  /// does not prove that the physical drawer is connected.
+  Future<void> openCashDrawer() async {
+    if (!await isConnected) {
+      throw StateError('Connect the receipt printer first.');
+    }
+    await _printer.drawerPin2();
+  }
+
   Future<void> printReceipt({
     required int orderNumber,
     String? orderLabel,

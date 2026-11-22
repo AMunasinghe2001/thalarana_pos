@@ -378,12 +378,29 @@ SELECT grants/RLS still apply. For the login-bypassed development build, the
 orders report-read policy in `business_accounts_access_development.sql` supplies
 access; use staff-only policies in production. No remote SQL was applied here.
 
-**Cash Drawer** opens the cashier's daily summary directly without a PIN. Select
-a business date, use previous/next arrows, press Today to return to the current
-day, or Refresh for new orders. The separate **Admin** navbar action requires a
-PIN and opens the Admin Dashboard, with Income & Expenses, Order History and
-Inventory & Menu navigation. The
-cash drawer has no link into the admin page. The old Reports label is removed.
+**Cash Drawer** opens the shift screen without an Admin PIN. Open a shift with
+the counted opening float, record any cash paid in/out with a reason, and close
+with the physical cash count to save expected cash and over/short variance.
+The screen shows cash sales, cash expenses, cash supplier payments, and drawer
+movements. Its **Daily sales** action still opens the historical cashier summary.
+Cash expenses now ask for a payment method; only cash expenses affect the drawer.
+Supplier payments are already classified by payment method. Older manual expenses
+with no payment method are intentionally excluded from drawer reconciliation.
+
+Apply `supabase/cashier_shifts.sql` after `business_accounts.sql`,
+`finance_categories.sql`, `suppliers.sql`, and the latest checkout/order sync
+migrations. For this login-bypassed development app, also apply
+`supabase/cashier_shifts_access_development.sql`. It grants public-key callers
+cashier-shift access and must be replaced with staff-authenticated policies
+before production. The SQL migrations are local files and have not been applied
+to the connected Supabase project in this workspace.
+
+Offline bills remain available, but a shift cannot be opened or closed while
+unsynced local bills exist; sync them first so they are attributed to the right
+shift. Cash payment checkout sends the printer's drawer-pin-2 pulse when a
+printer is connected. The receipt printer must physically support and be wired
+to a cash drawer; hardware behavior still needs testing on the actual tablet and
+printer. The separate **Admin** navbar action remains PIN protected.
 
 The cream grand-total panel, orange accents and dark-green cards show cash,
 card, bank-transfer sales, completed order count, and takeaway/dining/party counts

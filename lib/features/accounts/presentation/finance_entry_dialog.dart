@@ -27,6 +27,7 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
   String? _categoryId;
+  String _paymentMethod = 'cash';
   DateTime _date = BusinessDate.today();
   bool _saving = false;
   String? _error;
@@ -44,16 +45,29 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
       _error = null;
     });
     try {
-      await widget.repository.add(
-        requestId: _requestId,
-        date: _date,
-        type: widget.type,
-        cents: parseMoneyCents(_amount.text)!,
-        category: widget.categories
-            .firstWhere((category) => category.id == _categoryId)
-            .name,
-        note: _note.text,
-      );
+      final categoryName = widget.categories
+          .firstWhere((category) => category.id == _categoryId)
+          .name;
+      if (widget.type == 'expense') {
+        await widget.repository.addWithPaymentMethod(
+          requestId: _requestId,
+          date: _date,
+          type: widget.type,
+          cents: parseMoneyCents(_amount.text)!,
+          category: categoryName,
+          note: _note.text,
+          paymentMethod: _paymentMethod,
+        );
+      } else {
+        await widget.repository.add(
+          requestId: _requestId,
+          date: _date,
+          type: widget.type,
+          cents: parseMoneyCents(_amount.text)!,
+          category: categoryName,
+          note: _note.text,
+        );
+      }
       widget.onSaved();
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -143,6 +157,33 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
                   validator: (value) =>
                       value == null ? 'Select a category' : null,
                 ),
+                if (widget.type == 'expense') ...[
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    initialValue: _paymentMethod,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Paid using',
+                      prefixIcon: Icon(Icons.payments_outlined),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                      DropdownMenuItem(value: 'card', child: Text('Card')),
+                      DropdownMenuItem(
+                        value: 'bank_transfer',
+                        child: Text('Bank transfer'),
+                      ),
+                      DropdownMenuItem(value: 'other', child: Text('Other')),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() => _paymentMethod = value);
+                            }
+                          },
+                  ),
+                ],
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _note,
