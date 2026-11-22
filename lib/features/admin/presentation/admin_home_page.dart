@@ -18,7 +18,6 @@ import 'audit_log_page.dart';
 import '../../suppliers/data/supplier_repository.dart';
 import '../../suppliers/presentation/suppliers_page.dart';
 import '../../accounts/presentation/cash_drawer_page.dart';
-import '../../accounts/presentation/daily_summary_page.dart';
 
 /// Opened through the POS PIN gate; leaving for POS ends the admin visit.
 class AdminHomePage extends StatefulWidget {
@@ -66,14 +65,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _suppliers = false, _suppliersOpened = false;
   bool _audit = false, _auditOpened = false;
   bool _cashDrawer = false, _cashDrawerOpened = false;
-  bool _dailySales = false, _dailySalesOpened = false;
   bool _auditStockOnly = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
   final _historyKey = GlobalKey<OrderHistoryPageState>();
   final _suppliersKey = GlobalKey<SuppliersPageState>();
   final _auditKey = GlobalKey<AuditLogPageState>();
   final _cashDrawerKey = GlobalKey<CashDrawerPageState>();
-  final _dailySalesKey = GlobalKey<DailySummaryPageState>();
   final _financeCategoriesKey = GlobalKey<FinanceCategoriesPageState>();
   @override
   void initState() {
@@ -88,7 +85,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_suppliers &&
           !_audit &&
           !_cashDrawer &&
-          !_dailySales &&
           !_financeCategories,
       canPoll: () =>
           mounted &&
@@ -99,7 +95,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_suppliers &&
           !_audit &&
           !_cashDrawer &&
-          !_dailySales &&
           !_financeCategories,
     );
     _finance = widget.initialFinance;
@@ -189,7 +184,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _suppliers = false;
       _audit = true;
       _cashDrawer = false;
-      _dailySales = false;
       _auditOpened = true;
       _auditStockOnly = stockOnly;
     });
@@ -208,8 +202,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Audit log'
       : _cashDrawer
       ? label == 'Cash drawer'
-      : _dailySales
-      ? label == 'Daily sales'
       : _finance
       ? label == 'Income & Expenses' ||
             (_financeCategories && label == 'Manage categories')
@@ -230,7 +222,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ('Suppliers', Icons.storefront_outlined, null),
       ('Audit log', Icons.fact_check_outlined, null),
       ('Cash drawer', Icons.point_of_sale_outlined, null),
-      ('Daily sales', Icons.analytics_outlined, null),
     ];
     final buttons = entries
         .map(
@@ -270,8 +261,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _financeCategories ||
                       _suppliers ||
                       _audit ||
-                      _cashDrawer ||
-                      _dailySales;
+                      _cashDrawer;
                   setState(() {
                     _finance = false;
                     _financeCategories = false;
@@ -280,7 +270,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _suppliers = false;
                     _audit = false;
                     _cashDrawer = false;
-                    _dailySales = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Income & Expenses' &&
@@ -292,8 +281,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _inventory ||
                       _suppliers ||
                       _audit ||
-                      _cashDrawer ||
-                      _dailySales;
+                      _cashDrawer;
                   setState(() {
                     _finance = true;
                     _financeCategories = false;
@@ -302,7 +290,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _suppliers = false;
                     _audit = false;
                     _cashDrawer = false;
-                    _dailySales = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
@@ -313,7 +300,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _suppliers = false;
                     _audit = false;
                     _cashDrawer = false;
-                    _dailySales = false;
                     _history = true;
                     _historyOpened = true;
                   });
@@ -326,7 +312,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _suppliers = false;
                     _audit = false;
                     _cashDrawer = false;
-                    _dailySales = false;
                     _inventory = true;
                     _inventoryOpened = true;
                   });
@@ -339,7 +324,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _inventory = false;
                     _audit = false;
                     _cashDrawer = false;
-                    _dailySales = false;
                     _suppliers = true;
                     _suppliersOpened = true;
                   });
@@ -353,7 +337,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _suppliers = false;
                     _audit = false;
                     _cashDrawer = false;
-                    _dailySales = false;
                   });
                   _financeCategoriesKey.currentState?.refresh();
                 } else if (entry.$1 == 'Audit log') {
@@ -367,22 +350,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _suppliers = false;
                     _audit = false;
                     _cashDrawer = true;
-                    _dailySales = false;
                     _cashDrawerOpened = true;
                   });
-                } else if (entry.$1 == 'Daily sales') {
-                  setState(() {
-                    _finance = false;
-                    _financeCategories = false;
-                    _history = false;
-                    _inventory = false;
-                    _suppliers = false;
-                    _audit = false;
-                    _cashDrawer = false;
-                    _dailySales = true;
-                    _dailySalesOpened = true;
-                  });
-                  _dailySalesKey.currentState?.refresh();
                 } else {
                   _open(entry.$3!);
                 }
@@ -435,8 +404,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           ? 'ADMIN · INVENTORY & MENU'
                           : _cashDrawer
                           ? 'ADMIN · CASH DRAWER'
-                          : _dailySales
-                          ? 'ADMIN · DAILY SALES SUMMARY'
                           : _history
                           ? 'ADMIN · ORDER HISTORY'
                           : _financeCategories
@@ -456,9 +423,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ),
               actions: [
                 IconButton(
-                  tooltip: _dailySales
-                      ? 'Refresh daily sales'
-                      : _cashDrawer
+                  tooltip: _cashDrawer
                       ? 'Refresh cash drawer'
                       : _suppliers
                       ? 'Refresh suppliers'
@@ -473,9 +438,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       : _finance
                       ? 'Refresh entries'
                       : 'Refresh dashboard',
-                  onPressed: _dailySales
-                      ? () => _dailySalesKey.currentState?.refresh()
-                      : _cashDrawer
+                  onPressed: _cashDrawer
                       ? () => _cashDrawerKey.currentState?.refresh()
                       : _suppliers
                       ? () => _suppliersKey.currentState?.refresh()
@@ -563,8 +526,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         ? 5
                         : _cashDrawer
                         ? 6
-                        : _dailySales
-                        ? 7
                         : _history
                         ? 1
                         : 0,
@@ -706,14 +667,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         CashDrawerPage(
                           key: _cashDrawerKey,
                           adminView: true,
-                          embedded: true,
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      if (_dailySalesOpened)
-                        DailySummaryPage(
-                          key: _dailySalesKey,
                           embedded: true,
                           navigation: wide ? null : _navigation(compact: true),
                         )
