@@ -24,6 +24,7 @@ class _StockAdjustmentHistoryDialogState
   late final AppAutoRefresh _autoRefresh;
   Timer? _debounce;
   bool _loading = true;
+  bool _hasLoaded = false;
   bool _loadingMore = false;
   bool _hasMore = true;
   String? _error;
@@ -52,7 +53,7 @@ class _StockAdjustmentHistoryDialogState
   Future<void> _reload({bool preserveRows = false}) async {
     final request = ++_request;
     setState(() {
-      _loading = true;
+      _loading = !preserveRows || !_hasLoaded;
       _loadingMore = false;
       if (!preserveRows || _rows.isEmpty) _error = null;
       if (!preserveRows) {
@@ -71,6 +72,7 @@ class _StockAdjustmentHistoryDialogState
           ..clear()
           ..addAll(rows);
         _hasMore = rows.length == _pageSize;
+        _hasLoaded = true;
         _error = null;
       });
     } catch (error) {

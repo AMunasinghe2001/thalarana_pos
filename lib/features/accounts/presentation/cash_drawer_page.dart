@@ -56,6 +56,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
     BusinessDate.today(),
   );
   bool _historyLoading = false;
+  bool _historyLoaded = false;
   String? _historyError;
   int _pendingBills = 0;
   bool _loading = true, _busy = false;
@@ -95,7 +96,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
   Future<void> _load({bool preserve = false}) async {
     if (!mounted) return;
     setState(() {
-      _loading = true;
+      _loading = !preserve;
       if (!preserve) _error = null;
     });
     try {
@@ -129,6 +130,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
       setState(() {
         _movements = results[0] as List<CashDrawerMovement>;
         _recentShifts = results[1] as List<CashierShift>;
+        _historyLoaded = true;
         _historyError = null;
       });
     } catch (error) {
@@ -951,7 +953,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                   style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
                 ),
                 const SizedBox(height: 14),
-                if (_historyLoading && _movements.isEmpty)
+                if (_historyLoading && !_historyLoaded)
                   const Center(child: CircularProgressIndicator())
                 else if (_movements.isEmpty)
                   const Text('No cash movements in this date range.')
@@ -1048,7 +1050,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
-                if (_historyLoading && _recentShifts.isEmpty)
+                if (_historyLoading && !_historyLoaded)
                   const Center(child: CircularProgressIndicator())
                 else if (earlierShifts.isEmpty)
                   const Text('No earlier shifts in this date range.')

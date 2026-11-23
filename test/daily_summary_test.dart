@@ -51,6 +51,23 @@ class DelayedDailyRepository extends DailySummaryRepository {
 }
 
 void main() {
+  test('background daily refresh keeps summary without a loader', () async {
+    final client = SupabaseClient('https://example.supabase.co', 'test-key');
+    final repository = DelayedDailyRepository(client);
+    final cubit = DailySummaryCubit(repository);
+    final first = cubit.load();
+    repository.pending.first.complete(sample(BusinessDate.today()));
+    await first;
+    final previous = cubit.state.summary;
+    final refresh = cubit.load(null, true);
+    expect(cubit.state.loading, isFalse);
+    expect(cubit.state.summary, same(previous));
+    repository.pending.last.complete(sample(BusinessDate.today(), empty: true));
+    await refresh;
+    expect(cubit.state.summary!.orderCount, 0);
+    await cubit.close();
+    await client.dispose();
+  });
   test('both breakdowns reconcile and missing methods default to zero', () {
     final summary = sample(DateTime.utc(2026, 11, 18));
     expect(
@@ -129,7 +146,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.requests.last, today);
     expect(find.text('Sales & Accounts'), findsNothing);
-    expect(find.text('CASH DRAWER'), findsOneWidget);
+    expect(find.text('DAILY SALES SUMMARY'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => client.dispose());

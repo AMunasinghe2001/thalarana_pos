@@ -190,11 +190,7 @@ class DailySummaryPageState extends State<DailySummaryPage> {
                 else if (state.summary != null)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (state.loading)
-                        const LinearProgressIndicator(minHeight: 2),
-                      DailySummaryDashboard(summary: state.summary!),
-                    ],
+                    children: [DailySummaryDashboard(summary: state.summary!)],
                   ),
                 const SizedBox(height: 16),
                 const Text(

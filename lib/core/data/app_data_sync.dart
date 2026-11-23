@@ -36,7 +36,7 @@ class AppAutoRefresh with WidgetsBindingObserver {
       if (changed.intersection(areas).isNotEmpty) _run();
     });
     _timer = Timer.periodic(AppDataSync.pollInterval, (_) {
-      if (canPoll?.call() ?? canRefresh()) refresh();
+      if (_active && (canPoll?.call() ?? canRefresh())) refresh();
     });
     WidgetsBinding.instance.addObserver(this);
   }
@@ -44,6 +44,7 @@ class AppAutoRefresh with WidgetsBindingObserver {
   late final void Function() _run;
   late final StreamSubscription<Set<AppDataArea>> _subscription;
   late final Timer _timer;
+  bool _active = true;
 
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -53,6 +54,7 @@ class AppAutoRefresh with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _run();
+    _active = state == AppLifecycleState.resumed;
+    if (_active) _run();
   }
 }

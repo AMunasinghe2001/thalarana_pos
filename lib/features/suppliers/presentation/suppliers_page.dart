@@ -33,6 +33,7 @@ class SuppliersPageState extends State<SuppliersPage> {
   String? _selectedId;
   bool _loading = true, _loadingPurchases = false, _refreshing = false;
   bool _hasLoadedSuppliers = false;
+  bool _hasLoadedPurchases = false;
   String? _error, _purchaseError;
   int _request = 0;
   ReportPeriod _purchasePeriod = ReportPeriod.month;
@@ -88,12 +89,16 @@ class SuppliersPageState extends State<SuppliersPage> {
         _error = null;
       });
       if (selected == null) {
-        setState(() => _purchases = []);
+        setState(() {
+          _purchases = [];
+          _hasLoadedPurchases = false;
+        });
       } else {
         await _loadPurchases(
           selected,
           request: request,
-          preserveExisting: keepSelection && selectId == null,
+          preserveExisting:
+              keepSelection && selectId == null && selected == requestedId,
         );
       }
     } catch (error) {
@@ -125,9 +130,12 @@ class SuppliersPageState extends State<SuppliersPage> {
   }) async {
     final currentRequest = request ?? ++_request;
     setState(() {
-      _loadingPurchases = true;
+      _loadingPurchases = !preserveExisting || !_hasLoadedPurchases;
       _purchaseError = null;
-      if (!preserveExisting) _purchases = [];
+      if (!preserveExisting) {
+        _purchases = [];
+        _hasLoadedPurchases = false;
+      }
     });
     try {
       final rows = await _repository.fetchPurchases(
@@ -137,7 +145,10 @@ class SuppliersPageState extends State<SuppliersPage> {
       if (!mounted || currentRequest != _request || supplierId != _selectedId) {
         return;
       }
-      setState(() => _purchases = rows);
+      setState(() {
+        _purchases = rows;
+        _hasLoadedPurchases = true;
+      });
     } catch (error) {
       if (mounted && currentRequest == _request) {
         setState(() => _purchaseError = _setupError(error));
@@ -154,6 +165,7 @@ class SuppliersPageState extends State<SuppliersPage> {
     setState(() {
       _selectedId = id;
       _purchases = [];
+      _hasLoadedPurchases = false;
     });
     _loadPurchases(id);
   }
@@ -704,7 +716,6 @@ class SuppliersPageState extends State<SuppliersPage> {
             ),
           )
         else ...[
-          if (_loadingPurchases) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),

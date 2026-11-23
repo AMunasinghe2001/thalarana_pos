@@ -22,14 +22,17 @@ class DailySummaryCubit extends Cubit<DailySummaryState> {
     : super(DailySummaryState(BusinessDate.today()));
   final DailySummaryRepository repository;
   int _request = 0;
+  bool _refreshing = false;
   Future<void> load([DateTime? date, bool preserveCurrent = false]) async {
+    if (preserveCurrent && _refreshing) return;
     final selected = BusinessDate.date(date ?? state.date);
     final previous = state;
     final request = ++_request;
+    _refreshing = true;
     emit(
       DailySummaryState(
         selected,
-        loading: true,
+        loading: !preserveCurrent,
         summary: preserveCurrent ? previous.summary : null,
       ),
     );
@@ -52,6 +55,8 @@ class DailySummaryCubit extends Cubit<DailySummaryState> {
           ),
         );
       }
+    } finally {
+      if (request == _request) _refreshing = false;
     }
   }
 }

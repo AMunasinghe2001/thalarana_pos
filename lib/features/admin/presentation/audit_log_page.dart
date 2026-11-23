@@ -32,6 +32,7 @@ class AuditLogPageState extends State<AuditLogPage>
   Timer? _debounce;
   List<Map<String, dynamic>> _events = const [];
   bool _loading = true;
+  bool _hasLoaded = false;
   bool _stockOnly = false;
   String? _error;
   int _request = 0;
@@ -61,7 +62,7 @@ class AuditLogPageState extends State<AuditLogPage>
   Future<void> _load() async {
     final request = ++_request;
     setState(() {
-      _loading = true;
+      _loading = !_hasLoaded;
       if (_events.isEmpty) _error = null;
     });
     try {
@@ -75,6 +76,7 @@ class AuditLogPageState extends State<AuditLogPage>
       if (mounted && request == _request) {
         setState(() {
           _events = (result as List).cast<Map<String, dynamic>>();
+          _hasLoaded = true;
           _error = null;
         });
       }

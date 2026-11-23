@@ -100,6 +100,35 @@ class CapturingPrinter extends PrinterService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'background history refresh keeps loaded orders without a loader',
+    () async {
+      final client = SupabaseClient('https://example.supabase.co', 'test-key');
+      final repository = DelayedHistoryRepository(client);
+      final cubit = OrderHistoryCubit(repository);
+      final first = cubit.load();
+      repository.requests.first.complete(
+        HistoryPage.fromJson({
+          'orders': [header('order-id')],
+          'has_more': false,
+        }),
+      );
+      await first;
+      final refresh = cubit.load(null, true);
+      expect(cubit.state.loading, isFalse);
+      expect(cubit.state.orders.single.id, 'order-id');
+      repository.requests.last.complete(
+        HistoryPage.fromJson({
+          'orders': [header('new-order')],
+          'has_more': false,
+        }),
+      );
+      await refresh;
+      expect(cubit.state.orders.single.id, 'new-order');
+      await cubit.close();
+      await client.dispose();
+    },
+  );
   testWidgets('history reloads automatically after an order changes', (
     tester,
   ) async {
