@@ -40,8 +40,14 @@ begin
   -- Lock tracked items in a stable order and validate aggregate quantities.
   for v_line in select item_id from jsonb_to_recordset(p_items) as l(item_id uuid)
     group by item_id order by item_id loop
-    select * into v_item from public.items where id = v_line.item_id for update;
+    -- RLS UPDATE policies cover tracked stock only. Untracked menu items must
+    -- remain readable without requiring a stock UPDATE policy.
+    select * into v_item from public.items where id = v_line.item_id;
     if not found then raise exception 'Item not found or access denied'; end if;
+    if v_item.stock_quantity is not null then
+      select * into v_item from public.items where id = v_line.item_id for update;
+      if not found then raise exception 'Tracked item stock access denied'; end if;
+    end if;
     if v_item.is_available is not true then raise exception 'Item % is unavailable', v_item.name; end if;
     if v_item.price is null or v_item.price < 0 then raise exception 'Invalid menu price'; end if;
     if exists (select 1 from jsonb_to_recordset(p_items) as l(item_id uuid, unit_price numeric)

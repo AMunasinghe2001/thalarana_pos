@@ -86,8 +86,12 @@ begin
       select item_id from jsonb_to_recordset(p_items) as l(item_id uuid)
     ) affected order by item_id
   loop
-    select * into v_item from public.items where id = v_line.item_id for update;
+    select * into v_item from public.items where id = v_line.item_id;
     if not found then raise exception 'Menu item not found or access denied'; end if;
+    if v_item.stock_quantity is not null then
+      select * into v_item from public.items where id = v_line.item_id for update;
+      if not found then raise exception 'Tracked item stock access denied'; end if;
+    end if;
     select coalesce(sum(quantity),0)::integer into v_old from public.order_items
       where order_id = p_order_id and item_id = v_item.id;
     select coalesce(sum(quantity),0)::integer into v_new from jsonb_to_recordset(p_items)

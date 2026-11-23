@@ -9,6 +9,24 @@ Android tablet point-of-sale app for a Rice & Koththu restaurant.
 
 ## Checkout blocked before printing (existing Supabase projects)
 
+For `42501: new row violates row-level security policy for table "orders"`,
+apply `supabase/checkout_access_development.sql` in Supabase SQL Editor after
+`item_modifiers.sql` and `offline_order_sync.sql`. The current POS opens without
+sign-in, so checkout needs development access to insert orders and lines and
+return receipt numbers. Apply this file only to the test backend: its policies
+allow public-key callers to create sales. A live staff deployment needs
+authenticated staff access. This script leaves RLS enabled.
+
+If checkout shows `Item not found or access denied` while the item is visible
+in the menu, run the complete `supabase/fix_untracked_item_checkout.sql` file
+in Supabase Dashboard > SQL Editor. This updates the installed checkout RPC
+so food without stock tracking does not require a stock UPDATE permission.
+It also updates the installed order-correction RPC, if present. The script is
+transactional and does not change any menu, stock, order or policy records.
+Check that SQL Editor reports success before restarting the app and refreshing
+the menu. This migration is for an existing installation; fresh installs use
+the corrected `offline_order_sync.sql` and `correct_issued_order.sql`.
+
 If checkout shows `Insufficient stock for ...: 100 remaining` when selling only
 one unit, the installed checkout RPC has an incorrect stock comparison. In the
 Supabase Dashboard SQL Editor, run the complete

@@ -62,8 +62,12 @@ begin
   for v_line in select * from jsonb_to_recordset(p_items)
     as l(item_id uuid, quantity integer, unit_price numeric) order by l.item_id
   loop
-    select * into v_item from public.items where id = v_line.item_id for update;
+    select * into v_item from public.items where id = v_line.item_id;
     if not found then raise exception 'Item not found or access denied'; end if;
+    if v_item.stock_quantity is not null then
+      select * into v_item from public.items where id = v_line.item_id for update;
+      if not found then raise exception 'Tracked item stock access denied'; end if;
+    end if;
     if v_item.is_available is not true then raise exception 'Item % is unavailable', v_item.name; end if;
     if v_item.price < 0 or v_item.price is null then raise exception 'Invalid menu price'; end if;
     -- Persist authoritative menu prices and require the cashier to refresh if changed.
