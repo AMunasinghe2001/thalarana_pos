@@ -7,6 +7,23 @@ after adding or replacing this asset; no network image service is required.
 
 Android tablet point-of-sale app for a Rice & Koththu restaurant.
 
+## Checkout blocked before printing (existing Supabase projects)
+
+If checkout shows `Insufficient stock for ...: 100 remaining` when selling only
+one unit, the installed checkout RPC has an incorrect stock comparison. In the
+Supabase Dashboard SQL Editor, run the complete
+`supabase/fix_checkout_stock_comparison.sql` file once. It fixes both checkout
+RPC signatures if installed, without changing stock counts or existing orders.
+Keep the corrected `item_modifiers.sql` and `offline_order_sync.sql` for fresh
+installs. Restarting Flutter alone cannot update the remote PostgreSQL function.
+
+After the SQL succeeds, retry the bill once. Checkout must save the order before
+the printer is called; a connected COM port does not bypass a failed checkout.
+Use the printer dialog's **Test print** to check the printer separately without
+creating an order. A connection or accepted bytes alone do not prove that paper
+was printed. Check Order History before retrying after an uncertain network
+response to avoid a duplicate bill.
+
 ## Run locally
 
 Obtain the **anon/public** key from Supabase Dashboard > Project Settings > API,
@@ -625,7 +642,16 @@ opened, avoiding downloading every receipt for the history listing.
 Details show the full UUID, receipt number, Sri Lankan timestamp, payment/type,
 quantities, historical unit prices/subtotals, discount and total. Reprint Receipt
 uses the existing 80mm ESC/POS printer pipeline with the saved data, feeds and
-cuts paper. Printer setup lists paired Android Bluetooth devices. Reprinting
+cuts paper. Printer setup lists paired Android Bluetooth devices or, on Windows,
+outgoing Bluetooth serial (COM) ports. On a Windows PC, pair the printer in
+Bluetooth settings first, then open the POS printer button, select its outgoing
+COM port and press **Test print**. The app uses 9600 baud, 8 data bits, no
+parity and one stop bit. Windows may show a paired printer as "Not connected"
+while its COM port is closed; opening the port in POS establishes the session.
+Select the port again after restarting the app. Windows Bluetooth serial support
+requires a printer exposing the Bluetooth SPP service; a Windows printer queue
+or Bluetooth LE-only device is not the same connection. Confirm actual paper
+output before relying on receipt or cash-drawer commands. Reprinting
 never calls checkout, changes sales, or deducts stock. Incomplete receipts or
 financial mismatches disable reprinting rather than printing an incorrect bill.
 Concurrent print submissions are rejected while bytes are being sent.

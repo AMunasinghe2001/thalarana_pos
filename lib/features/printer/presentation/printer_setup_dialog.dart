@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:flutter/material.dart';
+import 'package:serial_port_win32/serial_port_win32.dart' as windows_serial;
 import '../../../core/theme/app_theme.dart';
 import '../data/printer_service.dart';
 
@@ -23,7 +25,10 @@ class _PrinterSetupDialog extends StatefulWidget {
 
 class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
   List<BluetoothDevice> _devices = [];
+  List<windows_serial.PortInfo> _windowsPorts = [];
   bool _loading = true, _connecting = false;
+  bool _testing = false;
+  String? _connectedWindowsPort;
   String? _error;
   @override
   void initState() {
@@ -37,17 +42,64 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
       _error = null;
     });
     try {
-      final devices = await widget.service.pairedDevices();
-      if (mounted) setState(() => _devices = devices);
-    } catch (_) {
+      if (Platform.isWindows) {
+        final ports = widget.service.windowsBluetoothPorts();
+        if (mounted) {
+          setState(() {
+            _windowsPorts = ports;
+            _connectedWindowsPort = widget.service.connectedWindowsPortName;
+          });
+        }
+      } else {
+        final devices = await widget.service.pairedDevices();
+        if (mounted) setState(() => _devices = devices);
+      }
+    } catch (error) {
       if (mounted) {
         setState(
-          () => _error =
-              'Bluetooth is unavailable. Use an Android device, enable Bluetooth and allow printer permissions.',
+          () => _error = Platform.isWindows
+              ? 'Could not read Bluetooth serial ports: $error'
+              : 'Bluetooth is unavailable. Enable Bluetooth and allow printer permissions.',
         );
       }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _connectWindows(windows_serial.PortInfo port) async {
+    if (_connecting) return;
+    setState(() {
+      _connecting = true;
+      _error = null;
+    });
+    try {
+      await widget.service.connectWindowsPort(port.portName);
+      if (mounted) setState(() => _connectedWindowsPort = port.portName);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not open ${port.portName}: $error');
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
+  }
+
+  Future<void> _test() async {
+    if (_testing) return;
+    setState(() {
+      _testing = true;
+      _error = null;
+    });
+    try {
+      await widget.service.printTestPage();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Test bytes sent. Check the paper output.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Test print failed: $error');
+    } finally {
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -75,7 +127,9 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
   Widget build(BuildContext context) => Theme(
     data: AppTheme.pos,
     child: AlertDialog(
-      title: const Text('Paired Bluetooth printers'),
+      title: Text(Platform.isWindows
+          ? 'Bluetooth receipt printer'
+          : 'Paired Bluetooth printers'),
       content: SizedBox(
         width: 420,
         child: ConstrainedBox(
@@ -94,11 +148,28 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
                           _error!,
                           style: const TextStyle(color: Colors.orangeAccent),
                         ),
-                      if (_devices.isEmpty && _error == null)
-                        const Text(
-                          'Pair your Xprinter in Android Bluetooth settings, then refresh this list.',
-                        ),
+                      if (Platform.isWindows && _windowsPorts.isEmpty && _error == null)
+                        const Text('Pair the printer in Windows Bluetooth settings and make sure its outgoing serial (COM) port is available, then refresh.'),
+                      if (!Platform.isWindows && _devices.isEmpty && _error == null)
+                        const Text('Pair your printer in Android Bluetooth settings, then refresh this list.'),
                       if (_connecting) const LinearProgressIndicator(),
+                      if (Platform.isWindows)
+                        ..._windowsPorts.map((port) => ListTile(
+                              leading: Icon(
+                                _connectedWindowsPort == port.portName
+                                    ? Icons.check_circle_outline
+                                    : Icons.print_outlined,
+                                color: _connectedWindowsPort == port.portName
+                                    ? const Color(0xFF20C985)
+                                    : null,
+                              ),
+                              title: Text('${port.portName} · Bluetooth serial'),
+                              subtitle: Text(_connectedWindowsPort == port.portName
+                                  ? 'Connected · ${port.friendlyName}'
+                                  : port.friendlyName),
+                              enabled: !_connecting,
+                              onTap: () => _connectWindows(port),
+                            )),
                       ..._devices.map(
                         (device) => ListTile(
                           leading: const Icon(Icons.print_outlined),
@@ -114,6 +185,13 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
         ),
       ),
       actions: [
+        if (Platform.isWindows)
+          TextButton(
+            onPressed: _connecting || _testing || _connectedWindowsPort == null
+                ? null
+                : _test,
+            child: const Text('Test print'),
+          ),
         TextButton(
           onPressed: _connecting ? null : _load,
           child: const Text('Refresh'),

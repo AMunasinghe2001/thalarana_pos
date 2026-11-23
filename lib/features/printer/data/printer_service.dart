@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:esc_pos_utils/esc_pos_utils.dart';
+import 'package:serial_port_win32/serial_port_win32.dart' as windows_serial;
 import '../../../core/presentation/business_time.dart';
 import '../../orders/data/order_history_repository.dart';
 
@@ -24,12 +26,87 @@ class ReceiptLine {
 
 class PrinterService {
   static bool _writing = false;
+  static windows_serial.SerialPort? _windowsPort;
+  String? get connectedWindowsPortName =>
+      Platform.isWindows && (_windowsPort?.isOpened ?? false)
+          ? _windowsPort!.portName
+          : null;
   final BlueThermalPrinter _printer = BlueThermalPrinter.instance;
   Future<List<BluetoothDevice>> pairedDevices() => _printer.getBondedDevices();
   Future<void> connect(BluetoothDevice device) async =>
       _printer.connect(device);
-  Future<void> disconnect() async => _printer.disconnect();
-  Future<bool> get isConnected async => await _printer.isConnected ?? false;
+
+  /// Windows Bluetooth Classic printers expose an outgoing SPP COM port.
+  /// Only those ports are shown; incoming ports and unrelated serial hardware
+  /// cannot be mistaken for a receipt printer.
+  List<windows_serial.PortInfo> windowsBluetoothPorts() {
+    if (!Platform.isWindows) return const [];
+    return windows_serial.SerialPort.getPortsWithFullMessages()
+        .where((port) =>
+            port.hardwareID.toUpperCase().contains('BTHENUM') &&
+            port.deviceInstanceId.toUpperCase().contains('_LOCALMFG') &&
+            !port.deviceInstanceId.toUpperCase().contains('000000000000'))
+        .toList();
+  }
+
+  Future<void> connectWindowsPort(String portName) async {
+    if (!Platform.isWindows) throw UnsupportedError('Windows only');
+    if (!windowsBluetoothPorts().any((p) => p.portName == portName)) {
+      throw StateError('The selected outgoing Bluetooth printer port is unavailable.');
+    }
+    if (_windowsPort?.portName == portName && _windowsPort!.isOpened) return;
+    _windowsPort?.close();
+    final port = windows_serial.SerialPort(
+      portName,
+      openNow: false,
+      BaudRate: 9600,
+      ByteSize: 8,
+    );
+    await port.open();
+    _windowsPort = port;
+  }
+
+  Future<void> disconnect() async {
+    if (Platform.isWindows) {
+      _windowsPort?.close();
+      _windowsPort = null;
+    } else {
+      await _printer.disconnect();
+    }
+  }
+
+  Future<bool> get isConnected async => Platform.isWindows
+      ? (_windowsPort?.isOpened ?? false)
+      : (await _printer.isConnected ?? false);
+
+  Future<void> _write(Uint8List bytes) async {
+    if (Platform.isWindows) {
+      final port = _windowsPort;
+      if (port == null || !port.isOpened) {
+        throw StateError('Connect the Bluetooth printer first.');
+      }
+      if (!await port.writeBytesFromUint8List(bytes, timeout: 5000)) {
+        throw StateError('The printer did not accept all receipt bytes.');
+      }
+    } else {
+      await _printer.writeBytes(bytes);
+    }
+  }
+
+  Future<void> printTestPage() async {
+    if (!await isConnected) throw StateError('Connect the printer first.');
+    final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
+    await _write(Uint8List.fromList([
+      ...generator.text('Thalarana POS',
+          styles: const PosStyles(align: PosAlign.center, bold: true)),
+      ...generator.text('Bluetooth printer test',
+          styles: const PosStyles(align: PosAlign.center)),
+      ...generator.text(sriLankaDateTime(DateTime.now()),
+          styles: const PosStyles(align: PosAlign.center)),
+      ...generator.feed(3),
+      ...generator.cut(),
+    ]));
+  }
 
   /// Pulses the printer's drawer kick on pin 2. The drawer must be wired to
   /// the printer and support this pulse; Bluetooth receipt printing alone
@@ -38,7 +115,11 @@ class PrinterService {
     if (!await isConnected) {
       throw StateError('Connect the receipt printer first.');
     }
-    await _printer.drawerPin2();
+    if (Platform.isWindows) {
+      await _write(Uint8List.fromList([0x1b, 0x70, 0x00, 0x19, 0x19]));
+    } else {
+      await _printer.drawerPin2();
+    }
   }
 
   Future<void> printReceipt({
@@ -71,7 +152,7 @@ class PrinterService {
         paymentMethod: paymentMethod,
         subtotal: subtotal,
       );
-      await _printer.writeBytes(bytes);
+      await _write(bytes);
     } finally {
       _writing = false;
     }

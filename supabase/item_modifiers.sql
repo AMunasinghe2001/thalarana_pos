@@ -100,7 +100,7 @@ begin
     if v_item.price is null or v_item.price<0 then raise exception 'Invalid menu price'; end if;
     if exists (select 1 from jsonb_to_recordset(p_items) as l(item_id uuid,unit_price numeric)
       where l.item_id=v_item.id and l.unit_price<>v_item.price) then raise exception 'Price changed for %. Refresh the menu',v_item.name; end if;
-    if v_item.stock_quantity is not null and v_item.stock_quantity <>
+    if v_item.stock_quantity is not null and v_item.stock_quantity <
       (select sum(l.quantity)::integer from jsonb_to_recordset(p_items) as l(item_id uuid,quantity integer) where l.item_id=v_item.id)
       then raise exception 'Insufficient stock for %: % remaining',v_item.name,v_item.stock_quantity; end if;
   end loop;
