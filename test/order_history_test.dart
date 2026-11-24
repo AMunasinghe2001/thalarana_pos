@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:thalarana_pos/core/data/app_data_sync.dart';
 import 'package:thalarana_pos/core/widgets/pos_date_picker.dart';
@@ -89,6 +90,7 @@ class CapturingPrinter extends PrinterService {
     String paymentMethod = 'cash',
     double? subtotal,
     String? orderLabel,
+    double? cashReceived,
   }) async {
     writes++;
     capturedLines = lines;
@@ -307,6 +309,20 @@ void main() {
       expect(await build(), orderedEquals(await build()));
     },
   );
+  test('cash receipt prints restaurant name, tender and change', () async {
+    final bytes = await PrinterService().buildReceiptBytes(
+      orderNumber: 42,
+      dateTime: DateTime.utc(2026, 11, 24),
+      lines: const [ReceiptLine('Chicken Koththu', 1, 850)],
+      total: 850,
+      cashReceived: 1000,
+    );
+    final output = latin1.decode(bytes);
+    expect(output, contains('Thalarana Restaurant'));
+    expect(output, contains('Cash received: 1000.00'));
+    expect(output, contains('Change: 150.00'));
+    expect(output, contains('Thank you, come again!'));
+  });
   test(
     'pagination cannot append results after the date/search filter changes',
     () async {

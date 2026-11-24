@@ -10,10 +10,14 @@ class PastOrder {
       type = row['order_type'] as String? ?? 'other',
       payment = row['payment_method'] as String? ?? 'other',
       totalCents = (row['total_cents'] as num).toInt(),
-      discountCents = (row['discount_cents'] as num).toInt();
+      discountCents = (row['discount_cents'] as num).toInt(),
+      cashReceivedCents = (row['cash_received_cents'] as num?)?.toInt();
   final String id, type, payment;
   final DateTime createdAt;
   final int number, totalCents, discountCents;
+  final int? cashReceivedCents;
+  int? get changeCents =>
+      cashReceivedCents == null ? null : cashReceivedCents! - totalCents;
   bool get isPendingSync => number < 0;
   String get displayNumber =>
       isPendingSync ? 'LOCAL-${number.abs()}' : '#$number';
@@ -84,6 +88,9 @@ class OrderReceipt {
       lines.isNotEmpty &&
       order.discountCents >= 0 &&
       order.totalCents >= 0 &&
+      (order.cashReceivedCents == null ||
+          (order.payment == 'cash' &&
+              order.cashReceivedCents! >= order.totalCents)) &&
       subtotalCents == order.totalCents + order.discountCents &&
       lines.every(
         (l) =>

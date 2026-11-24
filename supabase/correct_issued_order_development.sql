@@ -23,6 +23,22 @@ create policy correct_stock_dev on public.items for update to anon
   with check (stock_quantity is not null and stock_quantity >= 0);
 drop policy if exists correct_audit_dev on public.order_corrections;
 create policy correct_audit_dev on public.order_corrections for insert to anon with check (true);
+-- The current app deliberately bypasses Supabase sign-in, so its RPC role is
+-- anon. Reapply this script after every replacement of correct_issued_order.sql,
+-- which explicitly revokes anon EXECUTE. Fail here if the expected RPC is not
+-- callable instead of leaving a silent, partially configured development DB.
+do $$
+begin
+  if not has_function_privilege(
+    'anon', 'public.correct_issued_order(uuid,jsonb,text,text,numeric)', 'EXECUTE'
+  ) or not has_function_privilege(
+    'anon', 'public.resolve_corrected_item_modifiers(uuid,uuid,jsonb)', 'EXECUTE'
+  ) then
+    raise exception 'Anonymous correction RPC access was not granted';
+  end if;
+end;
+$$;
+notify pgrst, 'reload schema';
 commit;
 -- Cleanup before production:
 -- revoke execute on function public.correct_issued_order(uuid,jsonb,text,text,numeric) from anon;

@@ -86,6 +86,7 @@ class PendingOfflineOrder {
     required this.paymentMethod,
     required this.discountCents,
     required this.totalCents,
+    this.cashReceivedCents,
     required this.items,
     this.attempts = 0,
     this.lastError = '',
@@ -96,6 +97,7 @@ class PendingOfflineOrder {
   final DateTime createdAt;
   final String orderType, paymentMethod;
   final int discountCents, totalCents, attempts;
+  final int? cashReceivedCents;
   final String lastError;
   final List<Map<String, dynamic>> items;
 
@@ -108,6 +110,7 @@ class PendingOfflineOrder {
         paymentMethod: json['payment_method'] as String,
         discountCents: (json['discount_cents'] as num).toInt(),
         totalCents: (json['total_cents'] as num).toInt(),
+        cashReceivedCents: (json['cash_received_cents'] as num?)?.toInt(),
         items: List.unmodifiable(
           (json['items'] as List).map(
             (row) => Map<String, dynamic>.from(row as Map),
@@ -126,6 +129,7 @@ class PendingOfflineOrder {
         paymentMethod: paymentMethod,
         discountCents: discountCents,
         totalCents: totalCents,
+        cashReceivedCents: cashReceivedCents,
         items: items,
         attempts: attempts ?? this.attempts,
         lastError: lastError ?? this.lastError,
@@ -139,6 +143,7 @@ class PendingOfflineOrder {
     'payment_method': paymentMethod,
     'discount_cents': discountCents,
     'total_cents': totalCents,
+    'cash_received_cents': cashReceivedCents,
     'items': items,
     'attempts': attempts,
     'last_error': lastError,
@@ -179,6 +184,7 @@ class PendingOfflineOrder {
       'order_type': orderType,
       'payment_method': paymentMethod,
       'total_cents': totalCents,
+      'cash_received_cents': cashReceivedCents,
       'discount_cents': discountCents,
       'sync_status': 'pending',
       'lines': items.map((line) {

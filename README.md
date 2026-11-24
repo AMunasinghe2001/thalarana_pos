@@ -7,7 +7,37 @@ after adding or replacing this asset; no network image service is required.
 
 Android tablet point-of-sale app for a Rice & Koththu restaurant.
 
+## Cash received and change on receipts
+
+For this version, apply `supabase/cash_tender.sql` in Supabase SQL Editor
+**after** `offline_order_sync.sql`, `order_history.sql`, and
+`correct_issued_order.sql`. If the app still bypasses sign-in for testing,
+apply `supabase/cash_tender_access_development.sql` afterward. This second
+script grants anonymous update/correction access and is only suitable for the
+development database. The existing checkout and correction access migrations
+must also be applied. These SQL files are local migrations; Flutter cannot
+install them on the remote database by itself.
+
+At cash checkout, the cashier enters the amount handed over. The bill shows
+the total and calculated change before saving. The saved order stores the cash
+received in cents, and a receipt or later reprint shows **Thalarana Restaurant**,
+the amount received, and the change. Card and bank transfer bills do not ask for
+cash. Old cash receipts have no recorded tender, so their reprints omit those
+two rows. A corrected cash bill asks for the tender again and retains the same
+receipt number. Reprints read the stored value; they do not ask the cashier to
+retype it. Physical printer output still needs validation on the shop printer.
+
 ## Checkout blocked before printing (existing Supabase projects)
+
+For `42501: permission denied for function correct_issued_order` when saving
+an **existing** bill, run the entire
+`supabase/correct_issued_order_development.sql` file in Supabase SQL Editor.
+Run it **after** `supabase/correct_issued_order.sql`: the function migration
+revokes anonymous execution, while this development script restores it for the
+current login-bypassed app. SQL Editor must report success before retrying the
+correction. A denied RPC does not update the bill or reach the printer. These
+anonymous permissions are for testing only; use authenticated staff access
+before real shop deployment.
 
 For `42501: new row violates row-level security policy for table "orders"`,
 apply `supabase/checkout_access_development.sql` in Supabase SQL Editor after

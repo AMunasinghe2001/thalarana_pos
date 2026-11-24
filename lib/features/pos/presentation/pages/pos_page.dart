@@ -18,6 +18,7 @@ import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
 import '../../../printer/presentation/printer_setup_dialog.dart';
 import '../widgets/modifier_picker_dialog.dart';
+import '../widgets/cash_tender_dialog.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -220,6 +221,16 @@ class _PosPageState extends State<PosPage> {
       return;
     }
     final wasCorrection = _editingIssued;
+    final cashReceivedCents = _payment == 'cash'
+        ? await showCashTenderDialog(
+            context,
+            _cartCubit.state.payableCents,
+            initialCents: wasCorrection
+                ? _issuedReceipt?.order.cashReceivedCents
+                : null,
+          )
+        : null;
+    if (!mounted || (_payment == 'cash' && cashReceivedCents == null)) return;
     setState(() => _checkingOut = true);
     try {
       final clientOrderId = const Uuid().v4();
@@ -244,6 +255,7 @@ class _PosPageState extends State<PosPage> {
           _payment,
           orderType: orderType.name,
           discountCents: discountCents,
+          cashReceivedCents: cashReceivedCents,
         );
       } else {
         try {
@@ -253,6 +265,7 @@ class _PosPageState extends State<PosPage> {
             orderType: orderType.name,
             discountCents: discountCents,
             clientOrderId: clientOrderId,
+            cashReceivedCents: cashReceivedCents,
           );
         } catch (error) {
           if (!OrderRepository.isNetworkFailure(error)) rethrow;
@@ -265,6 +278,7 @@ class _PosPageState extends State<PosPage> {
             'payment_method': _payment,
             'discount_cents': discountCents,
             'total_cents': _cartCubit.state.payableCents,
+            'cash_received_cents': cashReceivedCents,
             'items': _cart.values
                 .map(
                   (line) => {
@@ -339,7 +353,16 @@ class _PosPageState extends State<PosPage> {
         );
       }
     } catch (e) {
-      _message('Checkout could not be confirmed: $e');
+      if (wasCorrection &&
+          e is PostgrestException &&
+          e.code == '42501' &&
+          e.message.contains('correct_issued_order')) {
+        _message(
+          'Correction access is missing. Run supabase/correct_issued_order_development.sql in Supabase SQL Editor after correct_issued_order.sql, then retry. The saved bill was not changed.',
+        );
+      } else {
+        _message('Checkout could not be confirmed: $e');
+      }
       // Refresh stale stock/prices while preserving the cart for correction.
       await _load();
     } finally {

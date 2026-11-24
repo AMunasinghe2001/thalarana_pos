@@ -29,8 +29,8 @@ class PrinterService {
   static windows_serial.SerialPort? _windowsPort;
   String? get connectedWindowsPortName =>
       Platform.isWindows && (_windowsPort?.isOpened ?? false)
-          ? _windowsPort!.portName
-          : null;
+      ? _windowsPort!.portName
+      : null;
   final BlueThermalPrinter _printer = BlueThermalPrinter.instance;
   Future<List<BluetoothDevice>> pairedDevices() => _printer.getBondedDevices();
   Future<void> connect(BluetoothDevice device) async =>
@@ -42,17 +42,21 @@ class PrinterService {
   List<windows_serial.PortInfo> windowsBluetoothPorts() {
     if (!Platform.isWindows) return const [];
     return windows_serial.SerialPort.getPortsWithFullMessages()
-        .where((port) =>
-            port.hardwareID.toUpperCase().contains('BTHENUM') &&
-            port.deviceInstanceId.toUpperCase().contains('_LOCALMFG') &&
-            !port.deviceInstanceId.toUpperCase().contains('000000000000'))
+        .where(
+          (port) =>
+              port.hardwareID.toUpperCase().contains('BTHENUM') &&
+              port.deviceInstanceId.toUpperCase().contains('_LOCALMFG') &&
+              !port.deviceInstanceId.toUpperCase().contains('000000000000'),
+        )
         .toList();
   }
 
   Future<void> connectWindowsPort(String portName) async {
     if (!Platform.isWindows) throw UnsupportedError('Windows only');
     if (!windowsBluetoothPorts().any((p) => p.portName == portName)) {
-      throw StateError('The selected outgoing Bluetooth printer port is unavailable.');
+      throw StateError(
+        'The selected outgoing Bluetooth printer port is unavailable.',
+      );
     }
     if (_windowsPort?.portName == portName && _windowsPort!.isOpened) return;
     _windowsPort?.close();
@@ -96,16 +100,24 @@ class PrinterService {
   Future<void> printTestPage() async {
     if (!await isConnected) throw StateError('Connect the printer first.');
     final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
-    await _write(Uint8List.fromList([
-      ...generator.text('Thalarana POS',
-          styles: const PosStyles(align: PosAlign.center, bold: true)),
-      ...generator.text('Bluetooth printer test',
-          styles: const PosStyles(align: PosAlign.center)),
-      ...generator.text(sriLankaDateTime(DateTime.now()),
-          styles: const PosStyles(align: PosAlign.center)),
-      ...generator.feed(3),
-      ...generator.cut(),
-    ]));
+    await _write(
+      Uint8List.fromList([
+        ...generator.text(
+          'Thalarana POS',
+          styles: const PosStyles(align: PosAlign.center, bold: true),
+        ),
+        ...generator.text(
+          'Bluetooth printer test',
+          styles: const PosStyles(align: PosAlign.center),
+        ),
+        ...generator.text(
+          sriLankaDateTime(DateTime.now()),
+          styles: const PosStyles(align: PosAlign.center),
+        ),
+        ...generator.feed(3),
+        ...generator.cut(),
+      ]),
+    );
   }
 
   /// Pulses the printer's drawer kick on pin 2. The drawer must be wired to
@@ -132,6 +144,7 @@ class PrinterService {
     double discount = 0,
     String paymentMethod = 'cash',
     double? subtotal,
+    double? cashReceived,
   }) async {
     if (_writing) {
       throw StateError('Printer is busy. Wait before printing again.');
@@ -151,6 +164,7 @@ class PrinterService {
         discount: discount,
         paymentMethod: paymentMethod,
         subtotal: subtotal,
+        cashReceived: cashReceived,
       );
       await _write(bytes);
     } finally {
@@ -187,6 +201,9 @@ class PrinterService {
       subtotal: receipt.subtotalCents / 100,
       orderType: receipt.order.type,
       paymentMethod: receipt.order.payment,
+      cashReceived: receipt.order.cashReceivedCents == null
+          ? null
+          : receipt.order.cashReceivedCents! / 100,
     );
   }
 
@@ -200,12 +217,13 @@ class PrinterService {
     double discount = 0,
     String paymentMethod = 'cash',
     double? subtotal,
+    double? cashReceived,
   }) async {
     final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
     final bytes = <int>[];
     bytes.addAll(
       generator.text(
-        'Thalarana Rice & Koththu',
+        'Thalarana Restaurant',
         styles: const PosStyles(
           align: PosAlign.center,
           bold: true,
@@ -284,6 +302,14 @@ class PrinterService {
         ),
       ]),
     );
+    if (paymentMethod == 'cash' && cashReceived != null) {
+      bytes.addAll(
+        generator.text('Cash received: ${cashReceived.toStringAsFixed(2)}'),
+      );
+      bytes.addAll(
+        generator.text('Change: ${(cashReceived - total).toStringAsFixed(2)}'),
+      );
+    }
     bytes.addAll(generator.feed(2));
     bytes.addAll(
       generator.text(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../pos/data/models/menu_models.dart';
 import '../../pos/data/repositories/menu_repository.dart';
@@ -8,6 +9,7 @@ import '../../pos/presentation/bloc/cart_cubit.dart';
 import '../../pos/presentation/widgets/discount_dialog.dart';
 import '../../pos/presentation/widgets/pos_workspace.dart';
 import '../../pos/presentation/widgets/modifier_picker_dialog.dart';
+import '../../pos/presentation/widgets/cash_tender_dialog.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
 import '../data/order_history_repository.dart';
@@ -286,7 +288,11 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
     });
   }
 
-  bool _matchesSavedReceipt(OrderReceipt receipt, CartState cart) {
+  bool _matchesSavedReceipt(
+    OrderReceipt receipt,
+    CartState cart,
+    int? cashReceivedCents,
+  ) {
     final expected = {
       for (final line in cart.lines.values)
         CartCubit.lineKey(line.item.id, line.modifiers): cart.lines.values
@@ -321,6 +327,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
         receipt.order.payment == _payment &&
         receipt.order.discountCents == cart.discountCents &&
         receipt.order.totalCents == cart.payableCents &&
+        receipt.order.cashReceivedCents == cashReceivedCents &&
         _sameLines(actual, expected);
   }
 
@@ -397,6 +404,14 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
       ),
     );
     if (!mounted || choice == null) return;
+    final cashReceivedCents = _payment == 'cash'
+        ? await showCashTenderDialog(
+            context,
+            _cart.state.payableCents,
+            initialCents: widget.receipt.order.cashReceivedCents,
+          )
+        : null;
+    if (!mounted || (_payment == 'cash' && cashReceivedCents == null)) return;
     setState(() {
       _saving = true;
       _saveError = null;
@@ -418,12 +433,13 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
         _payment,
         orderType: state.orderType.name,
         discountCents: state.discountCents,
+        cashReceivedCents: cashReceivedCents,
       );
       _saveAccepted = true;
       final updated = await widget.receiptRepository.receipt(
         id: widget.receipt.order.id,
       );
-      if (!_matchesSavedReceipt(updated, state)) {
+      if (!_matchesSavedReceipt(updated, state, cashReceivedCents)) {
         if (mounted) {
           setState(
             () => _saveError =
@@ -455,6 +471,10 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
           ? 'The correction was accepted, but its receipt could not be reloaded. Do not save again. Open Order History to verify it: $error'
           : error.toString().contains('PGRST202')
           ? 'Correction function is missing. Apply correct_issued_order.sql in Supabase.'
+          : error is PostgrestException &&
+                error.code == '42501' &&
+                error.message.contains('correct_issued_order')
+          ? 'Correction access is missing. Run correct_issued_order_development.sql after correct_issued_order.sql in Supabase SQL Editor. The saved bill was not changed.'
           : 'Correction could not be confirmed: $error';
       if (mounted) setState(() => _saveError = message);
       _message(message);

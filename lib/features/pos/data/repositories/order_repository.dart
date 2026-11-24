@@ -36,16 +36,18 @@ class OrderRepository {
     String paymentMethod, {
     required String orderType,
     int discountCents = 0,
+    int? cashReceivedCents,
     String? clientOrderId,
   }) async {
     final result = await _client.rpc(
-      'checkout_order',
+      cashReceivedCents == null ? 'checkout_order' : 'checkout_order_with_cash',
       params: {
         'p_client_order_id': clientOrderId ?? const Uuid().v4(),
         'p_payment_method': paymentMethod,
         'p_order_type': orderType,
         'p_discount_amount': discountCents / 100,
         'p_items': lines.map((line) => line.toJson()).toList(),
+        'p_cash_received_cents': ?cashReceivedCents,
       },
     );
     AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
@@ -54,8 +56,14 @@ class OrderRepository {
 
   Future<int> syncOfflineOrder(PendingOfflineOrder order) async {
     final result = await _client.rpc(
-      'checkout_order',
-      params: order.rpcPayload,
+      order.cashReceivedCents == null
+          ? 'checkout_order'
+          : 'checkout_order_with_cash',
+      params: {
+        ...order.rpcPayload,
+        if (order.cashReceivedCents != null)
+          'p_cash_received_cents': order.cashReceivedCents,
+      },
     );
     AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
     return (result as num).toInt();
@@ -76,15 +84,17 @@ class OrderRepository {
     String paymentMethod, {
     required String orderType,
     required int discountCents,
+    int? cashReceivedCents,
   }) async {
     final result = await _client.rpc(
-      'correct_issued_order',
+      'correct_issued_order_with_cash',
       params: {
         'p_order_id': orderId,
         'p_items': lines.map((line) => line.toJson()).toList(),
         'p_payment_method': paymentMethod,
         'p_order_type': orderType,
         'p_discount_amount': discountCents / 100,
+        'p_cash_received_cents': cashReceivedCents,
       },
     );
     AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});

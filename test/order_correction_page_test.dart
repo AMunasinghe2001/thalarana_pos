@@ -29,6 +29,7 @@ class TestOrderRepository extends OrderRepository {
   String? correctedId;
   List<CheckoutLine>? correctedLines;
   int? correctedDiscount;
+  int? correctedTender;
   @override
   Future<int> correctIssuedOrder(
     String orderId,
@@ -36,10 +37,12 @@ class TestOrderRepository extends OrderRepository {
     String paymentMethod, {
     required String orderType,
     required int discountCents,
+    int? cashReceivedCents,
   }) async {
     correctedId = orderId;
     correctedLines = lines;
     correctedDiscount = discountCents;
+    correctedTender = cashReceivedCents;
     return 2395;
   }
 }
@@ -49,7 +52,10 @@ class TestHistoryRepository extends OrderHistoryRepository {
   final TestOrderRepository orders;
   @override
   Future<OrderReceipt> receipt({String? id, int? number}) async =>
-      correctionReceipt(corrected: orders.correctedId != null);
+      correctionReceipt(
+        corrected: orders.correctedId != null,
+        cashReceivedCents: orders.correctedTender,
+      );
 }
 
 class TestPrinter extends PrinterService {
@@ -66,26 +72,37 @@ class TestPrinter extends PrinterService {
   }
 }
 
-OrderReceipt correctionReceipt({bool corrected = false}) =>
-    OrderReceipt.fromJson({
-      'id': 'older-order',
-      'order_number': 2395,
-      'created_at': '2026-11-18T01:00:00Z',
-      'order_type': 'takeaway',
-      'payment_method': 'cash',
-      'total_cents': corrected ? 55000 : 35000,
-      'discount_cents': 0,
-      'lines': [
-        {
-          'item_id': corrected ? 'koththu' : 'rice',
-          'name': corrected ? 'Koththu' : 'Rice',
-          'quantity': 1,
-          'unit_price_cents': corrected ? 55000 : 35000,
-          'subtotal_cents': corrected ? 55000 : 35000,
-          'name_is_snapshot': true,
-        },
-      ],
-    });
+OrderReceipt correctionReceipt({
+  bool corrected = false,
+  int? cashReceivedCents,
+}) => OrderReceipt.fromJson({
+  'id': 'older-order',
+  'order_number': 2395,
+  'created_at': '2026-11-18T01:00:00Z',
+  'order_type': 'takeaway',
+  'payment_method': 'cash',
+  'total_cents': corrected ? 55000 : 35000,
+  'discount_cents': 0,
+  'cash_received_cents': corrected ? cashReceivedCents : 35000,
+  'lines': [
+    {
+      'item_id': corrected ? 'koththu' : 'rice',
+      'name': corrected ? 'Koththu' : 'Rice',
+      'quantity': 1,
+      'unit_price_cents': corrected ? 55000 : 35000,
+      'subtotal_cents': corrected ? 55000 : 35000,
+      'name_is_snapshot': true,
+    },
+  ],
+});
+
+Future<void> enterCorrectionCash(WidgetTester tester) async {
+  expect(find.text('Cash received'), findsOneWidget);
+  await tester.enterText(find.byType(TextFormField).last, '600');
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Continue'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -162,6 +179,7 @@ void main() {
       );
       await tester.tap(find.text('Save only'));
       await tester.pumpAndSettle();
+      await enterCorrectionCash(tester);
       expect(orders.correctedId, 'older-order');
       expect(orders.correctedLines, hasLength(1));
       expect(orders.correctedLines!.single.itemId, 'koththu');
@@ -211,6 +229,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save only'));
     await tester.pumpAndSettle();
+    await enterCorrectionCash(tester);
     expect(refreshed, 1);
     expect(find.text('Rs. 550.00'), findsWidgets);
     expect(find.text('Correct bill'), findsNothing);
@@ -294,6 +313,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save & print'));
     await tester.pumpAndSettle();
+    await enterCorrectionCash(tester);
     expect(orders.correctedId, 'older-order');
     expect(printer.prints, 1);
     expect(printer.printedReceipt!.lines.single.name, 'Koththu');
@@ -346,6 +366,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save & print'));
     await tester.pumpAndSettle();
+    await enterCorrectionCash(tester);
     expect(orders.correctedId, 'older-order');
     expect(printer.prints, 0);
     expect(result!.message, contains('No printer is connected'));
@@ -423,6 +444,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save only'));
       await tester.pumpAndSettle();
+      await enterCorrectionCash(tester);
       expect(orders.correctedLines?.single.itemId, 'koththu');
       expect(find.text('POS dashboard'), findsOneWidget);
       expect(find.text('Receipt #2395'), findsNothing);

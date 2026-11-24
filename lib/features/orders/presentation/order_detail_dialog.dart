@@ -365,6 +365,18 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                         _receipt!.order.totalCents,
                         total: true,
                       ),
+                      if (_receipt!.order.payment == 'cash' &&
+                          _receipt!.order.cashReceivedCents != null) ...[
+                        const Divider(),
+                        _amount(
+                          'Cash received',
+                          _receipt!.order.cashReceivedCents!,
+                        ),
+                        _amount(
+                          'Change to return',
+                          _receipt!.order.changeCents!,
+                        ),
+                      ],
                       if (!_receipt!.canReprint)
                         const Text(
                           'Receipt lines are missing or do not match the stored total. Reprint is disabled; check order_items read permissions.',
