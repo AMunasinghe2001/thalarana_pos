@@ -1,10 +1,12 @@
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:esc_pos_utils/esc_pos_utils.dart';
+import 'package:image/image.dart' as img;
 import 'package:serial_port_win32/serial_port_win32.dart' as windows_serial;
 import '../../../core/presentation/business_time.dart';
 import '../../orders/data/order_history_repository.dart';
+import 'receipt_settings.dart';
 
 class ReceiptLine {
   const ReceiptLine(
@@ -25,6 +27,11 @@ class ReceiptLine {
 }
 
 class PrinterService {
+  PrinterService({ReceiptSettingsRepository? settingsRepository})
+    : _settingsRepository =
+          settingsRepository ?? const ReceiptSettingsRepository();
+
+  final ReceiptSettingsRepository _settingsRepository;
   static bool _writing = false;
   static windows_serial.SerialPort? _windowsPort;
   String? get connectedWindowsPortName =>
@@ -145,6 +152,7 @@ class PrinterService {
     String paymentMethod = 'cash',
     double? subtotal,
     double? cashReceived,
+    ReceiptSettings? receiptSettings,
   }) async {
     if (_writing) {
       throw StateError('Printer is busy. Wait before printing again.');
@@ -165,6 +173,7 @@ class PrinterService {
         paymentMethod: paymentMethod,
         subtotal: subtotal,
         cashReceived: cashReceived,
+        receiptSettings: receiptSettings,
       );
       await _write(bytes);
     } finally {
@@ -218,12 +227,19 @@ class PrinterService {
     String paymentMethod = 'cash',
     double? subtotal,
     double? cashReceived,
+    ReceiptSettings? receiptSettings,
   }) async {
+    final settings = receiptSettings ?? await _settingsRepository.load();
     final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
     final bytes = <int>[];
+    if (settings.showLogo) {
+      final image = await _receiptLogo();
+      bytes.addAll(generator.imageRaster(image));
+      bytes.addAll(generator.feed(1));
+    }
     bytes.addAll(
       generator.text(
-        'Thalarana Restaurant',
+        _safe(settings.storeName),
         styles: const PosStyles(
           align: PosAlign.center,
           bold: true,
@@ -232,6 +248,16 @@ class PrinterService {
         ),
       ),
     );
+    for (final text in [settings.address, settings.phone, settings.header]) {
+      if (text.trim().isNotEmpty) {
+        bytes.addAll(
+          generator.text(
+            _safe(text),
+            styles: const PosStyles(align: PosAlign.center),
+          ),
+        );
+      }
+    }
     bytes.addAll(
       generator.text(
         orderLabel ?? 'Order #$orderNumber',
@@ -244,81 +270,148 @@ class PrinterService {
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
-    bytes.addAll(generator.text('--------------------------------'));
+    bytes.addAll(generator.hr());
     bytes.addAll(generator.text('Order type: ${orderType.toUpperCase()}'));
     bytes.addAll(generator.text('Payment: ${paymentMethod.toUpperCase()}'));
-    for (final line in lines) {
-      bytes.addAll(generator.text(line.name));
+    if (settings.layout == ReceiptLayout.itemized) {
       bytes.addAll(
         generator.row([
+          PosColumn(text: 'NO ITEM', width: 5),
           PosColumn(
-            text: '${line.quantity} x ${line.unitPrice.toStringAsFixed(2)}',
-            width: 8,
+            text: 'QTY',
+            width: 1,
+            styles: const PosStyles(align: PosAlign.right),
           ),
           PosColumn(
-            // Modifier prices are itemized below, so this is only the base item.
-            text: (line.quantity * line.unitPrice).toStringAsFixed(2),
-            width: 4,
+            text: 'PRICE',
+            width: 3,
+            styles: const PosStyles(align: PosAlign.right),
+          ),
+          PosColumn(
+            text: 'AMOUNT',
+            width: 3,
             styles: const PosStyles(align: PosAlign.right),
           ),
         ]),
       );
+      bytes.addAll(generator.hr());
+    }
+    var itemNumber = 0;
+    for (final line in lines) {
+      itemNumber++;
+      bytes.addAll(
+        generator.text(
+          settings.layout == ReceiptLayout.itemized
+              ? '$itemNumber  ${_safe(line.name)}'
+              : _safe(line.name),
+        ),
+      );
+      bytes.addAll(
+        settings.layout == ReceiptLayout.itemized
+            ? generator.row([
+                PosColumn(text: '', width: 5),
+                PosColumn(
+                  text: '${line.quantity}',
+                  width: 1,
+                  styles: const PosStyles(align: PosAlign.right),
+                ),
+                PosColumn(
+                  text: line.unitPrice.toStringAsFixed(2),
+                  width: 3,
+                  styles: const PosStyles(align: PosAlign.right),
+                ),
+                PosColumn(
+                  text: (line.quantity * line.unitPrice).toStringAsFixed(2),
+                  width: 3,
+                  styles: const PosStyles(align: PosAlign.right),
+                ),
+              ])
+            : _amountRow(
+                generator,
+                '${line.quantity} x ${line.unitPrice.toStringAsFixed(2)}',
+                line.quantity * line.unitPrice,
+              ),
+      );
       for (final modifier in line.modifiers) {
+        final count =
+            modifier.quantity * (line.modifiersPerItem ? line.quantity : 1);
         bytes.addAll(
-          generator.row([
-            PosColumn(
-              text:
-                  '  + ${modifier.name} x${modifier.quantity * (line.modifiersPerItem ? line.quantity : 1)}',
-              width: 8,
-            ),
-            PosColumn(
-              text:
-                  (modifier.unitCents *
-                          modifier.quantity *
-                          (line.modifiersPerItem ? line.quantity : 1) /
-                          100)
-                      .toStringAsFixed(2),
-              width: 4,
-              styles: const PosStyles(align: PosAlign.right),
-            ),
-          ]),
+          _amountRow(
+            generator,
+            '  + ${_safe(modifier.name)} x$count',
+            modifier.unitCents * count / 100,
+          ),
         );
       }
     }
-    bytes.addAll(generator.text('--------------------------------'));
+    bytes.addAll(generator.hr());
     bytes.addAll(
-      generator.text(
-        'Subtotal: ${(subtotal ?? total + discount).toStringAsFixed(2)}',
+      _amountRow(generator, 'Sub Total', subtotal ?? total + discount),
+    );
+    bytes.addAll(
+      _amountRow(generator, 'Discount', discount == 0 ? 0 : -discount),
+    );
+    bytes.addAll(
+      _amountRow(
+        generator,
+        settings.layout == ReceiptLayout.itemized ? 'NET TOTAL' : 'TOTAL',
+        total,
+        bold: true,
       ),
     );
-    bytes.addAll(generator.text('Discount: ${discount.toStringAsFixed(2)}'));
-    bytes.addAll(
-      generator.row([
-        PosColumn(text: 'TOTAL', width: 6, styles: const PosStyles(bold: true)),
-        PosColumn(
-          text: total.toStringAsFixed(2),
-          width: 6,
-          styles: const PosStyles(align: PosAlign.right, bold: true),
-        ),
-      ]),
-    );
     if (paymentMethod == 'cash' && cashReceived != null) {
-      bytes.addAll(
-        generator.text('Cash received: ${cashReceived.toStringAsFixed(2)}'),
-      );
-      bytes.addAll(
-        generator.text('Change: ${(cashReceived - total).toStringAsFixed(2)}'),
-      );
+      bytes.addAll(_amountRow(generator, 'Cash received', cashReceived));
+      bytes.addAll(_amountRow(generator, 'Change', cashReceived - total));
     }
     bytes.addAll(generator.feed(2));
     bytes.addAll(
       generator.text(
-        'Thank you, come again!',
+        _safe(settings.footer),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
     bytes.addAll(generator.feed(3));
     bytes.addAll(generator.cut());
     return Uint8List.fromList(bytes);
+  }
+
+  static String _safe(String value) =>
+      value.replaceAll(RegExp(r'[\r\n\t\x00-\x1f]'), ' ').trim();
+
+  List<int> _amountRow(
+    Generator generator,
+    String label,
+    double amount, {
+    bool bold = false,
+  }) => generator.row([
+    PosColumn(
+      text: label,
+      width: 9,
+      styles: PosStyles(bold: bold),
+    ),
+    PosColumn(
+      text: amount.toStringAsFixed(2),
+      width: 3,
+      styles: PosStyles(align: PosAlign.right, bold: bold),
+    ),
+  ]);
+
+  Future<img.Image> _receiptLogo() async {
+    final data = await rootBundle.load('assets/branding/thalarana_logo.jpg');
+    final decoded = img.decodeImage(data.buffer.asUint8List());
+    if (decoded == null) throw StateError('Receipt logo could not be decoded.');
+    final cropped = img.copyCrop(decoded, 16, 105, 870, 870);
+    final resized = img.copyResize(cropped, width: 192, height: 192);
+    final radius = 95 * 95;
+    for (var y = 0; y < 192; y++) {
+      for (var x = 0; x < 192; x++) {
+        final dx = x - 96;
+        final dy = y - 96;
+        if (dx * dx + dy * dy > radius) {
+          resized.setPixelRgba(x, y, 255, 255, 255);
+        }
+      }
+    }
+    return resized;
   }
 }

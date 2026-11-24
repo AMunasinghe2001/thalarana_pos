@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:thalarana_pos/core/data/app_data_sync.dart';
 import 'package:thalarana_pos/core/widgets/pos_date_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:thalarana_pos/core/presentation/business_time.dart';
 import 'package:thalarana_pos/core/theme/app_theme.dart';
@@ -13,6 +14,7 @@ import 'package:thalarana_pos/features/orders/presentation/order_history_cubit.d
 import 'package:thalarana_pos/features/orders/presentation/order_history_page.dart';
 import 'package:thalarana_pos/features/orders/presentation/order_detail_dialog.dart';
 import 'package:thalarana_pos/features/printer/data/printer_service.dart';
+import 'package:thalarana_pos/features/printer/data/receipt_settings.dart';
 
 Map<String, dynamic> header(String id) => {
   'id': id,
@@ -91,6 +93,7 @@ class CapturingPrinter extends PrinterService {
     double? subtotal,
     String? orderLabel,
     double? cashReceived,
+    ReceiptSettings? receiptSettings,
   }) async {
     writes++;
     capturedLines = lines;
@@ -102,6 +105,7 @@ class CapturingPrinter extends PrinterService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   test(
     'background history refresh keeps loaded orders without a loader',
     () async {
@@ -319,8 +323,10 @@ void main() {
     );
     final output = latin1.decode(bytes);
     expect(output, contains('Thalarana Restaurant'));
-    expect(output, contains('Cash received: 1000.00'));
-    expect(output, contains('Change: 150.00'));
+    expect(output, contains('Cash received'));
+    expect(output, contains('1000.00'));
+    expect(output, contains('Change'));
+    expect(output, contains('150.00'));
     expect(output, contains('Thank you, come again!'));
   });
   test(

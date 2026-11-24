@@ -42,6 +42,7 @@ dependencies:
   flutter_dotenv: ^6.0.2
   uuid: ^4.6.0
   serial_port_win32: ^3.0.0
+  image: ^3.3.0
 
 dev_dependencies:
   flutter_test:
