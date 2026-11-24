@@ -13,6 +13,9 @@ class ReceiptSettings {
     this.footer = 'Thank you, come again!',
     this.showLogo = false,
     this.layout = ReceiptLayout.classic,
+    this.printKot = true,
+    this.kotTitle = 'KITCHEN ORDER (KOT)',
+    this.kotNotes = '',
   });
 
   final String storeName;
@@ -22,6 +25,9 @@ class ReceiptSettings {
   final String footer;
   final bool showLogo;
   final ReceiptLayout layout;
+  final bool printKot;
+  final String kotTitle;
+  final String kotNotes;
 
   Map<String, Object> toJson() => {
     'store_name': storeName,
@@ -31,6 +37,9 @@ class ReceiptSettings {
     'footer': footer,
     'show_logo': showLogo,
     'layout': layout.name,
+    'print_kot': printKot,
+    'kot_title': kotTitle,
+    'kot_notes': kotNotes,
   };
 
   factory ReceiptSettings.fromJson(Map<String, dynamic> json) {
@@ -46,6 +55,9 @@ class ReceiptSettings {
         (value) => value.name == layoutName,
         orElse: () => ReceiptLayout.classic,
       ),
+      printKot: json['print_kot'] != false,
+      kotTitle: _string(json['kot_title'], 'KITCHEN ORDER (KOT)'),
+      kotNotes: _string(json['kot_notes'], ''),
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thalarana_pos/core/theme/app_theme.dart';
+import 'package:thalarana_pos/features/orders/data/order_history_repository.dart';
 import 'package:thalarana_pos/features/printer/data/printer_service.dart';
 import 'package:thalarana_pos/features/printer/data/receipt_settings.dart';
 import 'package:thalarana_pos/features/printer/presentation/receipt_design_page.dart';
@@ -128,6 +129,70 @@ void main() {
     expect(find.textContaining('No sale was created'), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
+  test('KOT bytes contains item sequence and preparation information', () async {
+    final bytes = await PrinterService().buildKotBytes(
+      orderNumber: 5225,
+      dateTime: DateTime.utc(2026, 11, 24, 12, 32),
+      lines: const [
+        ReceiptLine(
+          'Mixed Fried Rice',
+          2,
+          1150,
+          modifiers: [
+            ReceiptModifier(
+              id: null,
+              name: 'Extra chicken',
+              quantity: 1,
+              unitCents: 20000,
+            ),
+          ],
+        ),
+        ReceiptLine('Chicken Koththu', 1, 850),
+      ],
+      orderType: 'takeaway',
+    );
+    final text = latin1.decode(bytes);
+    expect(text, contains('KITCHEN ORDER (KOT)'));
+    expect(text, contains('Order #5225'));
+    expect(text, contains('TAKEAWAY'));
+    expect(text, contains('QTY'));
+    expect(text, contains('2x'));
+    expect(text, contains('1. Mixed Fried Rice'));
+    expect(text, contains('>> Extra chicken x1'));
+    expect(text, contains('1x'));
+    expect(text, contains('2. Chicken Koththu'));
+    expect(text, contains('Total items: 3'));
+  });
+
+  testWidgets('live preview switches between customer bill and cook KOT', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.pos,
+        home: const Scaffold(body: ReceiptDesignPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Initially shows customer bill
+    expect(find.text('Live preview'), findsOneWidget);
+    expect(find.text('Customer bill'), findsOneWidget);
+    expect(find.text("Cook's KOT"), findsOneWidget);
+    expect(find.text('TOTAL'), findsOneWidget);
+
+    // Switch to Cook's KOT preview
+    await tester.tap(find.text("Cook's KOT"));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ITEM / PREPARATION'), findsOneWidget);
+    expect(find.text('Total items: 2'), findsOneWidget);
+    expect(find.text('--- KITCHEN COPY ---'), findsOneWidget);
+
+    await tester.binding.setSurfaceSize(null);
+  });
 }
 
 class _SamplePrinter extends PrinterService {
@@ -135,6 +200,7 @@ class _SamplePrinter extends PrinterService {
   ReceiptSettings? settings;
   String? label;
   double? total;
+  bool? printKotAlso;
 
   @override
   Future<void> printReceipt({
@@ -149,10 +215,12 @@ class _SamplePrinter extends PrinterService {
     double? subtotal,
     double? cashReceived,
     ReceiptSettings? receiptSettings,
+    bool printKotAlso = false,
   }) async {
     writes++;
     settings = receiptSettings;
     label = orderLabel;
     this.total = total;
+    this.printKotAlso = printKotAlso;
   }
 }

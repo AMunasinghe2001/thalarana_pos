@@ -153,6 +153,7 @@ class PrinterService {
     double? subtotal,
     double? cashReceived,
     ReceiptSettings? receiptSettings,
+    bool printKotAlso = false,
   }) async {
     if (_writing) {
       throw StateError('Printer is busy. Wait before printing again.');
@@ -162,6 +163,7 @@ class PrinterService {
       if (!await isConnected) {
         throw StateError('Connect a paired printer first.');
       }
+      final settings = receiptSettings ?? await _settingsRepository.load();
       final bytes = await buildReceiptBytes(
         orderNumber: orderNumber,
         orderLabel: orderLabel,
@@ -173,6 +175,48 @@ class PrinterService {
         paymentMethod: paymentMethod,
         subtotal: subtotal,
         cashReceived: cashReceived,
+        receiptSettings: settings,
+      );
+      await _write(bytes);
+
+      if (printKotAlso && settings.printKot) {
+        final kotBytes = await buildKotBytes(
+          orderNumber: orderNumber,
+          orderLabel: orderLabel,
+          dateTime: dateTime,
+          lines: lines,
+          orderType: orderType,
+          receiptSettings: settings,
+        );
+        await _write(kotBytes);
+      }
+    } finally {
+      _writing = false;
+    }
+  }
+
+  Future<void> printKot({
+    required int orderNumber,
+    String? orderLabel,
+    required DateTime dateTime,
+    required List<ReceiptLine> lines,
+    String orderType = 'takeaway',
+    ReceiptSettings? receiptSettings,
+  }) async {
+    if (_writing) {
+      throw StateError('Printer is busy. Wait before printing again.');
+    }
+    _writing = true;
+    try {
+      if (!await isConnected) {
+        throw StateError('Connect a paired printer first.');
+      }
+      final bytes = await buildKotBytes(
+        orderNumber: orderNumber,
+        orderLabel: orderLabel,
+        dateTime: dateTime,
+        lines: lines,
+        orderType: orderType,
         receiptSettings: receiptSettings,
       );
       await _write(bytes);
@@ -181,7 +225,7 @@ class PrinterService {
     }
   }
 
-  Future<void> printOrderReceipt(OrderReceipt receipt) async {
+  Future<void> printOrderReceipt(OrderReceipt receipt, {bool printKot = true}) async {
     if (!receipt.canReprint) {
       throw StateError(
         'Receipt lines are missing or totals do not match. Check receipt read permissions.',
@@ -213,7 +257,174 @@ class PrinterService {
       cashReceived: receipt.order.cashReceivedCents == null
           ? null
           : receipt.order.cashReceivedCents! / 100,
+      printKotAlso: printKot,
     );
+  }
+
+  Future<void> printOrderKot(OrderReceipt receipt) async {
+    if (!receipt.canReprint) {
+      throw StateError(
+        'Receipt lines are missing or totals do not match.',
+      );
+    }
+    await printKot(
+      orderNumber: receipt.order.number,
+      orderLabel: receipt.order.isPendingSync
+          ? 'LOCAL-${receipt.order.number.abs()} - PENDING SYNC'
+          : null,
+      dateTime: receipt.order.createdAt,
+      lines: receipt.lines
+          .map(
+            (l) => ReceiptLine(
+              l.name,
+              l.quantity,
+              l.unitCents / 100,
+              storedSubtotal: l.subtotalCents / 100,
+              modifiers: l.modifiers,
+              modifiersPerItem: l.modifiersArePerItem,
+            ),
+          )
+          .toList(),
+      orderType: receipt.order.type,
+    );
+  }
+
+  Future<Uint8List> buildKotBytes({
+    required int orderNumber,
+    String? orderLabel,
+    required DateTime dateTime,
+    required List<ReceiptLine> lines,
+    String orderType = 'takeaway',
+    ReceiptSettings? receiptSettings,
+  }) async {
+    final settings = receiptSettings ?? await _settingsRepository.load();
+    final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
+    final bytes = <int>[];
+
+    // Header - Cook / Kitchen token
+    bytes.addAll(
+      generator.text(
+        _safe(settings.kotTitle.isEmpty ? 'KITCHEN ORDER (KOT)' : settings.kotTitle),
+        styles: const PosStyles(
+          align: PosAlign.center,
+          bold: true,
+          height: PosTextSize.size2,
+          width: PosTextSize.size2,
+        ),
+      ),
+    );
+    bytes.addAll(
+      generator.text(
+        orderLabel ?? 'Order #$orderNumber',
+        styles: const PosStyles(
+          align: PosAlign.center,
+          bold: true,
+          height: PosTextSize.size2,
+          width: PosTextSize.size1,
+        ),
+      ),
+    );
+    bytes.addAll(
+      generator.text(
+        sriLankaDateTime(dateTime),
+        styles: const PosStyles(align: PosAlign.center),
+      ),
+    );
+    bytes.addAll(generator.hr());
+    bytes.addAll(
+      generator.text(
+        'Order Type: ${orderType.toUpperCase()}',
+        styles: const PosStyles(
+          bold: true,
+          height: PosTextSize.size1,
+          width: PosTextSize.size1,
+        ),
+      ),
+    );
+    bytes.addAll(generator.hr());
+
+    // Kitchen items table header
+    bytes.addAll(
+      generator.row([
+        PosColumn(
+          text: 'QTY',
+          width: 2,
+          styles: const PosStyles(bold: true),
+        ),
+        PosColumn(
+          text: 'ITEM / PREPARATION',
+          width: 10,
+          styles: const PosStyles(bold: true),
+        ),
+      ]),
+    );
+    bytes.addAll(generator.hr());
+
+    // Print items in sequence for the cook
+    var itemIndex = 0;
+    for (final line in lines) {
+      itemIndex++;
+      bytes.addAll(
+        generator.row([
+          PosColumn(
+            text: '${line.quantity}x',
+            width: 2,
+            styles: const PosStyles(
+              bold: true,
+              height: PosTextSize.size2,
+              width: PosTextSize.size2,
+            ),
+          ),
+          PosColumn(
+            text: '$itemIndex. ${_safe(line.name)}',
+            width: 10,
+            styles: const PosStyles(
+              bold: true,
+              height: PosTextSize.size1,
+              width: PosTextSize.size1,
+            ),
+          ),
+        ]),
+      );
+      for (final modifier in line.modifiers) {
+        final count =
+            modifier.quantity * (line.modifiersPerItem ? line.quantity : 1);
+        bytes.addAll(
+          generator.row([
+            PosColumn(text: '', width: 2),
+            PosColumn(
+              text: '   >> ${_safe(modifier.name)} x$count',
+              width: 10,
+              styles: const PosStyles(bold: true),
+            ),
+          ]),
+        );
+      }
+      bytes.addAll(generator.feed(1));
+    }
+
+    bytes.addAll(generator.hr());
+    final totalItems = lines.fold<int>(0, (sum, l) => sum + l.quantity);
+    bytes.addAll(
+      generator.text(
+        'Total items: $totalItems',
+        styles: const PosStyles(bold: true, align: PosAlign.right),
+      ),
+    );
+
+    if (settings.kotNotes.trim().isNotEmpty) {
+      bytes.addAll(generator.feed(1));
+      bytes.addAll(
+        generator.text(
+          _safe(settings.kotNotes),
+          styles: const PosStyles(align: PosAlign.center),
+        ),
+      );
+    }
+
+    bytes.addAll(generator.feed(3));
+    bytes.addAll(generator.cut());
+    return Uint8List.fromList(bytes);
   }
 
   Future<Uint8List> buildReceiptBytes({

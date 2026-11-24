@@ -74,6 +74,32 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
     }
   }
 
+  Future<void> _reprintKot() async {
+    if (_printing || _receipt == null || !_receipt!.canReprint) return;
+    setState(() {
+      _printing = true;
+      _printMessage = null;
+    });
+    try {
+      await _printer.printOrderKot(_receipt!);
+      if (mounted) {
+        setState(
+          () => _printMessage =
+              'Kitchen token (KOT) sent to printer.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _printMessage =
+              'Could not confirm KOT printing. Check printer connection.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
   Future<void> _reprint() async {
     if (_printing || _receipt == null || !_receipt!.canReprint) return;
     setState(() {
@@ -85,7 +111,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
       if (mounted) {
         setState(
           () => _printMessage =
-              'Receipt sent to printer. No sale or stock was changed.',
+              'Receipt and kitchen token sent to printer. No sale or stock was changed.',
         );
       }
     } catch (_) {
@@ -425,6 +451,16 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
               : () => showPrinterSetupDialog(context, _printer),
           icon: const Icon(Icons.bluetooth),
           label: const Text('Printer'),
+        ),
+        TextButton.icon(
+          onPressed:
+              (_loading && _receipt == null) ||
+                  _printing ||
+                  _receipt?.canReprint != true
+              ? null
+              : _reprintKot,
+          icon: const Icon(Icons.soup_kitchen_outlined),
+          label: const Text('Print KOT'),
         ),
         FilledButton.icon(
           onPressed:

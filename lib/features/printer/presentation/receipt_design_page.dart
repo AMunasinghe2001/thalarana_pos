@@ -30,8 +30,12 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
   final _phone = TextEditingController();
   final _header = TextEditingController();
   final _footer = TextEditingController();
+  final _kotTitle = TextEditingController();
+  final _kotNotes = TextEditingController();
   ReceiptLayout _layout = ReceiptLayout.classic;
   bool _showLogo = false;
+  bool _printKot = true;
+  int _previewTab = 0; // 0: Customer Receipt, 1: Kitchen Order (KOT)
   bool _loading = true;
   bool _saving = false;
   bool _printing = false;
@@ -46,7 +50,15 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
   void initState() {
     super.initState();
     refresh();
-    for (final controller in [_name, _address, _phone, _header, _footer]) {
+    for (final controller in [
+      _name,
+      _address,
+      _phone,
+      _header,
+      _footer,
+      _kotTitle,
+      _kotNotes,
+    ]) {
       controller.addListener(_rebuildPreview);
     }
   }
@@ -57,7 +69,15 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
 
   @override
   void dispose() {
-    for (final controller in [_name, _address, _phone, _header, _footer]) {
+    for (final controller in [
+      _name,
+      _address,
+      _phone,
+      _header,
+      _footer,
+      _kotTitle,
+      _kotNotes,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -83,10 +103,13 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
     _phone.text = settings.phone;
     _header.text = settings.header;
     _footer.text = settings.footer;
+    _kotTitle.text = settings.kotTitle;
+    _kotNotes.text = settings.kotNotes;
     if (mounted) {
       setState(() {
         _layout = settings.layout;
         _showLogo = settings.showLogo;
+        _printKot = settings.printKot;
       });
     }
   }
@@ -99,6 +122,9 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
     footer: _footer.text.trim(),
     showLogo: _showLogo,
     layout: _layout,
+    printKot: _printKot,
+    kotTitle: _kotTitle.text.trim(),
+    kotNotes: _kotNotes.text.trim(),
   );
 
   Future<void> _save() async {
@@ -153,11 +179,14 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
         total: 2400,
         cashReceived: 3000,
         receiptSettings: _current,
+        printKotAlso: _current.printKot,
       );
       if (mounted) {
         setState(
           () =>
-              _notice = 'Sample receipt sent to printer. No sale was created.',
+              _notice = _current.printKot
+                  ? 'Sample receipt and kitchen token (KOT) sent to printer. No sale was created.'
+                  : 'Sample receipt sent to printer. No sale was created.',
         );
       }
     } catch (error) {
@@ -285,6 +314,35 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
               ),
             ],
           ),
+          const SizedBox(height: 24),
+          const Divider(color: Color(0xFF34433A)),
+          const SizedBox(height: 14),
+          const Text(
+            'Kitchen Order Token (KOT) for cook',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Prints a preparation slip for the kitchen along with customer bills so the cook prepares items in order.',
+            style: TextStyle(color: Color(0xFF9DAC9E), fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Print kitchen token (KOT) with bills'),
+            subtitle: const Text(
+              'Automatically generates and cuts a cook slip on checkout and reprint.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: _printKot,
+            onChanged: (value) => setState(() => _printKot = value),
+          ),
+          if (_printKot) ...[
+            const SizedBox(height: 8),
+            _field(_kotTitle, 'Kitchen token title', 50),
+            const SizedBox(height: 12),
+            _field(_kotNotes, 'Kitchen footer notes (optional)', 100),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 16),
             Text(_error!, style: const TextStyle(color: Colors.redAccent)),
@@ -364,126 +422,291 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
   }
 
   Widget _preview() {
+    return _panel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Live preview',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                ),
+              ),
+              SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment<int>(
+                    value: 0,
+                    label: Text('Customer bill'),
+                    icon: Icon(Icons.receipt_long_outlined, size: 16),
+                  ),
+                  ButtonSegment<int>(
+                    value: 1,
+                    label: Text("Cook's KOT"),
+                    icon: Icon(Icons.soup_kitchen_outlined, size: 16),
+                  ),
+                ],
+                selected: {_previewTab},
+                onSelectionChanged: (set) {
+                  setState(() => _previewTab = set.first);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _previewTab == 0
+                ? 'Example customer bill. Paper width and image quality vary by printer.'
+                : 'Example kitchen order token (KOT) given to the cook to prepare food in order.',
+            style: const TextStyle(color: Color(0xFF9DAC9E)),
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 370),
+              child: _previewTab == 0 ? _customerReceiptPreview() : _kotPreview(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _customerReceiptPreview() {
     final settings = _current;
     const previewText = TextStyle(
       fontFamily: 'monospace',
       color: Color(0xFF27342C),
       fontSize: 12,
     );
-    return _panel(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Live preview',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Example bill. Paper width and image quality vary by printer.',
-            style: TextStyle(color: Color(0xFF9DAC9E)),
-          ),
-          const SizedBox(height: 20),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 370),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 26,
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 22,
+        vertical: 26,
+      ),
+      color: const Color(0xFFFFFCF3),
+      child: DefaultTextStyle(
+        style: previewText,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (settings.showLogo) ...[
+              const Center(child: RestaurantLogo(size: 74)),
+              const SizedBox(height: 12),
+            ],
+            Text(
+              settings.storeName.isEmpty
+                  ? 'Business name'
+                  : settings.storeName,
+              textAlign: TextAlign.center,
+              style: previewText.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            for (final line in [
+              settings.address,
+              settings.phone,
+              settings.header,
+            ])
+              if (line.isNotEmpty)
+                Text(line, textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            const Text('Order #5225', textAlign: TextAlign.center),
+            const Text(
+              '2026-11-24 12:32',
+              textAlign: TextAlign.center,
+            ),
+            const Divider(color: Color(0xFF778076)),
+            const Text('Order type: TAKEAWAY'),
+            const Text('Payment: CASH'),
+            if (settings.layout == ReceiptLayout.itemized) ...[
+              const Divider(color: Color(0xFF778076)),
+              const _PreviewColumns(
+                item: 'NO ITEM',
+                qty: 'QTY',
+                price: 'PRICE',
+                amount: 'AMOUNT',
+              ),
+              const Divider(color: Color(0xFF778076)),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              settings.layout == ReceiptLayout.itemized
+                  ? '1  Mixed Fried Rice'
+                  : 'Mixed Fried Rice',
+            ),
+            const SizedBox(height: 4),
+            if (settings.layout == ReceiptLayout.itemized)
+              const _PreviewColumns(
+                qty: '1',
+                price: '1150.00',
+                amount: '1150.00',
+              )
+            else
+              const _PreviewRow('  1 x 1150.00', '1150.00'),
+            const _PreviewRow('  + Meat portion x1', '500.00'),
+            const SizedBox(height: 8),
+            Text(
+              settings.layout == ReceiptLayout.itemized
+                  ? '2  Chicken Koththu'
+                  : 'Chicken Koththu',
+            ),
+            if (settings.layout == ReceiptLayout.itemized)
+              const _PreviewColumns(
+                qty: '1',
+                price: '850.00',
+                amount: '850.00',
+              )
+            else
+              const _PreviewRow('  1 x 850.00', '850.00'),
+            const Divider(color: Color(0xFF778076)),
+            const _PreviewRow('Subtotal', '2,500.00'),
+            const _PreviewRow('Discount', '-100.00'),
+            const SizedBox(height: 5),
+            const _PreviewRow('TOTAL', '2,400.00', bold: true),
+            const _PreviewRow('Cash received', '3,000.00'),
+            const _PreviewRow('Change', '600.00'),
+            const SizedBox(height: 22),
+            Text(settings.footer, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _kotPreview() {
+    final settings = _current;
+    const previewText = TextStyle(
+      fontFamily: 'monospace',
+      color: Color(0xFF27342C),
+      fontSize: 12,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 22,
+        vertical: 26,
+      ),
+      color: const Color(0xFFFFF9E6), // Distinct kitchen slip tint
+      child: DefaultTextStyle(
+        style: previewText,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              settings.kotTitle.isEmpty
+                  ? 'KITCHEN ORDER (KOT)'
+                  : settings.kotTitle,
+              textAlign: TextAlign.center,
+              style: previewText.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Order #5225',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            ),
+            const Text(
+              '2026-11-24 12:32',
+              textAlign: TextAlign.center,
+            ),
+            const Divider(color: Color(0xFF778076)),
+            const Text(
+              'Order Type: TAKEAWAY',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const Divider(color: Color(0xFF778076)),
+            const Row(
+              children: [
+                SizedBox(
+                  width: 40,
+                  child: Text('QTY', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
-                color: const Color(0xFFFFFCF3),
-                child: DefaultTextStyle(
-                  style: previewText,
+                Expanded(
+                  child: Text('ITEM / PREPARATION', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+            const Divider(color: Color(0xFF778076)),
+            const SizedBox(height: 6),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 40,
+                  child: Text(
+                    '1x',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                ),
+                Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (settings.showLogo) ...[
-                        const Center(child: RestaurantLogo(size: 74)),
-                        const SizedBox(height: 12),
-                      ],
                       Text(
-                        settings.storeName.isEmpty
-                            ? 'Business name'
-                            : settings.storeName,
-                        textAlign: TextAlign.center,
-                        style: previewText.copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                        '1. Mixed Fried Rice',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(top: 2, left: 6),
+                        child: Text(
+                          '>> Meat portion x1',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
                         ),
                       ),
-                      for (final line in [
-                        settings.address,
-                        settings.phone,
-                        settings.header,
-                      ])
-                        if (line.isNotEmpty)
-                          Text(line, textAlign: TextAlign.center),
-                      const SizedBox(height: 6),
-                      const Text('Order #5225', textAlign: TextAlign.center),
-                      const Text(
-                        '2026-11-24 12:32',
-                        textAlign: TextAlign.center,
-                      ),
-                      const Divider(color: Color(0xFF778076)),
-                      const Text('Order type: TAKEAWAY'),
-                      const Text('Payment: CASH'),
-                      if (settings.layout == ReceiptLayout.itemized) ...[
-                        const Divider(color: Color(0xFF778076)),
-                        const _PreviewColumns(
-                          item: 'NO ITEM',
-                          qty: 'QTY',
-                          price: 'PRICE',
-                          amount: 'AMOUNT',
-                        ),
-                        const Divider(color: Color(0xFF778076)),
-                      ],
-                      const SizedBox(height: 6),
-                      Text(
-                        settings.layout == ReceiptLayout.itemized
-                            ? '1  Mixed Fried Rice'
-                            : 'Mixed Fried Rice',
-                      ),
-                      const SizedBox(height: 4),
-                      if (settings.layout == ReceiptLayout.itemized)
-                        const _PreviewColumns(
-                          qty: '1',
-                          price: '1150.00',
-                          amount: '1150.00',
-                        )
-                      else
-                        const _PreviewRow('  1 x 1150.00', '1150.00'),
-                      const _PreviewRow('  + Meat portion x1', '500.00'),
-                      const SizedBox(height: 8),
-                      Text(
-                        settings.layout == ReceiptLayout.itemized
-                            ? '2  Chicken Koththu'
-                            : 'Chicken Koththu',
-                      ),
-                      if (settings.layout == ReceiptLayout.itemized)
-                        const _PreviewColumns(
-                          qty: '1',
-                          price: '850.00',
-                          amount: '850.00',
-                        )
-                      else
-                        const _PreviewRow('  1 x 850.00', '850.00'),
-                      const Divider(color: Color(0xFF778076)),
-                      const _PreviewRow('Subtotal', '2,500.00'),
-                      const _PreviewRow('Discount', '-100.00'),
-                      const SizedBox(height: 5),
-                      const _PreviewRow('TOTAL', '2,400.00', bold: true),
-                      const _PreviewRow('Cash received', '3,000.00'),
-                      const _PreviewRow('Change', '600.00'),
-                      const SizedBox(height: 22),
-                      Text(settings.footer, textAlign: TextAlign.center),
                     ],
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 40,
+                  child: Text(
+                    '1x',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    '2. Chicken Koththu',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(color: Color(0xFF778076)),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                'Total items: 2',
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-          ),
-        ],
+            if (settings.kotNotes.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                settings.kotNotes,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontStyle: FontStyle.italic),
+              ),
+            ],
+            const SizedBox(height: 20),
+            const Center(
+              child: Text(
+                '--- KITCHEN COPY ---',
+                style: TextStyle(fontSize: 10, color: Color(0xFF888888)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
