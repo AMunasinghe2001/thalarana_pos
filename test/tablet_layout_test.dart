@@ -43,6 +43,7 @@ Widget workspace(
   onOrderType: (_) {},
   onPayment: (_) {},
   onCheckout: () {},
+  onCheckoutAndPrint: () {},
   onPrinter: () {},
   onRefresh: () {},
   onAdmin: () {},
@@ -158,7 +159,7 @@ void main() {
         }
         final checkout = find.widgetWithText(
           FilledButton,
-          'Place order & print',
+          'Place & print bill',
         );
         await tester.ensureVisible(checkout);
         await tester.pumpAndSettle();

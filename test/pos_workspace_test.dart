@@ -13,6 +13,7 @@ void main() {
     price: 850,
   );
   for (final size in [
+    const Size(1584, 892),
     const Size(1280, 800),
     const Size(1024, 600),
     const Size(800, 1280),
@@ -29,6 +30,8 @@ void main() {
       var adminOpened = 0;
       var refreshed = 0;
       var printerOpened = 0;
+      var placed = 0;
+      var placedAndPrinted = 0;
       final state = CartState(
         lines: {'rice': (item: item, quantity: 1)},
         discountCents: 5000,
@@ -55,7 +58,8 @@ void main() {
             onDiscount: () {},
             onOrderType: (_) {},
             onPayment: (_) {},
-            onCheckout: () {},
+            onCheckout: () => placed++,
+            onCheckoutAndPrint: () => placedAndPrinted++,
             onPrinter: () => printerOpened++,
             onRefresh: () => refreshed++,
             onCashDrawer: () => cashDrawerOpened++,
@@ -93,8 +97,82 @@ void main() {
       }
       expect(find.text('Rs. 800.00'), findsOneWidget);
       expect(find.byTooltip('Remove item'), findsOneWidget);
+      if (size.width >= 1280) {
+        final place = tester.getRect(
+          find.ancestor(
+            of: find.text('Place order'),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        final print = tester.getRect(
+          find.ancestor(
+            of: find.text('Place & print bill'),
+            matching: find.byType(FilledButton),
+          ),
+        );
+        expect(place.top, print.top);
+        expect(place.bottom, lessThan(size.height));
+        expect(print.bottom, lessThan(size.height));
+      }
+      await tester.ensureVisible(find.text('Place order'));
+      await tester.tap(find.text('Place order'));
+      await tester.tap(find.text('Place & print bill'));
+      expect(placed, 1);
+      expect(placedAndPrinted, 1);
     });
   }
+
+  testWidgets('empty bill actions stay visible without scrolling', (
+    tester,
+  ) async {
+    const size = Size(1584, 892);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PosWorkspace(
+          categories: const [Category(id: 'food', name: 'Rice')],
+          items: const [item],
+          cart: CartState(),
+          loading: false,
+          busy: false,
+          categoryId: null,
+          search: '',
+          payment: 'cash',
+          onCategory: (_) {},
+          onSearch: (_) {},
+          onAdd: (_) {},
+          onDecrease: (_) {},
+          onRemove: (_) {},
+          onClear: () {},
+          onDiscount: () {},
+          onOrderType: (_) {},
+          onPayment: (_) {},
+          onCheckout: () {},
+          onCheckoutAndPrint: () {},
+          onPrinter: () {},
+          onRefresh: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final place = find.ancestor(
+      of: find.text('Place order'),
+      matching: find.byType(OutlinedButton),
+    );
+    final print = find.ancestor(
+      of: find.text('Place & print bill'),
+      matching: find.byType(FilledButton),
+    );
+    expect(tester.getRect(place).top, tester.getRect(print).top);
+    expect(tester.getRect(place).bottom, lessThan(size.height));
+    expect(tester.getRect(print).bottom, lessThan(size.height));
+    expect(tester.widget<OutlinedButton>(place).onPressed, isNull);
+    expect(tester.widget<FilledButton>(print).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('issued bill stays visible until admin correction or new order', (
     tester,
@@ -105,6 +183,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     var requestedPin = 0;
     var saved = 0;
+    var printed = 0;
+    var kotPrinted = 0;
     Widget page(bool editing) => MaterialApp(
       home: PosWorkspace(
         categories: const [Category(id: 'food', name: 'Rice')],
@@ -125,6 +205,8 @@ void main() {
         onOrderType: (_) {},
         onPayment: (_) {},
         onCheckout: () => saved++,
+        onPrintIssuedBill: () => printed++,
+        onPrintIssuedKot: () => kotPrinted++,
         onPrinter: () {},
         onRefresh: () {},
         issuedNumber: 42,
@@ -135,14 +217,20 @@ void main() {
     await tester.pumpWidget(page(false));
     await tester.pumpAndSettle();
     expect(find.text('Bill #42 issued'), findsOneWidget);
-    final original = find.widgetWithText(FilledButton, 'Place order & print');
-    expect(tester.widget<FilledButton>(original).onPressed, isNull);
+    await tester.ensureVisible(find.text('Print bill'));
+    await tester.tap(find.text('Print bill'));
+    await tester.ensureVisible(find.text('Print KOT'));
+    await tester.tap(find.text('Print KOT'));
+    expect(printed, 1);
+    expect(kotPrinted, 1);
+    expect(saved, 0);
     await tester.tap(find.text('Admin PIN · Correct bill'));
     expect(requestedPin, 1);
     expect(saved, 0);
     await tester.pumpWidget(page(true));
     await tester.pumpAndSettle();
     expect(find.text('Correcting bill #42'), findsOneWidget);
+    await tester.ensureVisible(find.text('Save corrected bill'));
     await tester.tap(find.text('Save corrected bill'));
     expect(saved, 1);
   });

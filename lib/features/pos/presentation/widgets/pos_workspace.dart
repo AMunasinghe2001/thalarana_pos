@@ -34,6 +34,9 @@ class PosWorkspace extends StatelessWidget {
     required this.onOrderType,
     required this.onPayment,
     required this.onCheckout,
+    this.onCheckoutAndPrint,
+    this.onPrintIssuedBill,
+    this.onPrintIssuedKot,
     this.issuedNumber,
     this.editingIssued = false,
     this.onCorrectIssued,
@@ -70,6 +73,7 @@ class PosWorkspace extends StatelessWidget {
   final void Function(MenuItem, List<SelectedModifier>)? onAddSelection;
   final ValueChanged<OrderType> onOrderType;
   final VoidCallback onClear, onDiscount, onCheckout, onPrinter, onRefresh;
+  final VoidCallback? onCheckoutAndPrint, onPrintIssuedBill, onPrintIssuedKot;
   final int? issuedNumber;
   final bool editingIssued;
   final VoidCallback? onCorrectIssued;
@@ -1030,46 +1034,68 @@ class PosWorkspace extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _green,
-                        foregroundColor: const Color(0xFF102418),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                  if (issuedNumber != null && !editingIssued) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _billAction(
+                            label: 'Print bill',
+                            icon: Icons.receipt_long_outlined,
+                            onPressed: busy ? null : onPrintIssuedBill,
+                            filled: true,
+                          ),
                         ),
-                      ),
-                      onPressed:
-                          busy ||
-                              checkoutLocked ||
-                              cart.lines.isEmpty ||
-                              (issuedNumber != null && !editingIssued)
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _billAction(
+                            label: 'Print KOT',
+                            icon: Icons.soup_kitchen_outlined,
+                            onPressed: busy ? null : onPrintIssuedKot,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (editingIssued)
+                    _billAction(
+                      label: busy
+                          ? 'Saving corrected bill…'
+                          : 'Save corrected bill',
+                      icon: Icons.save_outlined,
+                      onPressed: busy || checkoutLocked || cart.lines.isEmpty
                           ? null
                           : onCheckout,
-                      icon: busy
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              editingIssued
-                                  ? Icons.save_outlined
-                                  : Icons.print_outlined,
-                            ),
-                      label: Text(
-                        busy
-                            ? (editingIssued
-                                  ? 'Saving corrected bill…'
-                                  : 'Saving order…')
-                            : editingIssued
-                            ? 'Save corrected bill'
-                            : 'Place order & print',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
+                      filled: true,
+                    )
+                  else ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _billAction(
+                            label: 'Place order',
+                            icon: Icons.check_circle_outline,
+                            onPressed:
+                                busy || checkoutLocked || cart.lines.isEmpty
+                                ? null
+                                : onCheckout,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _billAction(
+                            label: busy
+                                ? 'Saving order…'
+                                : 'Place & print bill',
+                            icon: Icons.print_outlined,
+                            onPressed:
+                                busy || checkoutLocked || cart.lines.isEmpty
+                                ? null
+                                : onCheckoutAndPrint,
+                            filled: true,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1077,6 +1103,59 @@ class PosWorkspace extends StatelessWidget {
         ),
       ),
     ),
+  );
+
+  Widget _billAction({
+    required String label,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    bool filled = false,
+  }) => SizedBox(
+    width: double.infinity,
+    height: 52,
+    child: filled
+        ? FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: _green,
+              foregroundColor: const Color(0xFF102418),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: onPressed,
+            child: _billActionContent(icon, label),
+          )
+        : OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _green,
+              side: const BorderSide(color: _green),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: onPressed,
+            child: _billActionContent(icon, label),
+          ),
+  );
+
+  Widget _billActionContent(IconData icon, String label) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Icon(icon, size: 16),
+      const SizedBox(width: 4),
+      Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+    ],
   );
 
   Widget _amount(String label, String amount, {bool large = false}) => Row(

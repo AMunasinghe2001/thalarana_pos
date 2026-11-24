@@ -51,6 +51,7 @@ class _PosPageState extends State<PosPage> {
   int _pendingSyncCount = 0;
   OrderReceipt? _issuedReceipt;
   int? _issuedNumber;
+  bool _printingIssued = false;
   bool _editingIssued = false;
   bool _adminNavigationPending = false;
   bool _cashDrawerNavigationPending = false;
@@ -214,7 +215,7 @@ class _PosPageState extends State<PosPage> {
 
   Future<void> _choosePrinter() => showPrinterSetupDialog(context, _printer);
 
-  Future<void> _checkout() async {
+  Future<void> _checkout({bool printBill = false}) async {
     if (_cart.isEmpty ||
         _checkingOut ||
         (_issuedNumber != null && !_editingIssued)) {
@@ -333,8 +334,8 @@ class _PosPageState extends State<PosPage> {
                 Supabase.instance.client,
               ).receipt(number: number);
         if (mounted) setState(() => _issuedReceipt = receipt);
-        if (await _printer.isConnected) {
-          await _printer.printOrderReceipt(receipt);
+        if (printBill && await _printer.isConnected) {
+          await _printer.printOrderReceipt(receipt, printKot: false);
           _message(
             offlineReceipt
                 ? 'Offline bill ${receipt.order.displayNumber} saved on this tablet and printed. It will sync when the internet returns.'
@@ -343,8 +344,8 @@ class _PosPageState extends State<PosPage> {
         } else {
           _message(
             offlineReceipt
-                ? 'Offline bill ${receipt.order.displayNumber} is saved on this tablet and will sync when online. Printer is not connected.'
-                : 'Bill #$number saved. Connect a printer later to reprint it from Order History.${drawerWarning ?? ''}',
+                ? 'Offline bill ${receipt.order.displayNumber} saved on this tablet and awaiting sync.${printBill ? ' Connect a printer to print it.' : ''}'
+                : 'Bill #$number saved.${printBill ? ' Connect a printer to print it.' : ''}${drawerWarning ?? ''}',
           );
         }
       } catch (e) {
@@ -367,6 +368,38 @@ class _PosPageState extends State<PosPage> {
       await _load();
     } finally {
       if (mounted) setState(() => _checkingOut = false);
+    }
+  }
+
+  Future<void> _printIssued({required bool kot}) async {
+    if (_issuedNumber == null ||
+        _editingIssued ||
+        _checkingOut ||
+        _printingIssued) {
+      return;
+    }
+    setState(() => _printingIssued = true);
+    try {
+      final receipt =
+          _issuedReceipt ??
+          await OrderHistoryRepository(
+            Supabase.instance.client,
+          ).receipt(number: _issuedNumber);
+      if (mounted) setState(() => _issuedReceipt = receipt);
+      if (!await _printer.isConnected) {
+        _message('Connect a receipt printer before printing.');
+        return;
+      }
+      if (kot) {
+        await _printer.printOrderKot(receipt);
+      } else {
+        await _printer.printOrderReceipt(receipt, printKot: false);
+      }
+      _message(kot ? 'KOT sent to printer.' : 'Bill sent to printer.');
+    } catch (error) {
+      _message('Printing failed: $error');
+    } finally {
+      if (mounted) setState(() => _printingIssued = false);
     }
   }
 
@@ -569,7 +602,7 @@ class _PosPageState extends State<PosPage> {
       items: _items,
       cart: state,
       loading: _loading,
-      busy: _checkingOut,
+      busy: _checkingOut || _printingIssued,
       categoryId: _categoryId,
       search: _search,
       payment: _payment,
@@ -599,7 +632,10 @@ class _PosPageState extends State<PosPage> {
           setState(() => _payment = value);
         }
       },
-      onCheckout: _checkout,
+      onCheckout: () => _checkout(),
+      onCheckoutAndPrint: () => _checkout(printBill: true),
+      onPrintIssuedBill: () => _printIssued(kot: false),
+      onPrintIssuedKot: () => _printIssued(kot: true),
       issuedNumber: _issuedNumber,
       editingIssued: _editingIssued,
       onCorrectIssued: _correctIssued,

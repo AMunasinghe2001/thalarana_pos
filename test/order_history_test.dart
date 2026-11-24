@@ -94,6 +94,7 @@ class CapturingPrinter extends PrinterService {
     String? orderLabel,
     double? cashReceived,
     ReceiptSettings? receiptSettings,
+    bool printKotAlso = true,
   }) async {
     writes++;
     capturedLines = lines;
@@ -428,7 +429,7 @@ void main() {
       expect(printer.writes, 1);
       expect(repository.details, 1);
       expect(
-        find.text('Receipt sent to printer. No sale or stock was changed.'),
+        find.text('Receipt and kitchen token sent to printer. No sale or stock was changed.'),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());

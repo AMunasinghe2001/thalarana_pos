@@ -66,7 +66,10 @@ class TestPrinter extends PrinterService {
   @override
   Future<bool> get isConnected async => connected;
   @override
-  Future<void> printOrderReceipt(OrderReceipt receipt) async {
+  Future<void> printOrderReceipt(
+    OrderReceipt receipt, {
+    bool printKot = true,
+  }) async {
     prints++;
     printedReceipt = receipt;
   }
@@ -170,6 +173,7 @@ void main() {
       await tester.tap(find.text('Koththu').first);
       await tester.pumpAndSettle();
       expect(find.text('Rs. 550.00'), findsWidgets);
+      await tester.ensureVisible(find.text('Save corrected bill'));
       await tester.tap(find.text('Save corrected bill'));
       await tester.pumpAndSettle();
       expect(find.text('Correct receipt #2395?'), findsOneWidget);
@@ -225,6 +229,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Koththu').first);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save corrected bill'));
     await tester.tap(find.text('Save corrected bill'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save only'));
@@ -309,6 +314,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Koththu').first);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save corrected bill'));
     await tester.tap(find.text('Save corrected bill'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save & print'));
@@ -362,6 +368,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Koththu').first);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save corrected bill'));
     await tester.tap(find.text('Save corrected bill'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save & print'));
@@ -440,6 +447,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Koththu').first);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save corrected bill'));
       await tester.tap(find.text('Save corrected bill'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save only'));
