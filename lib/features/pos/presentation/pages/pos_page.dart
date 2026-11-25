@@ -19,6 +19,8 @@ import '../../../orders/data/order_history_repository.dart';
 import '../../../printer/presentation/printer_setup_dialog.dart';
 import '../widgets/modifier_picker_dialog.dart';
 import '../widgets/cash_tender_dialog.dart';
+import '../widgets/pending_orders_dialog.dart';
+import '../../data/repositories/pending_fulfillment_store.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -33,6 +35,8 @@ class _PosPageState extends State<PosPage> {
     Supabase.instance.client,
   );
   final _offlineOrders = OfflineOrderStore();
+  final _fulfillmentStore = PendingFulfillmentStore();
+  int _pendingFulfillmentCount = 0;
   late final Timer _syncTimer;
   final _printer = PrinterService();
   final _cartCubit = CartCubit();
@@ -86,6 +90,7 @@ class _PosPageState extends State<PosPage> {
       _syncPendingOrders();
     });
     _load();
+    _refreshFulfillmentCount();
   }
 
   Future<void> _load() async {
@@ -118,6 +123,7 @@ class _PosPageState extends State<PosPage> {
         _loading = false;
       });
       if (mounted) setState(() => _pendingSyncCount = pending.length);
+      await _refreshFulfillmentCount();
       unawaited(_syncPendingOrders());
     } catch (e) {
       if (mounted && request == _loadRequest) {
@@ -318,6 +324,9 @@ class _PosPageState extends State<PosPage> {
         _issuedNumber = number;
         _editingIssued = false;
       });
+      if (!wasCorrection) {
+        await _addToFulfillment(number);
+      }
       await _load();
       String? drawerWarning;
       if (!offlineReceipt && !wasCorrection && _payment == 'cash') {
@@ -453,6 +462,35 @@ class _PosPageState extends State<PosPage> {
     } finally {
       _syncingPending = false;
     }
+  }
+
+  Future<void> _refreshFulfillmentCount() async {
+    await _fulfillmentStore.clearOld();
+    final orders = await _fulfillmentStore.pending();
+    if (mounted) setState(() => _pendingFulfillmentCount = orders.length);
+  }
+
+  Future<void> _addToFulfillment(int orderNumber) async {
+    final summary = _cart.values
+        .map((line) => '${line.item.name} x${line.quantity}')
+        .toList();
+    await _fulfillmentStore.add(PendingFulfillment(
+      orderNumber: orderNumber,
+      orderType: _cartCubit.state.orderType.name,
+      totalCents: _cartCubit.state.payableCents,
+      createdAt: DateTime.now().toUtc(),
+      itemSummary: summary,
+    ));
+    await _refreshFulfillmentCount();
+  }
+
+  Future<void> _showPendingOrders() async {
+    if (!mounted) return;
+    await showPendingOrdersDialog(
+      context,
+      _fulfillmentStore,
+      onChanged: () => _refreshFulfillmentCount(),
+    );
   }
 
   Future<void> _showPendingBills() async {
@@ -610,6 +648,8 @@ class _PosPageState extends State<PosPage> {
       offlineMode: _offlineMode,
       pendingSyncCount: _pendingSyncCount,
       onPendingBills: _showPendingBills,
+      onPendingOrders: _showPendingOrders,
+      pendingFulfillmentCount: _pendingFulfillmentCount,
       onCategory: (id) => setState(() => _categoryId = id),
       onSearch: (text) => setState(() => _search = text),
       onAdd: _add,

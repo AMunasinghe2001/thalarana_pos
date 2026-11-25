@@ -52,6 +52,8 @@ class PosWorkspace extends StatelessWidget {
     this.offlineMode = false,
     this.pendingSyncCount = 0,
     this.onPendingBills,
+    this.onPendingOrders,
+    this.pendingFulfillmentCount = 0,
   });
   final List<Category> categories;
   final List<MenuItem> items;
@@ -64,6 +66,8 @@ class PosWorkspace extends StatelessWidget {
   final bool offlineMode;
   final int pendingSyncCount;
   final VoidCallback? onPendingBills;
+  final VoidCallback? onPendingOrders;
+  final int pendingFulfillmentCount;
   final String search, payment;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
@@ -175,6 +179,15 @@ class PosWorkspace extends StatelessWidget {
                               '$pendingSyncCount offline bill(s) to sync',
                             ),
                           ),
+                        if (onPendingOrders != null)
+                          PopupMenuItem(
+                            value: onPendingOrders,
+                            child: Text(
+                              pendingFulfillmentCount > 0
+                                  ? 'Pending orders ($pendingFulfillmentCount)'
+                                  : 'Pending orders',
+                            ),
+                          ),
                         PopupMenuItem(
                           value: onRefresh,
                           child: const Text('Refresh menu'),
@@ -216,6 +229,32 @@ class PosWorkspace extends StatelessWidget {
                             color: Colors.orangeAccent,
                           ),
                         ),
+                    if (onPendingOrders != null && box.maxWidth > 950)
+                      TextButton.icon(
+                        onPressed: busy ? null : onPendingOrders,
+                        icon: Badge(
+                          isLabelVisible: pendingFulfillmentCount > 0,
+                          label: Text('$pendingFulfillmentCount'),
+                          child: const Icon(Icons.pending_actions),
+                        ),
+                        label: Text(
+                          pendingFulfillmentCount > 0
+                              ? 'Pending ($pendingFulfillmentCount)'
+                              : 'Pending',
+                        ),
+                      ),
+                    if (onPendingOrders != null && box.maxWidth <= 950)
+                      IconButton(
+                        tooltip: pendingFulfillmentCount > 0
+                            ? '$pendingFulfillmentCount pending orders'
+                            : 'Pending orders',
+                        onPressed: busy ? null : onPendingOrders,
+                        icon: Badge(
+                          isLabelVisible: pendingFulfillmentCount > 0,
+                          label: Text('$pendingFulfillmentCount'),
+                          child: const Icon(Icons.pending_actions),
+                        ),
+                      ),
                     if (onCashDrawer != null && box.maxWidth > 950)
                       TextButton.icon(
                         onPressed: busy ? null : onCashDrawer,
