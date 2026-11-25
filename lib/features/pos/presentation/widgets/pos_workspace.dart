@@ -22,6 +22,7 @@ class PosWorkspace extends StatelessWidget {
     required this.categoryId,
     required this.search,
     required this.payment,
+    this.onUnpaidBills,
     required this.onCategory,
     required this.onSearch,
     required this.onAdd,
@@ -35,6 +36,7 @@ class PosWorkspace extends StatelessWidget {
     required this.onPayment,
     required this.onCheckout,
     this.onCheckoutAndPrint,
+    this.onPrintUnpaidBill,
     this.onPrintIssuedBill,
     this.onPrintIssuedKot,
     this.issuedNumber,
@@ -69,6 +71,7 @@ class PosWorkspace extends StatelessWidget {
   final VoidCallback? onPendingOrders;
   final int pendingFulfillmentCount;
   final String search, payment;
+  final VoidCallback? onUnpaidBills;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
   final void Function(String lineId, String modifierId, int delta)?
@@ -78,6 +81,7 @@ class PosWorkspace extends StatelessWidget {
   final ValueChanged<OrderType> onOrderType;
   final VoidCallback onClear, onDiscount, onCheckout, onPrinter, onRefresh;
   final VoidCallback? onCheckoutAndPrint, onPrintIssuedBill, onPrintIssuedKot;
+  final VoidCallback? onPrintUnpaidBill;
   final int? issuedNumber;
   final bool editingIssued;
   final VoidCallback? onCorrectIssued;
@@ -172,6 +176,11 @@ class PosWorkspace extends StatelessWidget {
                             value: onAdmin,
                             child: const Text('Admin'),
                           ),
+                        if (onUnpaidBills != null)
+                          PopupMenuItem(
+                            value: onUnpaidBills,
+                            child: const Text('Unpaid bills'),
+                          ),
                         if (pendingSyncCount > 0)
                           PopupMenuItem(
                             value: onPendingBills!,
@@ -199,6 +208,12 @@ class PosWorkspace extends StatelessWidget {
                       ],
                     )
                   else ...[
+                    if (onUnpaidBills != null)
+                      TextButton.icon(
+                        onPressed: busy ? null : onUnpaidBills,
+                        icon: const Icon(Icons.receipt_long_outlined),
+                        label: const Text('Unpaid bills'),
+                      ),
                     if (offlineMode || pendingSyncCount > 0)
                       if (box.maxWidth > 950)
                         TextButton.icon(
@@ -1105,7 +1120,15 @@ class PosWorkspace extends StatelessWidget {
                           : onCheckout,
                       filled: true,
                     )
-                  else ...[
+                  else if (cart.orderType != OrderType.takeaway) ...[
+                    _billAction(
+                      label: 'Save & print unpaid bill',
+                      icon: Icons.receipt_long_outlined,
+                      onPressed: busy || checkoutLocked || cart.lines.isEmpty
+                          ? null
+                          : onPrintUnpaidBill,
+                    ),
+                  ] else ...[
                     Row(
                       children: [
                         Expanded(

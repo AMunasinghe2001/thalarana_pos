@@ -483,7 +483,9 @@ class PrinterService {
     );
     bytes.addAll(generator.hr());
     bytes.addAll(generator.text('Order type: ${orderType.toUpperCase()}'));
-    bytes.addAll(generator.text('Payment: ${paymentMethod.toUpperCase()}'));
+    if (paymentMethod != 'pending') {
+      bytes.addAll(generator.text('Payment: ${paymentMethod.toUpperCase()}'));
+    }
     if (settings.layout == ReceiptLayout.itemized) {
       bytes.addAll(
         generator.row([
