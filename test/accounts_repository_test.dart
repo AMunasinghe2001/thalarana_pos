@@ -68,6 +68,7 @@ void main() {
           'p_amount_cents': 10005,
           'p_category': 'Electricity',
           'p_note': 'Bill',
+          'p_payment_method': 'other',
         });
         await repository.voidEntry('entry-id');
         expect(requests['/rest/v1/rpc/void_finance_entry'], {

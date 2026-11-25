@@ -149,15 +149,12 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
               icon: const Icon(Icons.category_outlined),
               label: const Text('Manage categories'),
             );
-            if (constraints.maxWidth < 760) {
-              return Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 10,
-                runSpacing: 10,
-                children: [actions, manage],
-              );
-            }
-            return Row(children: [actions, const Spacer(), manage]);
+            return Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 10,
+              runSpacing: 10,
+              children: [actions, manage],
+            );
           },
         ),
         const SizedBox(height: 18),

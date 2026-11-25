@@ -116,7 +116,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
   }
 
   Future<void> _load() async {
-    if (_refreshing) return;
     _refreshing = true;
     final request = ++_request;
     setState(() {
@@ -124,14 +123,17 @@ class _AdminHomePageState extends State<AdminHomePage> {
       if (_report == null) _error = null;
     });
     try {
-      final repository =
-          widget.repository ?? AccountsRepository(Supabase.instance.client);
       final results = await Future.wait<Object>([
-        widget.reportLoader?.call(_range) ?? repository.fetch(_range),
-        if (widget.reportLoader == null)
-          _loadTopProducts(repository)
-        else
+        if (widget.reportLoader != null) ...[
+          widget.reportLoader!.call(_range),
           Future.value((const <ProductSales>[], null)),
+        ] else ...[
+          (widget.repository ?? AccountsRepository(Supabase.instance.client))
+              .fetch(_range),
+          _loadTopProducts(
+            widget.repository ?? AccountsRepository(Supabase.instance.client),
+          ),
+        ],
       ]);
       final report = results[0] as BusinessReport;
       final (products, productsError) =

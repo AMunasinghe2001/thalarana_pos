@@ -60,6 +60,15 @@ class LedgerRepository extends AccountsRepository {
   }
 
   @override
+  Future<List<FinanceCategory>> fetchCategories(String type) async => [
+    FinanceCategory(
+      id: 'cat-$type',
+      type: type,
+      name: type == 'income' ? 'Delivery rebate' : 'Transport',
+    ),
+  ];
+
+  @override
   Future<void> add({
     required String requestId,
     required DateTime date,
@@ -80,6 +89,24 @@ class LedgerRepository extends AccountsRepository {
       'voided_at': null,
     });
   }
+
+  @override
+  Future<void> addWithPaymentMethod({
+    required String requestId,
+    required DateTime date,
+    required String type,
+    required int cents,
+    required String category,
+    required String note,
+    required String paymentMethod,
+  }) => add(
+    requestId: requestId,
+    date: date,
+    type: type,
+    cents: cents,
+    category: category,
+    note: note,
+  );
 
   @override
   Future<void> voidEntry(String id) async {
@@ -107,7 +134,10 @@ Future<void> fillEntry(
     matching: find.byType(TextFormField),
   );
   await tester.enterText(fields.at(0), amount);
-  await tester.enterText(fields.at(1), category);
+  await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(category).last);
+  await tester.pumpAndSettle();
 }
 
 void main() {
