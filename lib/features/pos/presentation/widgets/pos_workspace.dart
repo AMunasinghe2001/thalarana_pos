@@ -23,6 +23,7 @@ class PosWorkspace extends StatelessWidget {
     required this.search,
     required this.payment,
     this.onUnpaidBills,
+    this.editingUnpaid = false,
     required this.onCategory,
     required this.onSearch,
     required this.onAdd,
@@ -75,6 +76,7 @@ class PosWorkspace extends StatelessWidget {
   final int unpaidBillCount;
   final String search, payment;
   final VoidCallback? onUnpaidBills;
+  final bool editingUnpaid;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
   final void Function(String lineId, String modifierId, int delta)?
@@ -1137,7 +1139,9 @@ class PosWorkspace extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _billAction(
-                            label: 'Place order (pay later)',
+                            label: editingUnpaid
+                                ? 'Save changes'
+                                : 'Place order (pay later)',
                             icon: Icons.check_circle_outline,
                             onPressed:
                                 busy || checkoutLocked || cart.lines.isEmpty
@@ -1148,7 +1152,9 @@ class PosWorkspace extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _billAction(
-                            label: 'Save & print unpaid bill',
+                            label: editingUnpaid
+                                ? 'Save & print updated bill'
+                                : 'Save & print unpaid bill',
                             icon: Icons.receipt_long_outlined,
                             onPressed:
                                 busy || checkoutLocked || cart.lines.isEmpty
@@ -1164,7 +1170,9 @@ class PosWorkspace extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _billAction(
-                            label: 'Place order (pay later)',
+                            label: editingUnpaid
+                                ? 'Save changes'
+                                : 'Place order (pay later)',
                             icon: Icons.check_circle_outline,
                             onPressed:
                                 busy || checkoutLocked || cart.lines.isEmpty
@@ -1175,11 +1183,17 @@ class PosWorkspace extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _billAction(
-                            label: busy ? 'Saving order…' : 'Pay & print bill',
+                            label: editingUnpaid
+                                ? 'Save & print updated bill'
+                                : busy
+                                ? 'Saving order…'
+                                : 'Pay & print bill',
                             icon: Icons.print_outlined,
                             onPressed:
                                 busy || checkoutLocked || cart.lines.isEmpty
                                 ? null
+                                : editingUnpaid
+                                ? onPrintUnpaidBill
                                 : onCheckoutAndPrint,
                             filled: true,
                           ),

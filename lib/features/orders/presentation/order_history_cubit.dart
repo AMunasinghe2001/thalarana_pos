@@ -99,19 +99,21 @@ class OrderHistoryCubit extends Cubit<OrderHistoryState> {
     try {
       final page = await repository.fetch(
         previous.filter,
-        before: previous.orders.last,
+        before: previous.orders.lastWhere((order) => !order.isUnpaid),
       );
       if (!isClosed && generation == _generation) {
         emit(
           OrderHistoryState(
             previous.filter,
             loading: false,
-            orders: List.unmodifiable([
-              ...previous.orders,
-              ...page.orders.where(
-                (next) => !previous.orders.any((old) => old.id == next.id),
-              ),
-            ]),
+            orders: List.unmodifiable(
+              ([
+                ...previous.orders,
+                ...page.orders.where(
+                  (next) => !previous.orders.any((old) => old.id == next.id),
+                ),
+              ]..sort((a, b) => b.createdAt.compareTo(a.createdAt))),
+            ),
             hasMore: page.hasMore,
           ),
         );

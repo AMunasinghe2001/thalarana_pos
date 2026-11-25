@@ -65,9 +65,19 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await widget.unpaidBills.markIssued(bill['id'] as String);
+      await widget.unpaidBills.markIssued(
+        bill['id'] as String,
+        (bill['revision'] as num).toInt(),
+      );
       widget.onChanged();
       await _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+        await _reload();
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -87,6 +97,17 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
 
   String _money(int cents) => 'Rs. ${(cents / 100).toStringAsFixed(2)}';
 
+  String _pendingChangeLabel(Map change) {
+    final modifiers = (change['modifiers'] as List? ?? const [])
+        .map((raw) => (raw as Map)['name'] as String?)
+        .whereType<String>()
+        .where((name) => name.isNotEmpty)
+        .join(', ');
+    final action = change['kind'] == 'remove' ? 'Cancel' : 'Prepare';
+    final item = '${change['name']} x${change['quantity']}';
+    return modifiers.isEmpty ? '$action $item' : '$action $item ($modifiers)';
+  }
+
   @override
   Widget build(BuildContext context) {
     final orders = _orders;
@@ -102,7 +123,11 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
               (date: order.createdAt, order: order, bill: null),
             for (final bill in _unpaidOrders)
               (
-                date: DateTime.parse(bill['created_at'] as String),
+                date: DateTime.parse(
+                  ((bill['revision'] as num?)?.toInt() ?? 0) > 0
+                      ? bill['updated_at'] as String
+                      : bill['created_at'] as String,
+                ),
                 order: null,
                 bill: bill,
               ),
@@ -170,20 +195,43 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
                   final entry = entries[index];
                   if (entry.bill case final bill?) {
                     final orderNumber = (bill['order_number'] as num).toInt();
-                    final items = (bill['display_items'] as List)
-                        .map((raw) {
-                          final line = raw as Map<String, dynamic>;
-                          return '${line['name']} x${line['quantity']}';
-                        })
-                        .join(', ');
+                    final batches =
+                        bill['pending_batches'] as List? ?? const [];
+                    final total = (bill['total_amount'] as num).toDouble();
                     return ListTile(
                       title: Text(
-                        'Order #$orderNumber · Unpaid',
+                        'Order #$orderNumber · Unpaid · Rs. ${total.toStringAsFixed(2)}',
                         style: const TextStyle(color: Colors.white),
                       ),
-                      subtitle: Text(
-                        '${sriLankaDateTime(entry.date)} · ${bill['order_type']} · $items',
-                        style: const TextStyle(color: Colors.white70),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${sriLankaDateTime(DateTime.parse(bill['created_at'] as String))} · ${(bill['order_type'] as String).toUpperCase()}',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          for (
+                            var batchIndex = 0;
+                            batchIndex < batches.length;
+                            batchIndex++
+                          ) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              '${(batches[batchIndex] as Map)['source'] == 'original' ? 'Original' : 'Update'} · ${sriLankaDateTime(DateTime.parse((batches[batchIndex] as Map)['at'] as String))}',
+                              style: const TextStyle(
+                                color: Colors.orangeAccent,
+                                fontSize: 11,
+                              ),
+                            ),
+                            for (final raw
+                                in (batches[batchIndex] as Map)['changes']
+                                    as List)
+                              Text(
+                                _pendingChangeLabel(raw as Map),
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                          ],
+                        ],
                       ),
                       trailing: FilledButton(
                         onPressed: _busy ? null : () => _issueUnpaid(bill),

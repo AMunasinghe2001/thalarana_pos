@@ -43,6 +43,22 @@ class CartCubit extends Cubit<CartState> {
   CartCubit() : super(CartState());
   final Map<String, int> _originalStockAllowance = {};
 
+  void loadUnpaid(
+    Map<String, CartLine> lines, {
+    required OrderType orderType,
+    required int discountCents,
+  }) {
+    _originalStockAllowance.clear();
+    final subtotal = CartState(lines: lines).totalCents;
+    emit(
+      CartState(
+        lines: lines,
+        orderType: orderType,
+        discountCents: discountCents.clamp(0, subtotal),
+      ),
+    );
+  }
+
   /// A corrected receipt already deducted these quantities from live stock.
   /// The server restores them before reserving the replacement bill.
   void loadCorrection(

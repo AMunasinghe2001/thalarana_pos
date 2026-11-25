@@ -10,6 +10,7 @@ import '../../pos/data/repositories/menu_repository.dart';
 import '../../pos/data/repositories/order_repository.dart';
 import '../data/order_history_repository.dart';
 import 'order_correction_page.dart';
+import 'order_change_history.dart';
 
 class OrderDetailDialog extends StatefulWidget {
   const OrderDetailDialog({
@@ -35,6 +36,8 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
   late final AppAutoRefresh _autoRefresh;
   late final _printer = widget.printer ?? PrinterService();
   OrderReceipt? _receipt;
+  List<Map<String, dynamic>> _unpaidEdits = const [];
+  List<Map<String, dynamic>> _paidCorrections = const [];
   bool _loading = true, _printing = false;
   bool _correcting = false, _voiding = false;
   String? _error, _printMessage;
@@ -64,7 +67,28 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
     });
     try {
       final receipt = await widget.repository.receipt(id: widget.orderId);
-      if (mounted) setState(() => _receipt = receipt);
+      List<Map<String, dynamic>> edits = const [];
+      List<Map<String, dynamic>> corrections = const [];
+      try {
+        edits = await widget.repository.unpaidEdits(receipt.order.number);
+      } catch (_) {
+        // Older installations may not have the unpaid audit migration yet.
+      }
+      try {
+        corrections = await widget.repository.paidCorrections(
+          widget.orderId,
+          receipt,
+        );
+      } catch (_) {
+        // Keep the receipt available if correction history access is missing.
+      }
+      if (mounted) {
+        setState(() {
+          _receipt = receipt;
+          _unpaidEdits = edits;
+          _paidCorrections = corrections;
+        });
+      }
     } catch (e) {
       if (mounted && _receipt == null) {
         setState(() => _error = historyError(e));
@@ -83,10 +107,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
     try {
       await _printer.printOrderKot(_receipt!);
       if (mounted) {
-        setState(
-          () => _printMessage =
-              'Kitchen token (KOT) sent to printer.',
-        );
+        setState(() => _printMessage = 'Kitchen token (KOT) sent to printer.');
       }
     } catch (_) {
       if (mounted) {
@@ -403,6 +424,9 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                           _receipt!.order.changeCents!,
                         ),
                       ],
+                      OrderChangeHistory(
+                        edits: [..._unpaidEdits, ..._paidCorrections],
+                      ),
                       if (!_receipt!.canReprint)
                         const Text(
                           'Receipt lines are missing or do not match the stored total. Reprint is disabled; check order_items read permissions.',

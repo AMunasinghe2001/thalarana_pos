@@ -23,11 +23,67 @@ class UnpaidBillRepository {
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
-  Future<void> markIssued(String id) async {
-    await _client
+  Future<void> markIssued(
+    String id,
+    int revision,
+    List<dynamic> batches,
+    int batchIndex,
+  ) async {
+    if (batchIndex < 0 || batchIndex >= batches.length) {
+      throw StateError('This pending update is no longer available.');
+    }
+    final updatedBatches = [
+      for (final raw in batches) Map<String, dynamic>.from(raw as Map),
+    ];
+    if (updatedBatches[batchIndex]['issued_at'] != null) {
+      throw StateError('This pending update was already issued.');
+    }
+    final issuedAt = DateTime.now().toUtc().toIso8601String();
+    updatedBatches[batchIndex]['issued_at'] = issuedAt;
+    final allIssued = updatedBatches.every(
+      (batch) => batch['issued_at'] != null,
+    );
+    final updated = await _client
         .from('unpaid_bills')
-        .update({'issued_at': DateTime.now().toUtc().toIso8601String()})
-        .eq('id', id);
+        .update({
+          'issued_at': allIssued ? issuedAt : null,
+          'pending_batches': updatedBatches,
+          'revision': revision + 1,
+        })
+        .eq('id', id)
+        .eq('revision', revision)
+        .isFilter('issued_at', null)
+        .select('id')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError(
+        'This order changed. Refresh Pending and issue the latest version.',
+      );
+    }
+    AppDataSync.changed({AppDataArea.orders});
+  }
+
+  Future<void> update(
+    String id,
+    int revision,
+    Map<String, dynamic> changes,
+  ) async {
+    final updated = await _client
+        .from('unpaid_bills')
+        .update({
+          ...changes,
+          'revision': revision + 1,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', id)
+        .eq('revision', revision)
+        .select('id')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError(
+        'This unpaid order changed elsewhere. Reopen it before editing.',
+      );
+    }
     AppDataSync.changed({AppDataArea.orders});
   }
 

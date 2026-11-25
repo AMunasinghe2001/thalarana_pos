@@ -10,6 +10,7 @@ import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/business_report.dart';
 import '../data/order_history_repository.dart';
 import 'order_detail_dialog.dart';
+import 'order_change_history.dart';
 import 'order_history_cubit.dart';
 
 /// Reachable from the PIN-authorized Admin area, never from Cash Drawer.
@@ -25,6 +26,92 @@ class OrderHistoryPage extends StatefulWidget {
   final Widget? navigation;
   @override
   State<OrderHistoryPage> createState() => OrderHistoryPageState();
+}
+
+class _UnpaidHistoryDialog extends StatelessWidget {
+  const _UnpaidHistoryDialog({required this.order, required this.repository});
+  final PastOrder order;
+  final OrderHistoryRepository repository;
+
+  Future<({Map<String, dynamic>? bill, List<Map<String, dynamic>> edits})>
+  _load() async {
+    final bill = await repository.unpaidBill(order.id);
+    List<Map<String, dynamic>> edits = const [];
+    try {
+      edits = await repository.unpaidEdits(order.number);
+    } catch (_) {
+      // Older installations may not have the unpaid audit migration yet.
+    }
+    return (bill: bill, edits: edits);
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.pos,
+    child: AlertDialog(
+      title: Text('Order #${order.number} · Unpaid'),
+      content: SizedBox(
+        width: 580,
+        child: FutureBuilder<({Map<String, dynamic>? bill, List<Map<String, dynamic>> edits})>(
+          future: _load(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text('Could not load order details: ${snapshot.error}');
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final bill = snapshot.data!.bill;
+            if (bill == null) {
+              return const Text(
+                'This order has been paid. Close and refresh Order History.',
+              );
+            }
+            final items = bill['display_items'] as List;
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${sriLankaDateTime(order.createdAt)} · ${order.type.toUpperCase()}',
+                  ),
+                  const Divider(height: 24),
+                  for (final raw in items)
+                    Builder(
+                      builder: (_) {
+                        final line = raw as Map<String, dynamic>;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            '${line['name']} × ${line['quantity']} · Rs. ${((line['subtotal'] as num).toDouble()).toStringAsFixed(2)}',
+                          ),
+                        );
+                      },
+                    ),
+                  const Divider(height: 24),
+                  Text(
+                    'Discount: Rs. ${((bill['discount_amount'] as num).toDouble()).toStringAsFixed(2)}',
+                  ),
+                  Text(
+                    'Total: Rs. ${((bill['total_amount'] as num).toDouble()).toStringAsFixed(2)}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  OrderChangeHistory(edits: snapshot.data!.edits),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 }
 
 class OrderHistoryPageState extends State<OrderHistoryPage> {
@@ -213,7 +300,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                               ),
                               SizedBox(height: 5),
                               Text(
-                                'Completed bills · Reprints never create a new sale',
+                                'Paid and unpaid orders · Reprints never create a new sale',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Color(0xFF99A69B),
@@ -391,7 +478,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                 const SizedBox(height: 12),
                                 Text(
                                   state.error ??
-                                      'No completed orders match these filters.',
+                                      'No orders match these filters.',
                                   textAlign: TextAlign.center,
                                 ),
                                 if (state.error != null)
@@ -447,11 +534,16 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                         child: InkWell(
                           onTap: () => showDialog<void>(
                             context: context,
-                            builder: (_) => OrderDetailDialog(
-                              orderId: order.id,
-                              repository: _repository,
-                              onCorrected: _apply,
-                            ),
+                            builder: (_) => order.isUnpaid
+                                ? _UnpaidHistoryDialog(
+                                    order: order,
+                                    repository: _repository,
+                                  )
+                                : OrderDetailDialog(
+                                    orderId: order.id,
+                                    repository: _repository,
+                                    onCorrected: _apply,
+                                  ),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -491,7 +583,13 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                         ),
                                       ),
                                       Expanded(child: Text(order.type)),
-                                      Expanded(child: Text(order.payment)),
+                                      Expanded(
+                                        child: Text(
+                                          order.isUnpaid
+                                              ? 'UNPAID'
+                                              : 'PAID · ${order.payment}',
+                                        ),
+                                      ),
                                       Text(
                                         money(order.totalCents),
                                         style: const TextStyle(
@@ -510,7 +608,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                     identity,
                                     const SizedBox(height: 10),
                                     Text(
-                                      '${sriLankaDateTime(order.createdAt)} · ${order.type} · ${order.payment}',
+                                      '${sriLankaDateTime(order.createdAt)} · ${order.type} · ${order.isUnpaid ? 'UNPAID' : 'PAID · ${order.payment}'}',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: Color(0xFF99A69B),

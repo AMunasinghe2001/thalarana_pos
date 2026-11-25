@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../../printer/data/printer_service.dart';
 import '../../data/models/menu_models.dart';
+import '../../data/models/pending_order_batch.dart';
 import '../../data/repositories/menu_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import '../../data/repositories/offline_order_store.dart';
@@ -63,6 +64,7 @@ class _PosPageState extends State<PosPage> {
   int? _issuedNumber;
   bool _printingIssued = false;
   bool _editingIssued = false;
+  Map<String, dynamic>? _editingUnpaidBill;
   bool _adminNavigationPending = false;
   bool _cashDrawerNavigationPending = false;
   String _payment = 'cash';
@@ -266,9 +268,9 @@ class _PosPageState extends State<PosPage> {
         return;
       }
       final cart = _cartCubit.state;
-      final billId = const Uuid().v4();
-      final orderNumber = await _unpaidBills.save({
-        'id': billId,
+      final editing = _editingUnpaidBill;
+      final billId = editing?['id'] as String? ?? const Uuid().v4();
+      final payload = <String, dynamic>{
         'order_type': cart.orderType.name,
         'items': cart.lines.values
             .map(
@@ -302,8 +304,38 @@ class _PosPageState extends State<PosPage> {
             .toList(),
         'discount_amount': cart.discountCents / 100,
         'total_amount': cart.payableCents / 100,
-      });
+      };
+      final now = DateTime.now().toUtc();
+      final currentLines = payload['display_items'] as List<dynamic>;
+      var hasPreparationChange = editing == null;
+      if (editing == null) {
+        payload['pending_batches'] = [
+          PendingOrderBatch.initial(currentLines, now),
+        ];
+      } else {
+        final batches = List<dynamic>.from(editing['pending_batches'] as List);
+        final change = PendingOrderBatch.difference(
+          editing['display_items'] as List<dynamic>,
+          currentLines,
+          now,
+        );
+        hasPreparationChange = change != null;
+        if (change != null) batches.add(change);
+        payload['pending_batches'] = batches;
+      }
+      final int orderNumber;
+      if (editing == null) {
+        orderNumber = await _unpaidBills.save({'id': billId, ...payload});
+      } else {
+        orderNumber = (editing['order_number'] as num).toInt();
+        await _unpaidBills.update(
+          billId,
+          (editing['revision'] as num).toInt(),
+          payload,
+        );
+      }
       _cartCubit.clear();
+      _editingUnpaidBill = null;
       await _refreshFulfillmentCount();
       if (printBill) {
         await _printer.printReceipt(
@@ -339,8 +371,16 @@ class _PosPageState extends State<PosPage> {
       }
       _message(
         printBill
-            ? 'Unpaid bill saved and printed. You can start another order.'
-            : 'Order saved as unpaid. Record payment when the customer pays.',
+            ? editing == null
+                  ? 'Order #$orderNumber saved and printed as unpaid.'
+                  : hasPreparationChange
+                  ? 'Order #$orderNumber updated and printed. New changes are in Pending.'
+                  : 'Order #$orderNumber updated and printed.'
+            : editing == null
+            ? 'Order #$orderNumber saved as unpaid.'
+            : hasPreparationChange
+            ? 'Order #$orderNumber updated. New changes are in Pending.'
+            : 'Order #$orderNumber updated.',
       );
     } catch (error) {
       _message(
@@ -352,6 +392,12 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _showUnpaidBills() async {
+    if (_editingUnpaidBill != null) {
+      _message(
+        'Save or clear the current unpaid order before opening the list.',
+      );
+      return;
+    }
     try {
       final bills = await _unpaidBills.pending();
       if (!mounted) return;
@@ -389,6 +435,23 @@ class _PosPageState extends State<PosPage> {
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              IconButton(
+                                tooltip: 'Edit unpaid order',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () async {
+                                  final allowed = await showAdminPasscodeDialog(
+                                    context,
+                                  );
+                                  if (!mounted ||
+                                      !dialogContext.mounted ||
+                                      !allowed) {
+                                    return;
+                                  }
+                                  if (_editUnpaidBill(bill)) {
+                                    Navigator.pop(dialogContext);
+                                  }
+                                },
+                              ),
                               IconButton(
                                 tooltip: 'Reprint unpaid bill',
                                 icon: const Icon(Icons.print_outlined),
@@ -509,6 +572,59 @@ class _PosPageState extends State<PosPage> {
     } catch (error) {
       _message('Could not load unpaid bills: $error');
     }
+  }
+
+  bool _editUnpaidBill(Map<String, dynamic> bill) {
+    if (_cart.isNotEmpty || _issuedNumber != null) {
+      _message('Start a new empty cart before editing an unpaid order.');
+      return false;
+    }
+    final catalog = {for (final item in _items) item.id: item};
+    final lines = <String, CartLine>{};
+    for (final raw in bill['items'] as List) {
+      final saved = raw as Map<String, dynamic>;
+      final item = catalog[saved['item_id'] as String];
+      if (item == null) {
+        _message('This item is no longer in the menu. Refresh and retry.');
+        return false;
+      }
+      final modifiersById = {
+        for (final modifier in item.modifiers) modifier.id: modifier,
+      };
+      final modifiers = <SelectedModifier>[];
+      for (final rawModifier in saved['modifiers'] as List) {
+        final selected = rawModifier as Map<String, dynamic>;
+        final modifier = modifiersById[selected['modifier_id'] as String];
+        if (modifier == null) {
+          _message(
+            'A saved extra is no longer in the menu. Refresh and retry.',
+          );
+          return false;
+        }
+        modifiers.add(
+          SelectedModifier(
+            modifier: modifier,
+            quantity: (selected['quantity'] as num).toInt(),
+          ),
+        );
+      }
+      lines[CartCubit.lineKey(item.id, modifiers)] = CartLine(
+        item: item,
+        quantity: (saved['quantity'] as num).toInt(),
+        modifiers: modifiers,
+      );
+    }
+    _cartCubit.loadUnpaid(
+      lines,
+      orderType: OrderType.values.byName(bill['order_type'] as String),
+      discountCents: ((bill['discount_amount'] as num).toDouble() * 100)
+          .round(),
+    );
+    setState(() => _editingUnpaidBill = bill);
+    _message(
+      'Editing order #${bill['order_number']}. Save changes before taking payment.',
+    );
+    return true;
   }
 
   Future<int?> _recordUnpaidPayment(
@@ -697,6 +813,7 @@ class _PosPageState extends State<PosPage> {
       setState(() {
         _issuedNumber = number;
         _editingIssued = false;
+        _editingUnpaidBill = null;
       });
       if (!wasCorrection) {
         await _addToFulfillment(number);
@@ -961,7 +1078,12 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _clearBill() async {
-    if (_checkingOut || (_cart.isEmpty && _issuedNumber == null)) return;
+    if (_checkingOut ||
+        (_cart.isEmpty &&
+            _issuedNumber == null &&
+            _editingUnpaidBill == null)) {
+      return;
+    }
     final result = await showDialog<bool>(
       barrierDismissible: true,
       context: context,
@@ -994,6 +1116,7 @@ class _PosPageState extends State<PosPage> {
         _issuedReceipt = null;
         _issuedNumber = null;
         _editingIssued = false;
+        _editingUnpaidBill = null;
       });
     }
   }
@@ -1038,6 +1161,7 @@ class _PosPageState extends State<PosPage> {
       search: _search,
       payment: _payment,
       onUnpaidBills: _showUnpaidBills,
+      editingUnpaid: _editingUnpaidBill != null,
       unpaidBillCount: _unpaidBillCount,
       error: _loadError,
       offlineMode: _offlineMode,

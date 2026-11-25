@@ -240,6 +240,8 @@ class AuditLogPageState extends State<AuditLogPage>
       'stock_adjusted' =>
         '${details['reason'] ?? 'Stock adjustment'} · −${details['quantity'] ?? '?'} · ${details['stock_before']} → ${details['stock_after']}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
       'bill_corrected' => 'Previous receipt retained for review',
+      'unpaid_bill_corrected' =>
+        'Changed from Unpaid bills · Rs. ${details['old_total']} → Rs. ${details['new_total']}\nBefore: ${_unpaidItems(details['previous_state'])}\nAfter: ${_unpaidItems(details['updated_state'])}',
       _ => '',
     };
     final icon = switch (type) {
@@ -247,6 +249,7 @@ class AuditLogPageState extends State<AuditLogPage>
       'price_changed' => Icons.price_change_outlined,
       'stock_adjusted' => Icons.inventory_2_outlined,
       'bill_corrected' => Icons.edit_note_outlined,
+      'unpaid_bill_corrected' => Icons.edit_note_outlined,
       _ => Icons.history,
     };
     final color = type == 'bill_voided' || type == 'stock_adjusted'
@@ -294,5 +297,18 @@ class AuditLogPageState extends State<AuditLogPage>
         ),
       ),
     );
+  }
+
+  String _unpaidItems(Object? snapshot) {
+    if (snapshot is! Map) return 'Unavailable';
+    final items = snapshot['display_items'];
+    if (items is! List) return 'Unavailable';
+    final lines = items
+        .map((raw) {
+          if (raw is! Map) return '?';
+          return '${raw['name']} x${raw['quantity']}';
+        })
+        .join(', ');
+    return '$lines · discount Rs. ${snapshot['discount_amount']}';
   }
 }

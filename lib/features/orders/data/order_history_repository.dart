@@ -9,10 +9,12 @@ class PastOrder {
       createdAt = DateTime.parse(row['created_at'] as String).toUtc(),
       type = row['order_type'] as String? ?? 'other',
       payment = row['payment_method'] as String? ?? 'other',
+      isUnpaid = row['is_unpaid'] == true,
       totalCents = (row['total_cents'] as num).toInt(),
       discountCents = (row['discount_cents'] as num).toInt(),
       cashReceivedCents = (row['cash_received_cents'] as num?)?.toInt();
   final String id, type, payment;
+  final bool isUnpaid;
   final DateTime createdAt;
   final int number, totalCents, discountCents;
   final int? cashReceivedCents;
@@ -112,6 +114,7 @@ class HistoryFilter {
 }
 
 class HistoryPage {
+  HistoryPage(this.orders, this.hasMore);
   HistoryPage.fromJson(Map<String, dynamic> data)
     : orders = List.unmodifiable(
         (data['orders'] as List).map(
@@ -140,7 +143,122 @@ class OrderHistoryRepository {
         if (before != null) 'p_before_id': before.id,
       },
     );
-    return HistoryPage.fromJson(data as Map<String, dynamic>);
+    final paid = HistoryPage.fromJson(data as Map<String, dynamic>);
+    if (before != null) return paid;
+    const offset = Duration(hours: 5, minutes: 30);
+    final start = DateTime.utc(
+      filter.range.start.year,
+      filter.range.start.month,
+      filter.range.start.day,
+    ).subtract(offset);
+    final end = DateTime.utc(
+      filter.range.end.year,
+      filter.range.end.month,
+      filter.range.end.day + 1,
+    ).subtract(offset);
+    var query = client
+        .from('unpaid_bills')
+        .select()
+        .gte('created_at', start.toIso8601String())
+        .lt('created_at', end.toIso8601String());
+    if (filter.type != null) query = query.eq('order_type', filter.type!);
+    final rows = await query.order('created_at', ascending: false).limit(500);
+    final search = filter.search.trim().toLowerCase();
+    final unpaid = rows
+        .where(
+          (row) =>
+              search.isEmpty ||
+              (row['order_number'] as num).toString() == search ||
+              (row['id'] as String).toLowerCase().contains(search) ||
+              (row['order_type'] as String).toLowerCase().contains(search),
+        )
+        .map(
+          (row) => PastOrder.fromJson({
+            ...row,
+            'payment_method': 'unpaid',
+            'is_unpaid': true,
+            'total_cents': ((row['total_amount'] as num).toDouble() * 100)
+                .round(),
+            'discount_cents': ((row['discount_amount'] as num).toDouble() * 100)
+                .round(),
+          }),
+        )
+        .toList();
+    final combined = [...paid.orders, ...unpaid]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return HistoryPage(List.unmodifiable(combined), paid.hasMore);
+  }
+
+  Future<Map<String, dynamic>?> unpaidBill(String id) async {
+    final row = await client
+        .from('unpaid_bills')
+        .select()
+        .eq('id', id)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  Future<List<Map<String, dynamic>>> unpaidEdits(int number) async {
+    final rows = await client
+        .from('unpaid_bill_edits')
+        .select()
+        .eq('order_number', number)
+        .order('changed_at');
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> paidCorrections(
+    String orderId,
+    OrderReceipt current,
+  ) async {
+    final rows = await client
+        .from('order_corrections')
+        .select('corrected_at, previous_receipt')
+        .eq('order_id', orderId)
+        .order('corrected_at');
+    Map<String, dynamic> state(Map<String, dynamic> receipt) => {
+      'display_items': (receipt['lines'] as List).map((raw) {
+        final line = raw as Map<String, dynamic>;
+        return {
+          'name': line['name'],
+          'quantity': line['quantity'],
+          'modifiers': line['modifiers'] ?? const [],
+        };
+      }).toList(),
+      'discount_amount': (receipt['discount_cents'] as num).toDouble() / 100,
+      'total_amount': (receipt['total_cents'] as num).toDouble() / 100,
+    };
+    final latest = <String, dynamic>{
+      'lines': current.lines
+          .map(
+            (line) => {
+              'name': line.name,
+              'quantity': line.quantity,
+              'modifiers': line.modifiers
+                  .map((m) => {'name': m.name, 'quantity': m.quantity})
+                  .toList(),
+            },
+          )
+          .toList(),
+      'discount_cents': current.order.discountCents,
+      'total_cents': current.order.totalCents,
+    };
+    return [
+      for (var i = 0; i < rows.length; i++)
+        {
+          'changed_at': rows[i]['corrected_at'],
+          'previous_state': state(
+            Map<String, dynamic>.from(rows[i]['previous_receipt'] as Map),
+          ),
+          'updated_state': state(
+            i + 1 < rows.length
+                ? Map<String, dynamic>.from(
+                    rows[i + 1]['previous_receipt'] as Map,
+                  )
+                : latest,
+          ),
+        },
+    ];
   }
 
   Future<OrderReceipt> receipt({String? id, int? number}) async {
