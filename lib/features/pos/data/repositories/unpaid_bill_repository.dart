@@ -5,9 +5,14 @@ class UnpaidBillRepository {
   UnpaidBillRepository(this._client);
   final SupabaseClient _client;
 
-  Future<void> save(Map<String, dynamic> bill) async {
-    await _client.from('unpaid_bills').insert(bill);
+  Future<int> save(Map<String, dynamic> bill) async {
+    final saved = await _client
+        .from('unpaid_bills')
+        .insert(bill)
+        .select('order_number')
+        .single();
     AppDataSync.changed({AppDataArea.orders});
+    return (saved['order_number'] as num).toInt();
   }
 
   Future<List<Map<String, dynamic>>> pending() async {
@@ -16,6 +21,14 @@ class UnpaidBillRepository {
         .select()
         .order('created_at', ascending: false);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> markIssued(String id) async {
+    await _client
+        .from('unpaid_bills')
+        .update({'issued_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', id);
+    AppDataSync.changed({AppDataArea.orders});
   }
 
   Future<int> settle(String id, String payment, int? cashReceivedCents) async {

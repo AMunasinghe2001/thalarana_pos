@@ -14,6 +14,7 @@ import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
 import '../../../accounts/presentation/cash_drawer_page.dart';
 import '../../../accounts/data/cashier_shift_repository.dart';
+import '../../../../core/presentation/business_time.dart';
 import '../../../admin/presentation/admin_home_page.dart';
 import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
@@ -40,6 +41,7 @@ class _PosPageState extends State<PosPage> {
   final _fulfillmentStore = PendingFulfillmentStore();
   late final _unpaidBills = UnpaidBillRepository(Supabase.instance.client);
   int _pendingFulfillmentCount = 0;
+  int _unpaidBillCount = 0;
   late final Timer _syncTimer;
   late final Timer _shiftRolloverTimer;
   final _printer = PrinterService();
@@ -250,23 +252,22 @@ class _PosPageState extends State<PosPage> {
 
   Future<void> _choosePrinter() => showPrinterSetupDialog(context, _printer);
 
-  Future<void> _printUnpaidBill() async {
+  Future<void> _saveUnpaidBill({required bool printBill}) async {
     if (_cart.isEmpty ||
         _checkingOut ||
         _printingIssued ||
-        _issuedNumber != null ||
-        _cartCubit.state.orderType == OrderType.takeaway) {
+        _issuedNumber != null) {
       return;
     }
     setState(() => _printingIssued = true);
     try {
-      if (!await _printer.isConnected) {
+      if (printBill && !await _printer.isConnected) {
         _message('Connect a receipt printer before printing.');
         return;
       }
       final cart = _cartCubit.state;
       final billId = const Uuid().v4();
-      await _unpaidBills.save({
+      final orderNumber = await _unpaidBills.save({
         'id': billId,
         'order_type': cart.orderType.name,
         'items': cart.lines.values
@@ -303,37 +304,44 @@ class _PosPageState extends State<PosPage> {
         'total_amount': cart.payableCents / 100,
       });
       _cartCubit.clear();
-      await _printer.printReceipt(
-        orderNumber: 0,
-        orderLabel: 'UNPAID ${billId.substring(0, 8).toUpperCase()}',
-        dateTime: DateTime.now(),
-        lines: cart.lines.values
-            .map(
-              (line) => ReceiptLine(
-                line.item.name,
-                line.quantity,
-                line.item.price,
-                storedSubtotal: line.subtotalCents / 100,
-                modifiers: line.modifiers
-                    .map(
-                      (selected) => ReceiptModifier(
-                        id: selected.modifier.id,
-                        name: selected.modifier.name,
-                        quantity: selected.quantity,
-                        unitCents: selected.unitCents,
-                      ),
-                    )
-                    .toList(),
-              ),
-            )
-            .toList(),
-        total: cart.payableCents / 100,
-        subtotal: cart.totalCents / 100,
-        discount: cart.discountCents / 100,
-        orderType: cart.orderType.name,
-        paymentMethod: 'pending',
+      await _refreshFulfillmentCount();
+      if (printBill) {
+        await _printer.printReceipt(
+          orderNumber: orderNumber,
+          orderLabel: 'ORDER #$orderNumber - UNPAID',
+          dateTime: DateTime.now(),
+          lines: cart.lines.values
+              .map(
+                (line) => ReceiptLine(
+                  line.item.name,
+                  line.quantity,
+                  line.item.price,
+                  storedSubtotal: line.subtotalCents / 100,
+                  modifiers: line.modifiers
+                      .map(
+                        (selected) => ReceiptModifier(
+                          id: selected.modifier.id,
+                          name: selected.modifier.name,
+                          quantity: selected.quantity,
+                          unitCents: selected.unitCents,
+                        ),
+                      )
+                      .toList(),
+                ),
+              )
+              .toList(),
+          total: cart.payableCents / 100,
+          subtotal: cart.totalCents / 100,
+          discount: cart.discountCents / 100,
+          orderType: cart.orderType.name,
+          paymentMethod: 'pending',
+        );
+      }
+      _message(
+        printBill
+            ? 'Unpaid bill saved and printed. You can start another order.'
+            : 'Order saved as unpaid. Record payment when the customer pays.',
       );
-      _message('Unpaid bill saved and printed. You can start another order.');
     } catch (error) {
       _message(
         'Could not complete unpaid bill: $error. Check Unpaid bills before retrying.',
@@ -362,12 +370,22 @@ class _PosPageState extends State<PosPage> {
                       itemBuilder: (context, index) {
                         final bill = bills[index];
                         final id = bill['id'] as String;
+                        final orderNumber = (bill['order_number'] as num)
+                            .toInt();
                         final total = (bill['total_amount'] as num).toDouble();
+                        final orderedAt = DateTime.parse(
+                          bill['created_at'] as String,
+                        );
                         return ListTile(
                           title: Text(
-                            '${bill['order_type']} · ${id.substring(0, 8).toUpperCase()}',
+                            'Order #$orderNumber · ${bill['order_type']}',
                           ),
-                          subtitle: Text('Rs. ${total.toStringAsFixed(2)}'),
+                          subtitle: Text(
+                            '${sriLankaDateTime(orderedAt)} · ${(bill['display_items'] as List).map((item) {
+                              final line = item as Map<String, dynamic>;
+                              return '${line['name']} x${line['quantity']}';
+                            }).join(', ')}\nRs. ${total.toStringAsFixed(2)}',
+                          ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -380,9 +398,9 @@ class _PosPageState extends State<PosPage> {
                                         (bill['display_items'] as List)
                                             .cast<Map<String, dynamic>>();
                                     await _printer.printReceipt(
-                                      orderNumber: 0,
+                                      orderNumber: orderNumber,
                                       orderLabel:
-                                          'UNPAID ${id.substring(0, 8).toUpperCase()}',
+                                          'ORDER #$orderNumber - UNPAID',
                                       dateTime: DateTime.parse(
                                         bill['created_at'] as String,
                                       ),
@@ -442,71 +460,36 @@ class _PosPageState extends State<PosPage> {
                                   }
                                 },
                               ),
-                              TextButton(
-                                onPressed: () async {
-                                  final payment = await showDialog<String>(
-                                    context: context,
-                                    builder: (context) => SimpleDialog(
-                                      title: const Text('Payment method'),
-                                      children: ['cash', 'card', 'transfer']
-                                          .map(
-                                            (method) => SimpleDialogOption(
-                                              onPressed: () => Navigator.pop(
-                                                context,
-                                                method,
-                                              ),
-                                              child: Text(method.toUpperCase()),
-                                            ),
-                                          )
-                                          .toList(),
-                                    ),
+                              PopupMenuButton<bool>(
+                                tooltip: 'Record payment',
+                                onSelected: (printReceipt) async {
+                                  final number = await _recordUnpaidPayment(
+                                    bill,
+                                    printReceipt: printReceipt,
                                   );
-                                  if (payment == null ||
+                                  if (number == null ||
                                       !dialogContext.mounted) {
                                     return;
                                   }
-                                  final cash = payment == 'cash'
-                                      ? await showCashTenderDialog(
-                                          dialogContext,
-                                          (total * 100).round(),
-                                        )
-                                      : null;
-                                  if (payment == 'cash' && cash == null) {
-                                    return;
-                                  }
-                                  try {
-                                    final number = await _unpaidBills.settle(
-                                      id,
-                                      payment,
-                                      cash,
-                                    );
-                                    bills.removeAt(index);
-                                    refresh(() {});
-                                    if (mounted) {
-                                      _message(
-                                        'Bill #$number paid and saved. No receipt printed.',
-                                      );
-                                      if (payment == 'cash' &&
-                                          await _printer.isConnected) {
-                                        try {
-                                          await _printer.openCashDrawer();
-                                        } catch (error) {
-                                          _message(
-                                            'Cash drawer did not open: $error',
-                                          );
-                                        }
-                                      }
-                                      await _load();
-                                    }
-                                  } catch (error) {
-                                    if (mounted) {
-                                      _message(
-                                        'Payment could not be recorded: $error',
-                                      );
-                                    }
-                                  }
+                                  bills.removeWhere(
+                                    (entry) => entry['id'] == id,
+                                  );
+                                  refresh(() {});
                                 },
-                                child: const Text('Record payment'),
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: false,
+                                    child: Text('Record payment only'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: true,
+                                    child: Text('Pay & print receipt'),
+                                  ),
+                                ],
+                                child: const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: Text('Record payment ▾'),
+                                ),
                               ),
                             ],
                           ),
@@ -526,6 +509,90 @@ class _PosPageState extends State<PosPage> {
     } catch (error) {
       _message('Could not load unpaid bills: $error');
     }
+  }
+
+  Future<int?> _recordUnpaidPayment(
+    Map<String, dynamic> bill, {
+    required bool printReceipt,
+  }) async {
+    if (printReceipt && !await _printer.isConnected) {
+      _message(
+        'Connect a receipt printer before choosing Pay & print receipt.',
+      );
+      return null;
+    }
+    if (!mounted) return null;
+    final payment = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Payment method'),
+        children: ['cash', 'card', 'transfer']
+            .map(
+              (method) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, method),
+                child: Text(method.toUpperCase()),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (payment == null || !mounted) return null;
+    final total = (bill['total_amount'] as num).toDouble();
+    final cash = payment == 'cash'
+        ? await showCashTenderDialog(context, (total * 100).round())
+        : null;
+    if (!mounted || (payment == 'cash' && cash == null)) return null;
+
+    late final int number;
+    try {
+      number = await _unpaidBills.settle(bill['id'] as String, payment, cash);
+    } catch (error) {
+      _message('Payment could not be recorded: $error');
+      return null;
+    }
+
+    if (bill['issued_at'] == null) {
+      try {
+        await _fulfillmentStore.add(
+          PendingFulfillment(
+            orderNumber: number,
+            orderType: bill['order_type'] as String,
+            totalCents: (total * 100).round(),
+            createdAt: DateTime.parse(bill['created_at'] as String).toUtc(),
+            itemSummary: (bill['display_items'] as List).map((raw) {
+              final line = raw as Map<String, dynamic>;
+              return '${line['name']} x${line['quantity']}';
+            }).toList(),
+          ),
+        );
+      } catch (error) {
+        _message('Payment saved, but Pending could not update: $error');
+      }
+    }
+    if (payment == 'cash') {
+      try {
+        if (await _printer.isConnected) await _printer.openCashDrawer();
+      } catch (error) {
+        _message('Cash drawer did not open: $error');
+      }
+    }
+    if (printReceipt) {
+      try {
+        final receipt = await OrderHistoryRepository(
+          Supabase.instance.client,
+        ).receipt(number: number);
+        await _printer.printOrderReceipt(receipt, printKot: false);
+        _message('Bill #$number paid; receipt sent to printer.');
+      } catch (error) {
+        _message(
+          'Bill #$number paid. Receipt printing failed: $error. Reprint from Order History.',
+        );
+      }
+    } else {
+      _message('Bill #$number paid and saved. No receipt printed.');
+    }
+    await _load();
+    return number;
   }
 
   Future<void> _checkout({bool printBill = false}) async {
@@ -774,7 +841,23 @@ class _PosPageState extends State<PosPage> {
   Future<void> _refreshFulfillmentCount() async {
     await _fulfillmentStore.clearOld();
     final orders = await _fulfillmentStore.pending();
-    if (mounted) setState(() => _pendingFulfillmentCount = orders.length);
+    var unpaidCount = _unpaidBillCount;
+    var unpaidPendingCount = 0;
+    try {
+      final unpaid = await _unpaidBills.pending();
+      unpaidCount = unpaid.length;
+      unpaidPendingCount = unpaid
+          .where((bill) => bill['issued_at'] == null)
+          .length;
+    } catch (_) {
+      // Retain the local handover count when offline.
+    }
+    if (mounted) {
+      setState(() {
+        _unpaidBillCount = unpaidCount;
+        _pendingFulfillmentCount = orders.length + unpaidPendingCount;
+      });
+    }
   }
 
   Future<void> _addToFulfillment(int orderNumber) async {
@@ -798,6 +881,7 @@ class _PosPageState extends State<PosPage> {
     await showPendingOrdersDialog(
       context,
       _fulfillmentStore,
+      unpaidBills: _unpaidBills,
       onChanged: () => _refreshFulfillmentCount(),
     );
   }
@@ -954,6 +1038,7 @@ class _PosPageState extends State<PosPage> {
       search: _search,
       payment: _payment,
       onUnpaidBills: _showUnpaidBills,
+      unpaidBillCount: _unpaidBillCount,
       error: _loadError,
       offlineMode: _offlineMode,
       pendingSyncCount: _pendingSyncCount,
@@ -984,7 +1069,8 @@ class _PosPageState extends State<PosPage> {
       },
       onCheckout: () => _checkout(),
       onCheckoutAndPrint: () => _checkout(printBill: true),
-      onPrintUnpaidBill: _printUnpaidBill,
+      onPrintUnpaidBill: () => _saveUnpaidBill(printBill: true),
+      onSaveUnpaidOrder: () => _saveUnpaidBill(printBill: false),
       onPrintIssuedBill: () => _printIssued(kot: false),
       onPrintIssuedKot: () => _printIssued(kot: true),
       issuedNumber: _issuedNumber,

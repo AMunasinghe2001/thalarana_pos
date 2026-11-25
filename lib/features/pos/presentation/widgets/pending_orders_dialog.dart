@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../data/repositories/pending_fulfillment_store.dart';
+import '../../data/repositories/unpaid_bill_repository.dart';
+import '../../../../core/presentation/business_time.dart';
 
 const _green = Color(0xFF26C778);
 
@@ -8,19 +10,25 @@ const _green = Color(0xFF26C778);
 Future<void> showPendingOrdersDialog(
   BuildContext context,
   PendingFulfillmentStore store, {
+  required UnpaidBillRepository unpaidBills,
   required VoidCallback onChanged,
-}) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => _PendingOrdersDialog(store: store, onChanged: onChanged),
-    );
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _PendingOrdersDialog(
+    store: store,
+    unpaidBills: unpaidBills,
+    onChanged: onChanged,
+  ),
+);
 
 class _PendingOrdersDialog extends StatefulWidget {
   const _PendingOrdersDialog({
     required this.store,
+    required this.unpaidBills,
     required this.onChanged,
   });
   final PendingFulfillmentStore store;
+  final UnpaidBillRepository unpaidBills;
   final VoidCallback onChanged;
 
   @override
@@ -29,6 +37,7 @@ class _PendingOrdersDialog extends StatefulWidget {
 
 class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
   List<PendingFulfillment>? _orders;
+  List<Map<String, dynamic>> _unpaidOrders = const [];
   bool _busy = false;
 
   @override
@@ -38,8 +47,30 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
   }
 
   Future<void> _reload() async {
-    final orders = await widget.store.pending();
-    if (mounted) setState(() => _orders = orders);
+    final results = await Future.wait([
+      widget.store.pending(),
+      widget.unpaidBills.pending(),
+    ]);
+    if (mounted) {
+      setState(() {
+        _orders = results[0] as List<PendingFulfillment>;
+        _unpaidOrders = (results[1] as List<Map<String, dynamic>>)
+            .where((bill) => bill['issued_at'] == null)
+            .toList();
+      });
+    }
+  }
+
+  Future<void> _issueUnpaid(Map<String, dynamic> bill) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.unpaidBills.markIssued(bill['id'] as String);
+      widget.onChanged();
+      await _reload();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _fulfill(PendingFulfillment order) async {
@@ -56,17 +87,27 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
 
   String _money(int cents) => 'Rs. ${(cents / 100).toStringAsFixed(2)}';
 
-  String _timeAgo(DateTime utc) {
-    final diff = DateTime.now().toUtc().difference(utc);
-    if (diff.inMinutes < 1) return 'just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
-  }
-
   @override
   Widget build(BuildContext context) {
     final orders = _orders;
+    final entries =
+        <
+            ({
+              DateTime date,
+              PendingFulfillment? order,
+              Map<String, dynamic>? bill,
+            })
+          >[
+            for (final order in orders ?? <PendingFulfillment>[])
+              (date: order.createdAt, order: order, bill: null),
+            for (final bill in _unpaidOrders)
+              (
+                date: DateTime.parse(bill['created_at'] as String),
+                order: null,
+                bill: bill,
+              ),
+          ]
+          ..sort((a, b) => b.date.compareTo(a.date));
     return AlertDialog(
       backgroundColor: const Color(0xFF1E2722),
       title: Row(
@@ -76,15 +117,19 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
           const Expanded(
             child: Text(
               'Pending Orders',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
             ),
           ),
-          if (orders != null && orders.isNotEmpty)
+          if (orders != null && (orders.isNotEmpty || _unpaidOrders.isNotEmpty))
             CircleAvatar(
               radius: 14,
               backgroundColor: Colors.orangeAccent,
               child: Text(
-                '${orders.length}',
+                '${orders.length + _unpaidOrders.length}',
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
@@ -99,7 +144,7 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
         height: 420,
         child: orders == null
             ? const Center(child: CircularProgressIndicator())
-            : orders.isEmpty
+            : orders.isEmpty && _unpaidOrders.isEmpty
             ? const Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -119,10 +164,34 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
                 ),
               )
             : ListView.separated(
-                itemCount: orders.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemCount: entries.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, index) {
-                  final order = orders[index];
+                  final entry = entries[index];
+                  if (entry.bill case final bill?) {
+                    final orderNumber = (bill['order_number'] as num).toInt();
+                    final items = (bill['display_items'] as List)
+                        .map((raw) {
+                          final line = raw as Map<String, dynamic>;
+                          return '${line['name']} x${line['quantity']}';
+                        })
+                        .join(', ');
+                    return ListTile(
+                      title: Text(
+                        'Order #$orderNumber · Unpaid',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      subtitle: Text(
+                        '${sriLankaDateTime(entry.date)} · ${bill['order_type']} · $items',
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                      trailing: FilledButton(
+                        onPressed: _busy ? null : () => _issueUnpaid(bill),
+                        child: const Text('Issued'),
+                      ),
+                    );
+                  }
+                  final order = entry.order!;
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -144,6 +213,7 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
+                        color: Colors.white,
                       ),
                     ),
                     subtitle: Column(
@@ -151,7 +221,7 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
                       children: [
                         const SizedBox(height: 4),
                         Text(
-                          '${order.orderType.toUpperCase()}  ·  ${_timeAgo(order.createdAt)}',
+                          '${order.orderType.toUpperCase()}  ·  ${sriLankaDateTime(order.createdAt)}',
                           style: const TextStyle(
                             fontSize: 11,
                             color: Colors.orangeAccent,
@@ -182,7 +252,10 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
                       icon: const Icon(Icons.check, size: 18),
                       label: const Text(
                         'Issued',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   );

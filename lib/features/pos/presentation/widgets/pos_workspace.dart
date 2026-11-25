@@ -37,6 +37,7 @@ class PosWorkspace extends StatelessWidget {
     required this.onCheckout,
     this.onCheckoutAndPrint,
     this.onPrintUnpaidBill,
+    this.onSaveUnpaidOrder,
     this.onPrintIssuedBill,
     this.onPrintIssuedKot,
     this.issuedNumber,
@@ -56,6 +57,7 @@ class PosWorkspace extends StatelessWidget {
     this.onPendingBills,
     this.onPendingOrders,
     this.pendingFulfillmentCount = 0,
+    this.unpaidBillCount = 0,
   });
   final List<Category> categories;
   final List<MenuItem> items;
@@ -70,6 +72,7 @@ class PosWorkspace extends StatelessWidget {
   final VoidCallback? onPendingBills;
   final VoidCallback? onPendingOrders;
   final int pendingFulfillmentCount;
+  final int unpaidBillCount;
   final String search, payment;
   final VoidCallback? onUnpaidBills;
   final ValueChanged<String?> onCategory;
@@ -82,6 +85,7 @@ class PosWorkspace extends StatelessWidget {
   final VoidCallback onClear, onDiscount, onCheckout, onPrinter, onRefresh;
   final VoidCallback? onCheckoutAndPrint, onPrintIssuedBill, onPrintIssuedKot;
   final VoidCallback? onPrintUnpaidBill;
+  final VoidCallback? onSaveUnpaidOrder;
   final int? issuedNumber;
   final bool editingIssued;
   final VoidCallback? onCorrectIssued;
@@ -179,7 +183,7 @@ class PosWorkspace extends StatelessWidget {
                         if (onUnpaidBills != null)
                           PopupMenuItem(
                             value: onUnpaidBills,
-                            child: const Text('Unpaid bills'),
+                            child: Text('Unpaid bills ($unpaidBillCount)'),
                           ),
                         if (pendingSyncCount > 0)
                           PopupMenuItem(
@@ -211,8 +215,16 @@ class PosWorkspace extends StatelessWidget {
                     if (onUnpaidBills != null)
                       TextButton.icon(
                         onPressed: busy ? null : onUnpaidBills,
-                        icon: const Icon(Icons.receipt_long_outlined),
-                        label: const Text('Unpaid bills'),
+                        icon: Badge(
+                          isLabelVisible: unpaidBillCount > 0,
+                          label: Text('$unpaidBillCount'),
+                          child: const Icon(Icons.receipt_long_outlined),
+                        ),
+                        label: Text(
+                          unpaidBillCount > 0
+                              ? 'Unpaid bills ($unpaidBillCount)'
+                              : 'Unpaid bills',
+                        ),
                       ),
                     if (offlineMode || pendingSyncCount > 0)
                       if (box.maxWidth > 950)
@@ -1121,32 +1133,49 @@ class PosWorkspace extends StatelessWidget {
                       filled: true,
                     )
                   else if (cart.orderType != OrderType.takeaway) ...[
-                    _billAction(
-                      label: 'Save & print unpaid bill',
-                      icon: Icons.receipt_long_outlined,
-                      onPressed: busy || checkoutLocked || cart.lines.isEmpty
-                          ? null
-                          : onPrintUnpaidBill,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _billAction(
+                            label: 'Place order (pay later)',
+                            icon: Icons.check_circle_outline,
+                            onPressed:
+                                busy || checkoutLocked || cart.lines.isEmpty
+                                ? null
+                                : onSaveUnpaidOrder,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _billAction(
+                            label: 'Save & print unpaid bill',
+                            icon: Icons.receipt_long_outlined,
+                            onPressed:
+                                busy || checkoutLocked || cart.lines.isEmpty
+                                ? null
+                                : onPrintUnpaidBill,
+                            filled: true,
+                          ),
+                        ),
+                      ],
                     ),
                   ] else ...[
                     Row(
                       children: [
                         Expanded(
                           child: _billAction(
-                            label: 'Place order',
+                            label: 'Place order (pay later)',
                             icon: Icons.check_circle_outline,
                             onPressed:
                                 busy || checkoutLocked || cart.lines.isEmpty
                                 ? null
-                                : onCheckout,
+                                : onSaveUnpaidOrder,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: _billAction(
-                            label: busy
-                                ? 'Saving order…'
-                                : 'Place & print bill',
+                            label: busy ? 'Saving order…' : 'Pay & print bill',
                             icon: Icons.print_outlined,
                             onPressed:
                                 busy || checkoutLocked || cart.lines.isEmpty
