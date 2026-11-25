@@ -1062,11 +1062,13 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                       subtitle: Text(
                         shift.closedAt == null
                             ? 'In progress'
-                            : 'Closed ${_dateTime(shift.closedAt!)}',
+                            : '${shift.autoClosed ? 'Auto-closed' : 'Closed'} ${_dateTime(shift.closedAt!)}',
                       ),
                       trailing: Text(
                         shift.closedAt == null
                             ? 'Open'
+                            : shift.autoClosed
+                            ? 'Not counted'
                             : _money(shift.actualCents ?? 0),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
@@ -1075,12 +1077,18 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                         _summaryRow('Opening cash', shift.openingCents),
                         if (shift.closedAt != null) ...[
                           _summaryRow('Expected cash', shift.expectedCents),
-                          _summaryRow('Actual cash', shift.actualCents ?? 0),
-                          _summaryRow(
-                            'Over / (short)',
-                            shift.varianceCents ?? 0,
-                            highlight: true,
-                          ),
+                          if (shift.autoClosed)
+                            const Text(
+                              'Cash was not counted at automatic close.',
+                            )
+                          else ...[
+                            _summaryRow('Actual cash', shift.actualCents ?? 0),
+                            _summaryRow(
+                              'Over / (short)',
+                              shift.varianceCents ?? 0,
+                              highlight: true,
+                            ),
+                          ],
                         ],
                       ],
                     ),
@@ -1119,13 +1127,19 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           const SizedBox(height: 12),
           _summaryRow('Opening cash', shift.openingCents),
           _summaryRow('Expected cash', shift.expectedCents),
-          _summaryRow('Actual cash counted', shift.actualCents ?? 0),
-          const Divider(height: 22),
-          _summaryRow(
-            'Over / (short)',
-            shift.varianceCents ?? 0,
-            highlight: true,
-          ),
+          if (shift.autoClosed)
+            const Text(
+              'Automatically closed after 24 hours; cash was not counted.',
+            )
+          else ...[
+            _summaryRow('Actual cash counted', shift.actualCents ?? 0),
+            const Divider(height: 22),
+            _summaryRow(
+              'Over / (short)',
+              shift.varianceCents ?? 0,
+              highlight: true,
+            ),
+          ],
           if (shift.closedAt != null)
             Text(
               'Closed ${_dateTime(shift.closedAt!)}',

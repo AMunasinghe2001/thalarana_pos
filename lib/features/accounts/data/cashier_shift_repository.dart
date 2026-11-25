@@ -18,6 +18,7 @@ class CashierShift {
     this.closedAt,
     this.actualCents,
     this.varianceCents,
+    this.autoClosed = false,
   });
 
   final String id;
@@ -32,6 +33,7 @@ class CashierShift {
       expectedCents,
       orderCount;
   final int? actualCents, varianceCents;
+  final bool autoClosed;
 
   bool get isOpen => closedAt == null;
 
@@ -55,6 +57,7 @@ class CashierShift {
     varianceCents: json['variance_cents'] == null
         ? null
         : _int(json['variance_cents']),
+    autoClosed: json['auto_closed'] == true,
   );
 
   static int _int(Object? value) => (value as num?)?.toInt() ?? 0;
@@ -93,6 +96,7 @@ class CashierShiftRepository {
   final SupabaseClient client;
 
   Future<CashierShift?> current() async {
+    await client.rpc('rollover_cashier_shift');
     final data = await client.rpc('get_current_cashier_shift');
     if (data == null) return null;
     return CashierShift.fromJson(Map<String, dynamic>.from(data as Map));
@@ -127,7 +131,7 @@ class CashierShiftRepository {
         .from('cashier_shifts')
         .select(
           'id, opened_at, closed_at, opening_cash_cents, '
-          'expected_cash_cents, actual_cash_cents, variance_cents',
+          'expected_cash_cents, actual_cash_cents, variance_cents, auto_closed',
         );
     if (bounds != null) {
       query = query.gte('opened_at', bounds.$1).lt('opened_at', bounds.$2);

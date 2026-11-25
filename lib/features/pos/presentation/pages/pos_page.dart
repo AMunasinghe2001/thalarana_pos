@@ -13,6 +13,7 @@ import '../bloc/cart_cubit.dart';
 import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
 import '../../../accounts/presentation/cash_drawer_page.dart';
+import '../../../accounts/data/cashier_shift_repository.dart';
 import '../../../admin/presentation/admin_home_page.dart';
 import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
@@ -40,6 +41,7 @@ class _PosPageState extends State<PosPage> {
   late final _unpaidBills = UnpaidBillRepository(Supabase.instance.client);
   int _pendingFulfillmentCount = 0;
   late final Timer _syncTimer;
+  late final Timer _shiftRolloverTimer;
   final _printer = PrinterService();
   final _cartCubit = CartCubit();
   Map<String, CartLine> get _cart => _cartCubit.state.lines;
@@ -67,6 +69,7 @@ class _PosPageState extends State<PosPage> {
   void dispose() {
     _autoRefresh.dispose();
     _syncTimer.cancel();
+    _shiftRolloverTimer.cancel();
     _cartCubit.close();
     super.dispose();
   }
@@ -74,6 +77,13 @@ class _PosPageState extends State<PosPage> {
   @override
   void initState() {
     super.initState();
+    _shiftRolloverTimer = Timer.periodic(const Duration(minutes: 1), (_) async {
+      try {
+        await CashierShiftRepository(Supabase.instance.client).current();
+      } catch (_) {
+        // The next poll or cash transaction retries after connectivity returns.
+      }
+    });
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.orders, AppDataArea.menu},
       refresh: _load,
