@@ -14,6 +14,78 @@ class MenuRepository {
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
+  Future<MenuCatalog?> readCachedCatalog() async {
+    try {
+      final prefs = await _prefs;
+      final categoriesJson = prefs.getString(_categoriesKey);
+      final itemsJson = prefs.getString(_itemsKey);
+      if (categoriesJson == null && itemsJson == null) return null;
+
+      final categories = categoriesJson == null
+          ? <Category>[]
+          : (jsonDecode(categoriesJson) as List)
+                .map(
+                  (row) =>
+                      Category.fromJson(Map<String, dynamic>.from(row as Map)),
+                )
+                .toList(growable: false);
+      final items = itemsJson == null
+          ? <MenuItem>[]
+          : _decodeItems(jsonDecode(itemsJson) as List);
+      return MenuCatalog(categories: categories, items: items);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<MenuCatalog> refreshCatalog() async {
+    final values = await Future.wait<dynamic>([
+      _client.from('categories').select('id,name,icon_key').order('name'),
+      _client
+          .from('items')
+          .select('id,category_id,name,price,stock_quantity,is_available')
+          .eq('is_available', true)
+          .order('name'),
+      _client
+          .from('item_modifiers')
+          .select('id,item_id,name,price,is_available')
+          .eq('is_available', true)
+          .order('sort_order')
+          .order('name'),
+    ]);
+    final categoryRows = (values[0] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList(growable: false);
+    final itemRows = (values[1] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList(growable: false);
+    final modifierRows = (values[2] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList(growable: false);
+    final modifiersByItem = <String, List<Map<String, dynamic>>>{};
+    for (final row in modifierRows) {
+      modifiersByItem.putIfAbsent(row['item_id'] as String, () => []).add(row);
+    }
+    final serializedItems = itemRows
+        .map(
+          (row) => {
+            ...row,
+            'modifiers': modifiersByItem[row['id']] ?? const [],
+          },
+        )
+        .toList(growable: false);
+    await Future.wait([
+      (await _prefs).setString(_categoriesKey, jsonEncode(categoryRows)),
+      (await _prefs).setString(_itemsKey, jsonEncode(serializedItems)),
+    ]);
+    _categoriesFromCache = false;
+    _itemsFromCache = false;
+    return MenuCatalog(
+      categories: categoryRows.map(Category.fromJson).toList(growable: false),
+      items: _decodeItems(serializedItems),
+    );
+  }
+
   Future<List<Category>> fetchCategories() async {
     try {
       final rows = await _client

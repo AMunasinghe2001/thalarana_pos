@@ -102,23 +102,38 @@ class _PosPageState extends State<PosPage> {
       if (!_hasLoadedCatalog) _loadError = null;
     });
     try {
-      final values = await Future.wait([
-        _menu.fetchCategories(),
-        _menu.fetchAvailableItems(),
-      ]);
+      if (!_hasLoadedCatalog) {
+        final cached = await _menu.readCachedCatalog();
+        if (!mounted || request != _loadRequest) return;
+        if (cached != null &&
+            (cached.categories.isNotEmpty || cached.items.isNotEmpty)) {
+          final pending = await _offlineOrders.pending();
+          if (!mounted || request != _loadRequest) return;
+          setState(() {
+            _categories = cached.categories;
+            _items = _applyPendingStock(cached.items, pending);
+            _hasLoadedCatalog = true;
+            _offlineMode = true;
+            _loadError = null;
+            _loading = false;
+            _pendingSyncCount = pending.length;
+          });
+        }
+      }
+
+      final catalog = await _menu.refreshCatalog().timeout(
+        const Duration(seconds: 12),
+      );
       if (!mounted || request != _loadRequest) {
         return;
       }
       final pending = await _offlineOrders.pending();
-      final availableItems = _applyPendingStock(
-        values[1] as List<MenuItem>,
-        pending,
-      );
+      final availableItems = _applyPendingStock(catalog.items, pending);
       setState(() {
-        _categories = values[0] as List<Category>;
+        _categories = catalog.categories;
         _items = availableItems;
         _hasLoadedCatalog = true;
-        _offlineMode = _menu.wasLastCatalogCached;
+        _offlineMode = false;
         _loadError = null;
         _loading = false;
       });
@@ -135,7 +150,9 @@ class _PosPageState extends State<PosPage> {
               : 'Could not load menu. Check connection and database setup.';
         });
       }
-      if (request == _loadRequest) _message('Could not load menu: $e');
+      if (request == _loadRequest && !_hasLoadedCatalog) {
+        _message('Could not load menu: $e');
+      }
     } finally {
       _catalogRefreshing = false;
     }
@@ -474,13 +491,15 @@ class _PosPageState extends State<PosPage> {
     final summary = _cart.values
         .map((line) => '${line.item.name} x${line.quantity}')
         .toList();
-    await _fulfillmentStore.add(PendingFulfillment(
-      orderNumber: orderNumber,
-      orderType: _cartCubit.state.orderType.name,
-      totalCents: _cartCubit.state.payableCents,
-      createdAt: DateTime.now().toUtc(),
-      itemSummary: summary,
-    ));
+    await _fulfillmentStore.add(
+      PendingFulfillment(
+        orderNumber: orderNumber,
+        orderType: _cartCubit.state.orderType.name,
+        totalCents: _cartCubit.state.payableCents,
+        createdAt: DateTime.now().toUtc(),
+        itemSummary: summary,
+      ),
+    );
     await _refreshFulfillmentCount();
   }
 

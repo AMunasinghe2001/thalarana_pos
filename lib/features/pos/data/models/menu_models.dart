@@ -72,3 +72,10 @@ class SelectedModifier {
   final int quantity;
   int get unitCents => (modifier.price * 100).round();
 }
+
+class MenuCatalog {
+  const MenuCatalog({required this.categories, required this.items});
+
+  final List<Category> categories;
+  final List<MenuItem> items;
+}
