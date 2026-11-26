@@ -11,9 +11,10 @@ class BusinessTrendChart extends StatefulWidget {
     super.key,
     required this.points,
     this.monthly = false,
+    this.hourly = false,
   });
   final List<TrendPoint> points;
-  final bool monthly;
+  final bool monthly, hourly;
   static const salesColor = AppTheme.posGreen;
   static const incomeColor = Colors.lightBlueAccent;
   static const expenseColor = Color(0xFFEAA263);
@@ -30,7 +31,8 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
   void didUpdateWidget(covariant BusinessTrendChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.points != widget.points ||
-        oldWidget.monthly != widget.monthly) {
+        oldWidget.monthly != widget.monthly ||
+        oldWidget.hourly != widget.hourly) {
       _selected = null;
     }
   }
@@ -50,8 +52,11 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
     _select(index);
   }
 
-  String _date(DateTime date, MaterialLocalizations locale) =>
-      widget.monthly ? locale.formatMonthYear(date) : BusinessDate.iso(date);
+  String _date(DateTime date, MaterialLocalizations locale) => widget.hourly
+      ? '${BusinessDate.iso(date)} · ${_hourLabel(date.hour)}'
+      : widget.monthly
+      ? locale.formatMonthYear(date)
+      : BusinessDate.iso(date);
 
   @override
   Widget build(BuildContext context) {
@@ -301,6 +306,7 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
                               points[index].date,
                               widget.monthly,
                               points.first.date.year != points.last.date.year,
+                              hourly: widget.hourly,
                             ),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
@@ -505,7 +511,20 @@ String _amountAxis(int cents) => cents >= 100000000
     : cents >= 100000
     ? '${(cents / 100000).toStringAsFixed(1)}k'
     : (cents / 100).toStringAsFixed(cents < 10000 ? 1 : 0);
-String _tickDate(DateTime date, bool monthly, bool showYear) {
+String _hourLabel(int hour) {
+  if (hour == 0) return '12 AM';
+  if (hour < 12) return '$hour AM';
+  if (hour == 12) return '12 PM';
+  return '${hour - 12} PM';
+}
+
+String _tickDate(
+  DateTime date,
+  bool monthly,
+  bool showYear, {
+  bool hourly = false,
+}) {
+  if (hourly) return _hourLabel(date.hour);
   const months = [
     'Jan',
     'Feb',

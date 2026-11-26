@@ -25,11 +25,12 @@ class AdminDashboard extends StatelessWidget {
     super.key,
     required this.report,
     this.monthly = false,
+    this.hourly = false,
     this.topProducts = const [],
     this.topProductsError,
   });
   final BusinessReport report;
-  final bool monthly;
+  final bool monthly, hourly;
   final List<ProductSales> topProducts;
   final String? topProductsError;
   static const orange = Color(0xFFEAA263);
@@ -84,7 +85,11 @@ class AdminDashboard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DashboardPanel(
-            child: BusinessTrendChart(points: report.trend, monthly: monthly),
+            child: BusinessTrendChart(
+              points: report.trend,
+              monthly: monthly,
+              hourly: hourly,
+            ),
           ),
           const SizedBox(height: 18),
           _topProducts(),

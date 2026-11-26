@@ -33,7 +33,11 @@ class ReportRange {
     }
   }
   final DateTime start, end;
-  String get bucket => end.difference(start).inDays > 62 ? 'month' : 'day';
+  String get bucket => start == end
+      ? 'hour'
+      : end.difference(start).inDays > 62
+      ? 'month'
+      : 'day';
   factory ReportRange.forPeriod(ReportPeriod period, DateTime anchor) {
     final day = BusinessDate.date(anchor);
     return switch (period) {

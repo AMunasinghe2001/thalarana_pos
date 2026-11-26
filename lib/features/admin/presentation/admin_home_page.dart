@@ -653,6 +653,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                 AdminDashboard(
                                   report: _report!,
                                   monthly: _range.bucket == 'month',
+                                  hourly: _range.bucket == 'hour',
                                   topProducts: _topProducts,
                                   topProductsError: _topProductsError,
                                 ),
