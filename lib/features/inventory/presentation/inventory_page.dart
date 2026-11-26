@@ -222,7 +222,87 @@ class InventoryPageState extends State<InventoryPage> {
     onViewAdjustments: _viewStockAdjustments,
     onManageCategories: _manageCategories,
     onManageModifiers: _manageModifiers,
+    onEditPartySurcharge: _editPartySurcharge,
   );
+
+  Future<void> _editPartySurcharge(MenuItem item) async {
+    final controller = TextEditingController(
+      text: item.partySurcharge.toStringAsFixed(2),
+    );
+    final formKey = GlobalKey<FormState>();
+    try {
+      final amount = await showDialog<double>(
+        context: context,
+        builder: (dialogContext) => Theme(
+          data: AppTheme.pos,
+          child: AlertDialog(
+            title: Text('Party surcharge · ${item.name}'),
+            content: SizedBox(
+              width: 400,
+              child: Form(
+                key: formKey,
+                child: TextFormField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Extra per item (Rs.)',
+                    helperText: 'Enter 0 to remove the party surcharge.',
+                  ),
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    final amount = double.tryParse(text);
+                    return amount == null ||
+                            !amount.isFinite ||
+                            amount < 0 ||
+                            amount > 99999999.99 ||
+                            !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
+                        ? 'Enter a valid amount with up to 2 decimals'
+                        : null;
+                  },
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (formKey.currentState!.validate()) {
+                    Navigator.pop(
+                      dialogContext,
+                      double.parse(controller.text.trim()),
+                    );
+                  }
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (amount == null || !mounted) return;
+      await _repository.setPartySurcharge(item.id, amount);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Party surcharge saved')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save party surcharge: $error')),
+        );
+      }
+    } finally {
+      controller.dispose();
+    }
+  }
 
   Future<void> _manageModifiers(MenuItem item) async {
     final name = TextEditingController();
@@ -420,6 +500,7 @@ class _InventoryFormState extends State<_InventoryForm> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _price = TextEditingController();
+  final _partySurcharge = TextEditingController(text: '0');
   final _quantity = TextEditingController();
   String? _category;
   String _iconKey = CategoryIcons.defaultKey;
@@ -437,6 +518,7 @@ class _InventoryFormState extends State<_InventoryForm> {
   void dispose() {
     _name.dispose();
     _price.dispose();
+    _partySurcharge.dispose();
     _quantity.dispose();
     super.dispose();
   }
@@ -466,6 +548,7 @@ class _InventoryFormState extends State<_InventoryForm> {
             name: _name.text,
             categoryId: _category!,
             price: double.parse(_price.text.trim()),
+            partySurcharge: double.parse(_partySurcharge.text.trim()),
             stock: _trackStock ? int.parse(_quantity.text.trim()) : null,
           );
         case _FormMode.stock:
@@ -608,6 +691,31 @@ class _InventoryFormState extends State<_InventoryForm> {
                                   r'^\d+(\.\d{1,2})?$',
                                 ).hasMatch(v!.trim())
                             ? 'Enter a valid price with up to 2 decimals'
+                            : null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _partySurcharge,
+                      enabled: !_saving,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Party surcharge per item (Rs.)',
+                        helperText:
+                            'Added only to party orders. Use 0 for none.',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        final amount = double.tryParse(text);
+                        return amount == null ||
+                                !amount.isFinite ||
+                                amount < 0 ||
+                                amount > 99999999.99 ||
+                                !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
+                            ? 'Enter a valid amount with up to 2 decimals'
                             : null;
                       },
                     ),

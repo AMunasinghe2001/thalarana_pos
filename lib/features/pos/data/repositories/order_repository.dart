@@ -11,16 +11,19 @@ class CheckoutLine {
     required this.itemId,
     required this.quantity,
     required this.unitPrice,
+    this.partySurcharge = 0,
     this.modifiers = const [],
   });
   final String itemId;
   final int quantity;
   final double unitPrice;
+  final double partySurcharge;
   final List<SelectedModifier> modifiers;
   Map<String, dynamic> toJson() => {
     'item_id': itemId,
     'quantity': quantity,
     'unit_price': unitPrice,
+    'party_surcharge': partySurcharge,
     'modifiers': modifiers
         .map((m) => {'modifier_id': m.modifier.id, 'quantity': m.quantity})
         .toList(),

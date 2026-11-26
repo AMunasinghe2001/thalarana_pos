@@ -19,6 +19,7 @@ class InventoryWorkspace extends StatefulWidget {
     this.onViewAdjustments,
     this.onManageCategories,
     this.onManageModifiers,
+    this.onEditPartySurcharge,
     this.error,
     this.embedded = false,
     this.categoriesOnRight = false,
@@ -36,6 +37,7 @@ class InventoryWorkspace extends StatefulWidget {
   final VoidCallback? onViewAdjustments;
   final VoidCallback? onManageCategories;
   final ValueChanged<MenuItem>? onManageModifiers;
+  final ValueChanged<MenuItem>? onEditPartySurcharge;
   @override
   State<InventoryWorkspace> createState() => _InventoryWorkspaceState();
 }
@@ -543,6 +545,16 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                       style: TextStyle(fontSize: 12, color: color),
                     ),
                   ],
+                  if (item.partySurcharge > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Party + Rs. ${item.partySurcharge.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.orangeAccent,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -568,6 +580,15 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                 tooltip: 'Manage add-ons',
                 onPressed: () => widget.onManageModifiers?.call(item),
                 icon: const Icon(Icons.tune, color: AppTheme.posGreen),
+              ),
+            if (widget.onEditPartySurcharge != null)
+              IconButton(
+                tooltip: 'Set party surcharge',
+                onPressed: () => widget.onEditPartySurcharge?.call(item),
+                icon: const Icon(
+                  Icons.celebration_outlined,
+                  color: Colors.orangeAccent,
+                ),
               ),
             FilledButton.tonalIcon(
               onPressed: item.stockQuantity == null

@@ -16,6 +16,7 @@ class MenuItem {
     required this.categoryId,
     required this.name,
     required this.price,
+    this.partySurcharge = 0,
     this.stockQuantity,
     this.isAvailable = true,
     this.modifiers = const [],
@@ -24,6 +25,7 @@ class MenuItem {
   final String categoryId;
   final String name;
   final double price;
+  final double partySurcharge;
   final bool isAvailable;
 
   /// Null means stock is not tracked; zero means sold out.
@@ -37,6 +39,7 @@ class MenuItem {
     categoryId: json['category_id'] as String,
     name: json['name'] as String,
     price: (json['price'] as num).toDouble(),
+    partySurcharge: (json['party_surcharge'] as num?)?.toDouble() ?? 0,
     stockQuantity: (json['stock_quantity'] as num?)?.toInt(),
     isAvailable: json['is_available'] as bool? ?? true,
   );

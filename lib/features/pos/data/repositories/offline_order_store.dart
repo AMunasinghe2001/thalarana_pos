@@ -161,7 +161,14 @@ class PendingOfflineOrder {
           (line) => {
             'item_id': line['item_id'],
             'quantity': line['quantity'],
-            'unit_price': (line['unit_price_cents'] as num).toInt() / 100,
+            'unit_price':
+                ((line['base_unit_price_cents'] ?? line['unit_price_cents'])
+                        as num)
+                    .toInt() /
+                100,
+            if (line['party_surcharge_cents'] != null)
+              'party_surcharge':
+                  (line['party_surcharge_cents'] as num).toInt() / 100,
             'modifiers': (line['modifiers'] as List)
                 .map(
                   (modifier) => {

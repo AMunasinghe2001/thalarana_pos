@@ -43,7 +43,9 @@ class MenuRepository {
       _client.from('categories').select('id,name,icon_key').order('name'),
       _client
           .from('items')
-          .select('id,category_id,name,price,stock_quantity,is_available')
+          .select(
+            'id,category_id,name,price,party_surcharge,stock_quantity,is_available',
+          )
           .eq('is_available', true)
           .order('name'),
       _client
@@ -113,7 +115,9 @@ class MenuRepository {
     try {
       final rows = await _client
           .from('items')
-          .select('id,category_id,name,price,stock_quantity,is_available')
+          .select(
+            'id,category_id,name,price,party_surcharge,stock_quantity,is_available',
+          )
           .eq('is_available', true)
           .order('name');
       final modifierRows = await _client
@@ -164,6 +168,7 @@ class MenuRepository {
           categoryId: item.categoryId,
           name: item.name,
           price: item.price,
+          partySurcharge: item.partySurcharge,
           stockQuantity: item.stockQuantity,
           isAvailable: item.isAvailable,
           modifiers: List.unmodifiable(modifiers),

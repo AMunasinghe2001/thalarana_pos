@@ -37,7 +37,9 @@ class InventoryRepository {
   Future<List<MenuItem>> fetchItems() async {
     final rows = await client
         .from('items')
-        .select('id,category_id,name,price,stock_quantity,is_available')
+        .select(
+          'id,category_id,name,price,party_surcharge,stock_quantity,is_available',
+        )
         .order('name');
     return rows.map(MenuItem.fromJson).toList();
   }
@@ -71,6 +73,7 @@ class InventoryRepository {
     required String name,
     required String categoryId,
     required double price,
+    double partySurcharge = 0,
     int? stock,
   }) async {
     await client
@@ -79,11 +82,20 @@ class InventoryRepository {
           'name': name.trim(),
           'category_id': categoryId,
           'price': price,
+          'party_surcharge': partySurcharge,
           'stock_quantity': stock,
           'is_available': true,
         })
         .select('id')
         .single();
+    AppDataSync.changed({AppDataArea.menu});
+  }
+
+  Future<void> setPartySurcharge(String itemId, double amount) async {
+    await client.rpc(
+      'set_item_party_surcharge',
+      params: {'p_item_id': itemId, 'p_amount': amount},
+    );
     AppDataSync.changed({AppDataArea.menu});
   }
 

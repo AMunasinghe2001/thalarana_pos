@@ -644,7 +644,7 @@ class PosWorkspace extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Rs. ${item.price.toStringAsFixed(2)}',
+                                    'Rs. ${(item.price + (cart.orderType == OrderType.party ? item.partySurcharge : 0)).toStringAsFixed(2)}',
                                     style: const TextStyle(
                                       color: _green,
                                       fontWeight: FontWeight.w800,
@@ -940,7 +940,7 @@ class PosWorkspace extends StatelessWidget {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'Base: Rs. ${line.item.price.toStringAsFixed(2)} each',
+                                          '${cart.orderType == OrderType.party ? 'Party' : 'Base'}: Rs. ${(line.unitCentsFor(cart.orderType) / 100).toStringAsFixed(2)} each${cart.orderType == OrderType.party && line.item.partySurcharge > 0 ? ' (+ Rs. ${line.item.partySurcharge.toStringAsFixed(2)})' : ''}',
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey,
@@ -981,7 +981,10 @@ class PosWorkspace extends StatelessWidget {
                                       SizedBox(
                                         width: 70,
                                         child: Text(
-                                          (line.subtotalCents / 100)
+                                          (line.subtotalCentsFor(
+                                                    cart.orderType,
+                                                  ) /
+                                                  100)
                                               .toStringAsFixed(2),
                                           textAlign: TextAlign.right,
                                           style: const TextStyle(fontSize: 12),

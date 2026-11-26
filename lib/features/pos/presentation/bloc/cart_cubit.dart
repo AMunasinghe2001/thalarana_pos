@@ -13,9 +13,14 @@ class CartLine {
   final int quantity;
   final List<SelectedModifier> modifiers;
   int get unitCents => (item.price * 100).round();
+  int unitCentsFor(OrderType type) =>
+      unitCents +
+      (type == OrderType.party ? (item.partySurcharge * 100).round() : 0);
   int get modifierTotalCents =>
       modifiers.fold(0, (sum, m) => sum + m.unitCents * m.quantity);
   int get subtotalCents => unitCents * quantity + modifierTotalCents;
+  int subtotalCentsFor(OrderType type) =>
+      unitCentsFor(type) * quantity + modifierTotalCents;
 }
 
 class CartState {
@@ -36,7 +41,8 @@ class CartState {
   final OrderType orderType;
   final int discountCents;
   int get payableCents => totalCents - discountCents;
-  int get totalCents => lines.values.fold(0, (sum, v) => sum + v.subtotalCents);
+  int get totalCents =>
+      lines.values.fold(0, (sum, v) => sum + v.subtotalCentsFor(orderType));
 }
 
 class CartCubit extends Cubit<CartState> {
@@ -49,7 +55,7 @@ class CartCubit extends Cubit<CartState> {
     required int discountCents,
   }) {
     _originalStockAllowance.clear();
-    final subtotal = CartState(lines: lines).totalCents;
+    final subtotal = CartState(lines: lines, orderType: orderType).totalCents;
     emit(
       CartState(
         lines: lines,
@@ -70,7 +76,10 @@ class CartCubit extends Cubit<CartState> {
     _originalStockAllowance
       ..clear()
       ..addAll(_quantitiesByItem(normalized));
-    final subtotal = CartState(lines: normalized).totalCents;
+    final subtotal = CartState(
+      lines: normalized,
+      orderType: orderType,
+    ).totalCents;
     emit(
       CartState(
         lines: normalized,
@@ -111,7 +120,10 @@ class CartCubit extends Cubit<CartState> {
     CartState(
       lines: state.lines,
       orderType: type,
-      discountCents: state.discountCents,
+      discountCents: state.discountCents.clamp(
+        0,
+        CartState(lines: state.lines, orderType: type).totalCents,
+      ),
     ),
   );
 
@@ -140,7 +152,10 @@ class CartCubit extends Cubit<CartState> {
   }
 
   void _update(Map<String, CartLine> lines) {
-    final subtotal = CartState(lines: lines).totalCents;
+    final subtotal = CartState(
+      lines: lines,
+      orderType: state.orderType,
+    ).totalCents;
     emit(
       CartState(
         lines: lines,

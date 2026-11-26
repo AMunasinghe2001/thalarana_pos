@@ -199,6 +199,7 @@ class _PosPageState extends State<PosPage> {
             categoryId: item.categoryId,
             name: item.name,
             price: item.price,
+            partySurcharge: item.partySurcharge,
             stockQuantity: (item.stockQuantity! - deductions[item.id]!)
                 .clamp(0, 1 << 30)
                 .toInt(),
@@ -278,6 +279,7 @@ class _PosPageState extends State<PosPage> {
                 itemId: line.item.id,
                 quantity: line.quantity,
                 unitPrice: line.item.price,
+                partySurcharge: line.item.partySurcharge,
                 modifiers: line.modifiers,
               ).toJson(),
             )
@@ -287,8 +289,8 @@ class _PosPageState extends State<PosPage> {
               (line) => {
                 'name': line.item.name,
                 'quantity': line.quantity,
-                'unit_price': line.item.price,
-                'subtotal': line.subtotalCents / 100,
+                'unit_price': line.unitCentsFor(cart.orderType) / 100,
+                'subtotal': line.subtotalCentsFor(cart.orderType) / 100,
                 'modifiers': line.modifiers
                     .map(
                       (selected) => {
@@ -347,8 +349,8 @@ class _PosPageState extends State<PosPage> {
                 (line) => ReceiptLine(
                   line.item.name,
                   line.quantity,
-                  line.item.price,
-                  storedSubtotal: line.subtotalCents / 100,
+                  line.unitCentsFor(cart.orderType) / 100,
+                  storedSubtotal: line.subtotalCentsFor(cart.orderType) / 100,
                   modifiers: line.modifiers
                       .map(
                         (selected) => ReceiptModifier(
@@ -747,6 +749,7 @@ class _PosPageState extends State<PosPage> {
               itemId: v.item.id,
               quantity: v.quantity,
               unitPrice: v.item.price,
+              partySurcharge: v.item.partySurcharge,
               modifiers: v.modifiers,
             ),
           )
@@ -792,8 +795,11 @@ class _PosPageState extends State<PosPage> {
                     'item_id': line.item.id,
                     'name': line.item.name,
                     'quantity': line.quantity,
-                    'unit_price_cents': (line.item.price * 100).round(),
-                    'subtotal_cents': line.subtotalCents,
+                    'unit_price_cents': line.unitCentsFor(orderType),
+                    'base_unit_price_cents': line.unitCents,
+                    'party_surcharge_cents': (line.item.partySurcharge * 100)
+                        .round(),
+                    'subtotal_cents': line.subtotalCentsFor(orderType),
                     'modifiers': line.modifiers
                         .map(
                           (selected) => {

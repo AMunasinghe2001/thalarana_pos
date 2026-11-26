@@ -426,6 +426,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
                 itemId: line.item.id,
                 quantity: line.quantity,
                 unitPrice: line.item.price,
+                partySurcharge: line.item.partySurcharge,
                 modifiers: line.modifiers,
               ),
             )
