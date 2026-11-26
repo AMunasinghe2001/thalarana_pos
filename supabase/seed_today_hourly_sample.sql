@@ -58,7 +58,7 @@ begin
   ) values
   (
     gen_random_uuid(),
-    'req-today-exp-1',
+    gen_random_uuid(),
     v_today,
     'expense',
     3500.00,
@@ -69,7 +69,7 @@ begin
   ),
   (
     gen_random_uuid(),
-    'req-today-inc-1',
+    gen_random_uuid(),
     v_today,
     'income',
     1500.00,
@@ -80,7 +80,7 @@ begin
   ),
   (
     gen_random_uuid(),
-    'req-today-exp-2',
+    gen_random_uuid(),
     v_today,
     'expense',
     2200.00,
