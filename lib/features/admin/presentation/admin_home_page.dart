@@ -686,6 +686,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           key: _suppliersKey,
                           embedded: true,
                           repository: widget.supplierRepository,
+                          inventoryRepository: widget.inventoryRepository,
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else

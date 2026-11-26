@@ -54,6 +54,8 @@ grant execute on function public.set_supplier_active(uuid,boolean)
   to anon, authenticated;
 grant execute on function public.record_supplier_purchase(uuid,date,text,text,jsonb)
   to anon, authenticated;
+grant execute on function public.record_supplier_purchase(uuid,uuid,date,text,text,jsonb)
+  to anon, authenticated;
 grant execute on function public.record_supplier_payment(uuid,bigint,text,date,text)
   to anon, authenticated;
 grant execute on function public.get_suppliers() to anon, authenticated;

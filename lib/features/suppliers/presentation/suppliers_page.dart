@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
+import '../../inventory/data/inventory_repository.dart';
+import '../../pos/data/models/menu_models.dart';
 import '../data/supplier_repository.dart';
 
 class SuppliersPage extends StatefulWidget {
@@ -13,11 +16,13 @@ class SuppliersPage extends StatefulWidget {
     this.embedded = false,
     this.navigation,
     this.repository,
+    this.inventoryRepository,
   });
 
   final bool embedded;
   final Widget? navigation;
   final SupplierRepository? repository;
+  final InventoryRepository? inventoryRepository;
 
   @override
   State<SuppliersPage> createState() => SuppliersPageState();
@@ -26,6 +31,8 @@ class SuppliersPage extends StatefulWidget {
 class SuppliersPageState extends State<SuppliersPage> {
   late final SupplierRepository _repository =
       widget.repository ?? SupplierRepository(Supabase.instance.client);
+  late final InventoryRepository _inventoryRepository =
+      widget.inventoryRepository ?? InventoryRepository(Supabase.instance.client);
   late final AppAutoRefresh _autoRefresh;
   final _search = TextEditingController();
   List<Map<String, dynamic>> _suppliers = [];
@@ -230,13 +237,26 @@ class SuppliersPageState extends State<SuppliersPage> {
   Future<void> _addPurchase() async {
     final supplier = _selected;
     if (supplier == null || supplier['is_active'] != true) return;
+    late final List<MenuItem> trackedItems;
+    try {
+      trackedItems = (await _inventoryRepository.fetchItems())
+          .where((item) => item.stockQuantity != null)
+          .toList(growable: false);
+    } catch (error) {
+      if (mounted) {
+        _message('Tracked inventory items could not be loaded: $error', error: true);
+      }
+      return;
+    }
+    if (!mounted) return;
     final purchase = await showDialog<_PurchaseDraft>(
       context: context,
-      builder: (_) => const SupplierPurchaseDialog(),
+      builder: (_) => SupplierPurchaseDialog(trackedItems: trackedItems),
     );
     if (purchase == null || !mounted) return;
     try {
       await _repository.recordPurchase(
+        clientPurchaseId: purchase.clientPurchaseId,
         supplierId: supplier['id'] as String,
         purchaseDate: purchase.date,
         invoiceReference: purchase.invoice,
@@ -246,7 +266,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       if (mounted) {
         await _load(keepSelection: true);
         _message(
-          'Purchase saved. Add received quantities to tracked stock in Inventory.',
+          'Purchase saved and verified quantities were added to tracked stock.',
         );
       }
     } catch (error) {
@@ -790,22 +810,7 @@ class SuppliersPageState extends State<SuppliersPage> {
         ),
         childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
         children: [
-          for (final line in lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                children: [
-                  Expanded(child: Text(line['description'] as String)),
-                  Text(
-                    '${line['quantity']} × ${_money(line['unit_cost_cents'])}  ',
-                  ),
-                  Text(
-                    _money(line['subtotal_cents']),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
+          for (final line in lines) _purchaseLine(line),
           const Divider(height: 20),
           Row(
             children: [
@@ -857,6 +862,51 @@ class SuppliersPageState extends State<SuppliersPage> {
       ),
     );
   }
+
+  Widget _purchaseLine(Map<String, dynamic> line) {
+    final unit = line['purchase_unit'] as String?;
+    final stockUnits = (line['stock_units'] as num?)?.toInt();
+    final unitsInside = (line['units_per_purchase_unit'] as num?)?.toInt();
+    final conversion = stockUnits == null || unitsInside == null
+        ? null
+        : '${line['quantity']} ${_purchaseUnitLabel(unit)} × $unitsInside = +$stockUnits stock';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(line['description'] as String),
+                if (conversion != null)
+                  Text(
+                    conversion,
+                    style: const TextStyle(
+                      color: Color(0xFF99A69B),
+                      fontSize: 11,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Text('${line['quantity']} × ${_money(line['unit_cost_cents'])}  '),
+          Text(
+            _money(line['subtotal_cents']),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _purchaseUnitLabel(String? unit) => switch (unit) {
+    'pack' => 'packs',
+    'case' => 'cases',
+    'carton' => 'cartons',
+    'crate' => 'crates',
+    _ => 'units',
+  };
 
   String _paymentMethod(String method) => switch (method) {
     'bank_transfer' => 'Bank transfer',
@@ -1063,35 +1113,63 @@ class _SupplierProfileDialogState extends State<SupplierProfileDialog> {
 }
 
 class _PurchaseDraft {
-  const _PurchaseDraft(this.date, this.invoice, this.note, this.lines);
+  const _PurchaseDraft(
+    this.clientPurchaseId,
+    this.date,
+    this.invoice,
+    this.note,
+    this.lines,
+  );
+  final String clientPurchaseId;
   final DateTime date;
   final String invoice, note;
   final List<Map<String, dynamic>> lines;
 }
 
 class _PurchaseLineControllers {
-  final description = TextEditingController();
+  final key = UniqueKey();
   final quantity = TextEditingController(text: '1');
   final unitCost = TextEditingController();
+  final unitsPerPurchase = TextEditingController(text: '1');
+  MenuItem? item;
+  String purchaseUnit = 'unit';
+
   void dispose() {
-    description.dispose();
     quantity.dispose();
     unitCost.dispose();
+    unitsPerPurchase.dispose();
   }
 }
 
 class SupplierPurchaseDialog extends StatefulWidget {
-  const SupplierPurchaseDialog({super.key});
+  const SupplierPurchaseDialog({
+    super.key,
+    required this.trackedItems,
+  });
+
+  final List<MenuItem> trackedItems;
+
   @override
   State<SupplierPurchaseDialog> createState() => _SupplierPurchaseDialogState();
 }
 
 class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
+  static const _purchaseUnits = {
+    'unit': 'Single units',
+    'pack': 'Pack',
+    'case': 'Case',
+    'carton': 'Carton',
+    'crate': 'Crate',
+  };
   final _invoice = TextEditingController();
   final _note = TextEditingController();
   final _lines = <_PurchaseLineControllers>[_PurchaseLineControllers()];
   DateTime _date = DateTime.now();
   String? _error;
+
+  List<MenuItem> get _trackedItems => widget.trackedItems
+      .where((item) => item.stockQuantity != null)
+      .toList(growable: false);
 
   @override
   void dispose() {
@@ -1109,6 +1187,19 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     return sum + quantity * cost;
   });
 
+  int? _stockUnits(_PurchaseLineControllers line) {
+    final quantity = double.tryParse(line.quantity.text.trim());
+    final units = int.tryParse(line.unitsPerPurchase.text.trim());
+    if (quantity == null ||
+        quantity <= 0 ||
+        quantity != quantity.roundToDouble() ||
+        units == null ||
+        units <= 0) {
+      return null;
+    }
+    return quantity.toInt() * units;
+  }
+
   Future<void> _chooseDate() async {
     final selected = await showDatePicker(
       context: context,
@@ -1122,23 +1213,35 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
   void _submit() {
     final lines = <Map<String, dynamic>>[];
     for (final line in _lines) {
-      final description = line.description.text.trim();
+      final item = line.item;
       final quantity = double.tryParse(line.quantity.text.trim());
       final unitCost = double.tryParse(line.unitCost.text.trim());
-      if (description.isEmpty ||
+      final unitsPerPurchase = int.tryParse(
+        line.unitsPerPurchase.text.trim(),
+      );
+      final stockUnits = _stockUnits(line);
+      if (item == null ||
           quantity == null ||
           quantity <= 0 ||
+          quantity != quantity.roundToDouble() ||
+          unitsPerPurchase == null ||
+          unitsPerPurchase <= 0 ||
+          stockUnits == null ||
           unitCost == null ||
           unitCost <= 0) {
         setState(
           () => _error =
-              'Complete each line with a description, quantity and unit cost greater than zero.',
+              'Select a tracked item and enter whole purchase quantities, units inside each purchase unit, and its cost.',
         );
         return;
       }
       lines.add({
-        'description': description,
+        'description': item.name,
+        'item_id': item.id,
         'quantity': quantity,
+        'purchase_unit': line.purchaseUnit,
+        'units_per_purchase_unit': unitsPerPurchase,
+        'stock_units': stockUnits,
         'unit_cost_cents': (unitCost * 100).round(),
       });
     }
@@ -1148,7 +1251,13 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     }
     Navigator.pop(
       context,
-      _PurchaseDraft(_date, _invoice.text.trim(), _note.text.trim(), lines),
+      _PurchaseDraft(
+        const Uuid().v4(),
+        _date,
+        _invoice.text.trim(),
+        _note.text.trim(),
+        lines,
+      ),
     );
   }
 
@@ -1178,54 +1287,149 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
             ),
             const SizedBox(height: 12),
             for (var i = 0; i < _lines.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Container(
+                key: _lines[i].key,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFF445248)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      flex: 4,
-                      child: TextField(
-                        controller: _lines[i].description,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Item / goods',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: TextField(
-                        controller: _lines[i].quantity,
-                        onChanged: (_) => setState(() {}),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(labelText: 'Qty'),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _lines[i].unitCost,
-                        onChanged: (_) => setState(() {}),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Unit Rs.',
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Remove line',
-                      onPressed: _lines.length == 1
-                          ? null
-                          : () => setState(() {
-                              _lines.removeAt(i).dispose();
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Autocomplete<MenuItem>(
+                            displayStringForOption: (item) => item.name,
+                            optionsBuilder: (value) {
+                              final query = value.text.trim().toLowerCase();
+                              if (query.isEmpty) return _trackedItems;
+                              return _trackedItems.where(
+                                (item) => item.name.toLowerCase().contains(query),
+                              );
+                            },
+                            onSelected: (item) => setState(() {
+                              _lines[i].item = item;
+                              _error = null;
                             }),
-                      icon: const Icon(Icons.close, color: Colors.redAccent),
+                            fieldViewBuilder:
+                                (context, controller, focusNode, onSubmitted) =>
+                                    TextField(
+                                      controller: controller,
+                                      focusNode: focusNode,
+                                      onChanged: (value) => setState(() {
+                                        if (_lines[i].item?.name != value) {
+                                          _lines[i].item = null;
+                                        }
+                                      }),
+                                      onSubmitted: (_) => onSubmitted(),
+                                      decoration: InputDecoration(
+                                        labelText: 'Tracked inventory item',
+                                        hintText: _trackedItems.isEmpty
+                                            ? 'No tracked items available'
+                                            : 'Type to search',
+                                        suffixIcon: const Icon(
+                                          Icons.arrow_drop_down,
+                                        ),
+                                      ),
+                                    ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove line',
+                          onPressed: _lines.length == 1
+                              ? null
+                              : () => setState(() {
+                                  _lines.removeAt(i).dispose();
+                                }),
+                          icon: const Icon(
+                            Icons.close,
+                            color: Colors.redAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _lines[i].purchaseUnit,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Purchase as',
+                            ),
+                            items: _purchaseUnits.entries
+                                .map(
+                                  (entry) => DropdownMenuItem(
+                                    value: entry.key,
+                                    child: Text(entry.value),
+                                  ),
+                                )
+                                .toList(growable: false),
+                            onChanged: (value) => setState(() {
+                              if (value == null) return;
+                              _lines[i].purchaseUnit = value;
+                              if (value == 'unit') {
+                                _lines[i].unitsPerPurchase.text = '1';
+                              }
+                            }),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: TextField(
+                            controller: _lines[i].quantity,
+                            onChanged: (_) => setState(() {}),
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Qty bought',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: TextField(
+                            controller: _lines[i].unitsPerPurchase,
+                            enabled: _lines[i].purchaseUnit != 'unit',
+                            onChanged: (_) => setState(() {}),
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Items inside',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: _lines[i].unitCost,
+                            onChanged: (_) => setState(() {}),
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                            decoration: const InputDecoration(
+                              labelText: 'Cost per purchase unit Rs.',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _stockUnits(_lines[i]) == null
+                          ? 'Enter the pack conversion to calculate stock.'
+                          : 'Stock to add · ${_stockUnits(_lines[i])} individual items',
+                      style: const TextStyle(
+                        color: Color(0xFF99A69B),
+                        fontSize: 11,
+                      ),
                     ),
                   ],
                 ),
@@ -1256,7 +1460,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'This records the invoice and payable. Receive verified tracked goods separately in Inventory.',
+              'Saving records the invoice and adds the converted individual quantities to tracked stock.',
               style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
             ),
             if (_error != null)

@@ -1,0 +1,198 @@
+-- Apply after suppliers.sql, inventory.sql and stock_adjustments.sql.
+-- Records supplier packaging and adds the converted individual quantity to
+-- tracked stock in the same transaction. The client id makes RPC retries safe.
+begin;
+
+alter table public.supplier_purchases
+  add column if not exists client_purchase_id uuid;
+create unique index if not exists supplier_purchases_client_purchase_idx
+  on public.supplier_purchases(client_purchase_id)
+  where client_purchase_id is not null;
+
+alter table public.supplier_purchase_items
+  add column if not exists item_id uuid references public.items(id) on delete restrict;
+alter table public.supplier_purchase_items
+  add column if not exists purchase_unit text;
+alter table public.supplier_purchase_items
+  add column if not exists units_per_purchase_unit integer;
+alter table public.supplier_purchase_items
+  add column if not exists stock_units integer;
+
+create index if not exists supplier_purchase_items_item_idx
+  on public.supplier_purchase_items(item_id);
+
+create or replace function public.record_supplier_purchase(
+  p_client_purchase_id uuid,
+  p_supplier_id uuid,
+  p_purchase_date date,
+  p_supplier_invoice text,
+  p_note text,
+  p_lines jsonb
+) returns uuid language plpgsql security invoker set search_path = public as $$
+declare
+  v_purchase uuid;
+  v_line jsonb;
+  v_item_id uuid;
+  v_item_name text;
+  v_quantity numeric(12,3);
+  v_unit_cost numeric(12,2);
+  v_purchase_unit text;
+  v_units_per_purchase integer;
+  v_stock_units integer;
+  v_stock integer;
+  v_total numeric(12,2) := 0;
+  v_supplier uuid;
+begin
+  if p_client_purchase_id is null or p_supplier_id is null
+    or p_purchase_date is null
+    or length(coalesce(p_supplier_invoice,'')) > 100
+    or length(coalesce(p_note,'')) > 500
+    or p_lines is null or jsonb_typeof(p_lines) <> 'array'
+    or jsonb_array_length(p_lines) not between 1 and 100 then
+    raise exception 'Enter a supplier, purchase date and 1 to 100 purchase lines';
+  end if;
+
+  select id into v_purchase from public.supplier_purchases
+    where client_purchase_id = p_client_purchase_id;
+  if v_purchase is not null then return v_purchase; end if;
+
+  select id into v_supplier from public.suppliers
+    where id = p_supplier_id and is_active;
+  if v_supplier is null then
+    raise exception 'Supplier is inactive, missing, or access denied';
+  end if;
+
+  for v_line in select value from jsonb_array_elements(p_lines) loop
+    v_item_id := (v_line->>'item_id')::uuid;
+    v_quantity := (v_line->>'quantity')::numeric;
+    v_unit_cost := ((v_line->>'unit_cost_cents')::bigint)::numeric / 100;
+    v_purchase_unit := lower(btrim(coalesce(v_line->>'purchase_unit','')));
+    v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
+    v_stock_units := (v_line->>'stock_units')::integer;
+    if v_item_id is null or v_quantity <= 0 or v_quantity <> trunc(v_quantity)
+      or v_quantity > 1000000 or v_unit_cost <= 0 or v_unit_cost > 9999999999
+      or v_purchase_unit not in ('unit','pack','case','carton','crate')
+      or v_units_per_purchase <= 0 or v_units_per_purchase > 1000000
+      or v_stock_units <= 0
+      or v_stock_units::numeric <> v_quantity * v_units_per_purchase then
+      raise exception 'Check each item, package conversion, quantity and cost';
+    end if;
+    v_total := v_total + round(v_quantity * v_unit_cost, 2);
+  end loop;
+  if v_total <= 0 or v_total > 9999999999 then
+    raise exception 'Purchase total is outside the supported range';
+  end if;
+
+  insert into public.supplier_purchases
+    (client_purchase_id, supplier_id, supplier_invoice, purchase_date,
+     total_amount, note)
+  values
+    (p_client_purchase_id, p_supplier_id,
+     btrim(coalesce(p_supplier_invoice,'')), p_purchase_date, v_total,
+     btrim(coalesce(p_note,'')))
+  on conflict (client_purchase_id) where client_purchase_id is not null
+    do nothing
+  returning id into v_purchase;
+
+  if v_purchase is null then
+    select id into v_purchase from public.supplier_purchases
+      where client_purchase_id = p_client_purchase_id;
+    return v_purchase;
+  end if;
+
+  for v_line in select value from jsonb_array_elements(p_lines) loop
+    v_item_id := (v_line->>'item_id')::uuid;
+    v_quantity := (v_line->>'quantity')::numeric;
+    v_unit_cost := ((v_line->>'unit_cost_cents')::bigint)::numeric / 100;
+    v_purchase_unit := lower(btrim(v_line->>'purchase_unit'));
+    v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
+    v_stock_units := (v_line->>'stock_units')::integer;
+
+    select name, stock_quantity into v_item_name, v_stock
+      from public.items where id = v_item_id for update;
+    if not found then
+      raise exception 'Inventory item not found or access denied';
+    end if;
+    if v_stock is null then
+      raise exception 'Stock is not tracked for %', v_item_name;
+    end if;
+
+    insert into public.supplier_purchase_items
+      (purchase_id, item_id, description, quantity, purchase_unit,
+       units_per_purchase_unit, stock_units, unit_cost, subtotal)
+    values
+      (v_purchase, v_item_id, v_item_name, v_quantity, v_purchase_unit,
+       v_units_per_purchase, v_stock_units, v_unit_cost,
+       round(v_quantity * v_unit_cost, 2));
+
+    update public.items
+      set stock_quantity = stock_quantity + v_stock_units
+      where id = v_item_id and stock_quantity is not null;
+    if not found then raise exception 'Stock update was denied'; end if;
+  end loop;
+
+  return v_purchase;
+end $$;
+
+create or replace function public.get_supplier_purchase_history(
+  p_supplier_id uuid,
+  p_start date default null,
+  p_end date default null
+)
+returns table(
+  id uuid, purchase_number bigint, supplier_invoice text, purchase_date date,
+  total_cents bigint, paid_cents bigint, balance_cents bigint, note text,
+  lines jsonb, payments jsonb, created_at timestamptz
+)
+language plpgsql stable security invoker set search_path = public as $$
+begin
+  if (p_start is null) <> (p_end is null)
+    or (p_start is not null and (p_end < p_start or p_end - p_start > 3660)) then
+    raise exception 'Choose a valid supplier history date range (maximum 10 years)';
+  end if;
+  return query
+  select p.id, p.purchase_number, p.supplier_invoice, p.purchase_date,
+    round(p.total_amount * 100)::bigint,
+    round(coalesce((select sum(pay.amount) from public.supplier_payments pay
+      where pay.purchase_id = p.id),0) * 100)::bigint,
+    round((p.total_amount - coalesce((select sum(pay.amount)
+      from public.supplier_payments pay where pay.purchase_id = p.id),0))
+      * 100)::bigint,
+    p.note,
+    coalesce((select jsonb_agg(jsonb_build_object(
+      'item_id', line.item_id,
+      'description', line.description,
+      'quantity', line.quantity,
+      'purchase_unit', coalesce(line.purchase_unit, 'unit'),
+      'units_per_purchase_unit', coalesce(line.units_per_purchase_unit, 1),
+      'stock_units', line.stock_units,
+      'unit_cost_cents', round(line.unit_cost * 100)::bigint,
+      'subtotal_cents', round(line.subtotal * 100)::bigint
+    ) order by line.id) from public.supplier_purchase_items line
+      where line.purchase_id = p.id), '[]'::jsonb),
+    coalesce((select jsonb_agg(jsonb_build_object(
+      'amount_cents', round(pay.amount * 100)::bigint,
+      'payment_method', pay.payment_method, 'payment_date', pay.payment_date,
+      'note', pay.note, 'created_at', pay.created_at
+    ) order by pay.payment_date desc, pay.created_at desc)
+      from public.supplier_payments pay where pay.purchase_id = p.id
+        and (p_start is null or pay.payment_date between p_start and p_end)),
+      '[]'::jsonb),
+    p.created_at
+  from public.supplier_purchases p
+  where p.supplier_id = p_supplier_id
+    and (p_start is null or p.purchase_date between p_start and p_end
+      or exists (select 1 from public.supplier_payments matching_payment
+        where matching_payment.purchase_id = p.id
+          and matching_payment.payment_date between p_start and p_end))
+  order by p.purchase_date desc, p.purchase_number desc;
+end $$;
+
+grant execute on function public.record_supplier_purchase(
+  uuid,uuid,date,text,text,jsonb
+) to anon, authenticated;
+grant execute on function public.get_supplier_purchase_history(uuid,date,date)
+  to anon, authenticated;
+
+notify pgrst, 'reload schema';
+commit;

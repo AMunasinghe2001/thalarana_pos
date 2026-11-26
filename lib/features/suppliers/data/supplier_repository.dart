@@ -61,23 +61,37 @@ class SupplierRepository {
   }
 
   Future<void> recordPurchase({
+    required String clientPurchaseId,
     required String supplierId,
     required DateTime purchaseDate,
     required String invoiceReference,
     required String note,
     required List<Map<String, dynamic>> lines,
   }) async {
-    await client.rpc(
-      'record_supplier_purchase',
-      params: {
-        'p_supplier_id': supplierId,
-        'p_purchase_date': _date(purchaseDate),
-        'p_supplier_invoice': invoiceReference.trim(),
-        'p_note': note.trim(),
-        'p_lines': lines,
-      },
-    );
-    AppDataSync.changed({AppDataArea.suppliers, AppDataArea.accounts});
+    try {
+      await client.rpc(
+        'record_supplier_purchase',
+        params: {
+          'p_client_purchase_id': clientPurchaseId,
+          'p_supplier_id': supplierId,
+          'p_purchase_date': _date(purchaseDate),
+          'p_supplier_invoice': invoiceReference.trim(),
+          'p_note': note.trim(),
+          'p_lines': lines,
+        },
+      );
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+      throw StateError(
+        'Supplier stock conversion is not installed. Run '
+        'supabase/supplier_purchase_stock_conversion.sql in Supabase.',
+      );
+    }
+    AppDataSync.changed({
+      AppDataArea.suppliers,
+      AppDataArea.accounts,
+      AppDataArea.menu,
+    });
   }
 
   Future<void> recordPayment({
