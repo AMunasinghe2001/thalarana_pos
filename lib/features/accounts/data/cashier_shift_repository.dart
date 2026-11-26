@@ -36,6 +36,8 @@ class CashierShift {
   final bool autoClosed;
 
   bool get isOpen => closedAt == null;
+  bool needsDailyRollover(DateTime now) =>
+      isOpen && BusinessDate.today(openedAt).isBefore(BusinessDate.today(now));
 
   factory CashierShift.fromJson(Map<String, dynamic> json) => CashierShift(
     id: json['id'] as String,
@@ -99,7 +101,11 @@ class CashierShiftRepository {
     await client.rpc('rollover_cashier_shift');
     final data = await client.rpc('get_current_cashier_shift');
     if (data == null) return null;
-    return CashierShift.fromJson(Map<String, dynamic>.from(data as Map));
+    final shift = CashierShift.fromJson(Map<String, dynamic>.from(data as Map));
+    if (shift.needsDailyRollover(DateTime.now())) {
+      throw const DailyShiftRolloverRequired();
+    }
+    return shift;
   }
 
   Future<List<CashDrawerMovement>> movements({
@@ -197,8 +203,21 @@ class CashierShiftRepository {
   }
 }
 
+class DailyShiftRolloverRequired implements Exception {
+  const DailyShiftRolloverRequired();
+}
+
 String shiftError(Object error) {
+  if (error is DailyShiftRolloverRequired) {
+    return 'Yesterday\'s shift is still open in Supabase. Apply '
+        'supabase/cashier_shift_daily_rollover.sql, then refresh.';
+  }
   if (error is PostgrestException) {
+    if (error.code == 'PGRST202' &&
+        error.message.contains('rollover_cashier_shift')) {
+      return 'Daily shift rollover is missing. Apply '
+          'supabase/cashier_shift_daily_rollover.sql in Supabase SQL Editor.';
+    }
     if (error.code == 'PGRST202' ||
         error.code == '42P01' ||
         error.code == '42703') {

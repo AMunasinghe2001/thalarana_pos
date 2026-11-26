@@ -112,7 +112,12 @@ class CashDrawerPageState extends State<CashDrawerPage> {
       });
       if (widget.adminView) await _loadHistory();
     } catch (error) {
-      if (mounted) setState(() => _error = shiftError(error));
+      if (mounted) {
+        setState(() {
+          _shift = null;
+          _error = shiftError(error);
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -677,7 +682,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
               )
             else if (_shift?.isOpen == true)
               FilledButton.icon(
-                onPressed: _busy || _pendingBills > 0
+                onPressed: _busy || _pendingBills > 0 || _error != null
                     ? null
                     : () => _closeShift(pageContext),
                 icon: const Icon(Icons.lock_outline),
@@ -685,7 +690,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
               )
             else if (!_shiftUsedToday)
               FilledButton.icon(
-                onPressed: _busy || _pendingBills > 0
+                onPressed: _busy || _pendingBills > 0 || _error != null
                     ? null
                     : () => _openShift(pageContext),
                 icon: const Icon(Icons.lock_open),
@@ -725,7 +730,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
             children: [
               if (!_shiftUsedToday)
                 FilledButton.icon(
-                  onPressed: _busy || _pendingBills > 0
+                  onPressed: _busy || _pendingBills > 0 || _error != null
                       ? null
                       : () => _openShift(pageContext),
                   icon: const Icon(Icons.lock_open),
