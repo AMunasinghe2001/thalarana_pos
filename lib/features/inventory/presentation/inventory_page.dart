@@ -12,6 +12,7 @@ import 'stock_adjustment_history_dialog.dart';
 import '../../../core/presentation/category_icons.dart';
 import '../../../core/presentation/category_symbol.dart';
 import '../../../core/widgets/category_icon_picker.dart';
+import '../../../core/widgets/cents_input_formatter.dart';
 
 class InventoryPage extends StatefulWidget {
   const InventoryPage({
@@ -226,9 +227,11 @@ class InventoryPageState extends State<InventoryPage> {
   );
 
   Future<void> _editPartySurcharge(MenuItem item) async {
-    final controller = TextEditingController(
-      text: item.partySurcharge.toStringAsFixed(2),
-    );
+    final controller =
+        TextEditingController(text: item.partySurcharge.toStringAsFixed(2))
+          ..selection = TextSelection.collapsed(
+            offset: item.partySurcharge.toStringAsFixed(2).length,
+          );
     final formKey = GlobalKey<FormState>();
     try {
       final amount = await showDialog<double>(
@@ -244,8 +247,11 @@ class InventoryPageState extends State<InventoryPage> {
                 child: TextFormField(
                   controller: controller,
                   autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: const [CentsInputFormatter()],
+                  onTap: () => controller.selection = TextSelection(
+                    baseOffset: 0,
+                    extentOffset: controller.text.length,
                   ),
                   decoration: const InputDecoration(
                     labelText: 'Extra per item (Rs.)',
@@ -500,7 +506,7 @@ class _InventoryFormState extends State<_InventoryForm> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _price = TextEditingController();
-  final _partySurcharge = TextEditingController(text: '0');
+  final _partySurcharge = TextEditingController(text: '0.00');
   final _quantity = TextEditingController();
   String? _category;
   String _iconKey = CategoryIcons.defaultKey;
@@ -698,8 +704,11 @@ class _InventoryFormState extends State<_InventoryForm> {
                     TextFormField(
                       controller: _partySurcharge,
                       enabled: !_saving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: const [CentsInputFormatter()],
+                      onTap: () => _partySurcharge.selection = TextSelection(
+                        baseOffset: 0,
+                        extentOffset: _partySurcharge.text.length,
                       ),
                       decoration: const InputDecoration(
                         labelText: 'Party surcharge per item (Rs.)',

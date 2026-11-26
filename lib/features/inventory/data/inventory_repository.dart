@@ -92,10 +92,27 @@ class InventoryRepository {
   }
 
   Future<void> setPartySurcharge(String itemId, double amount) async {
-    await client.rpc(
-      'set_item_party_surcharge',
-      params: {'p_item_id': itemId, 'p_amount': amount},
-    );
+    try {
+      await client.rpc(
+        'set_item_party_surcharge',
+        params: {'p_item_id': itemId, 'p_amount': amount},
+      );
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+      try {
+        final rows = await client
+            .from('items')
+            .update({'party_surcharge': amount})
+            .eq('id', itemId)
+            .select('id');
+        if (rows.length != 1) throw StateError('Item update was not permitted');
+      } catch (_) {
+        throw StateError(
+          'Party pricing is not installed in Supabase. Run '
+          'supabase/party_item_surcharges.sql in the SQL Editor.',
+        );
+      }
+    }
     AppDataSync.changed({AppDataArea.menu});
   }
 
