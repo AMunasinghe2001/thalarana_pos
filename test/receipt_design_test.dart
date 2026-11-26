@@ -83,6 +83,35 @@ void main() {
     expect(latin1.decode(bytes), contains('Thalarana Restaurant'));
   });
 
+  test('XP-80T paper-out re-sends the same rendered receipt once', () async {
+    final statuses = <bool>[false, true, true, false];
+    final writes = <List<int>>[];
+    final printer = PrinterService(
+      connectedOverride: () async => true,
+      paperOutOverride: () async => statuses.removeAt(0),
+      writeOverride: (bytes) async => writes.add(List<int>.from(bytes)),
+      delayOverride: (_) async {},
+    );
+
+    await printer.printReceipt(
+      orderNumber: 42,
+      dateTime: DateTime.utc(2026, 11, 27),
+      lines: const [ReceiptLine('Cola 400ml', 1, 200)],
+      total: 200,
+      receiptSettings: const ReceiptSettings(),
+    );
+
+    expect(writes, hasLength(2));
+    expect(writes[1], writes[0]);
+    expect(statuses, isEmpty);
+  });
+
+  test('XP-80T paper status ignores near-end and detects paper end', () {
+    expect(PrinterService.xp80PaperIsOut(0x0c), isFalse);
+    expect(PrinterService.xp80PaperIsOut(0x20), isTrue);
+    expect(PrinterService.xp80PaperIsOut(0x60), isTrue);
+  });
+
   testWidgets('receipt editor fits tablet portrait and landscape widths', (
     tester,
   ) async {

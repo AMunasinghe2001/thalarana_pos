@@ -27,11 +27,24 @@ class ReceiptLine {
 }
 
 class PrinterService {
-  PrinterService({ReceiptSettingsRepository? settingsRepository})
-    : _settingsRepository =
-          settingsRepository ?? const ReceiptSettingsRepository();
+  PrinterService({
+    ReceiptSettingsRepository? settingsRepository,
+    Future<void> Function(Uint8List bytes)? writeOverride,
+    Future<bool> Function()? connectedOverride,
+    Future<bool?> Function()? paperOutOverride,
+    Future<void> Function(Duration duration)? delayOverride,
+  }) : _settingsRepository =
+           settingsRepository ?? const ReceiptSettingsRepository(),
+       _writeOverride = writeOverride,
+       _connectedOverride = connectedOverride,
+       _paperOutOverride = paperOutOverride,
+       _delay = delayOverride ?? Future<void>.delayed;
 
   final ReceiptSettingsRepository _settingsRepository;
+  final Future<void> Function(Uint8List bytes)? _writeOverride;
+  final Future<bool> Function()? _connectedOverride;
+  final Future<bool?> Function()? _paperOutOverride;
+  final Future<void> Function(Duration duration) _delay;
   static bool _writing = false;
   static windows_serial.SerialPort? _windowsPort;
   String? get connectedWindowsPortName =>
@@ -86,11 +99,20 @@ class PrinterService {
     }
   }
 
-  Future<bool> get isConnected async => Platform.isWindows
-      ? (_windowsPort?.isOpened ?? false)
-      : (await _printer.isConnected ?? false);
+  Future<bool> get isConnected async {
+    final check = _connectedOverride;
+    if (check != null) return check();
+    return Platform.isWindows
+        ? (_windowsPort?.isOpened ?? false)
+        : (await _printer.isConnected ?? false);
+  }
 
   Future<void> _write(Uint8List bytes) async {
+    final write = _writeOverride;
+    if (write != null) {
+      await write(bytes);
+      return;
+    }
     if (Platform.isWindows) {
       final port = _windowsPort;
       if (port == null || !port.isOpened) {
@@ -102,6 +124,77 @@ class PrinterService {
     } else {
       await _printer.writeBytes(bytes);
     }
+  }
+
+  /// XP-80T implements the ESC/POS `DLE EOT 4` real-time paper status.
+  /// A null result means that the selected connection does not return status;
+  /// in that case the printer's own buffer continues to control paper-out.
+  Future<bool?> _paperIsOut() async {
+    final read = _paperOutOverride;
+    if (read != null) return read();
+    if (!Platform.isWindows) return null;
+    final port = _windowsPort;
+    if (port == null || !port.isOpened) return null;
+    try {
+      final accepted = await port.writeBytesFromUint8List(
+        Uint8List.fromList(const [0x10, 0x04, 0x04]),
+        timeout: 1000,
+      );
+      if (!accepted) return null;
+      final response = await port.readBytes(
+        1,
+        timeout: const Duration(milliseconds: 500),
+      );
+      if (response.isEmpty) return null;
+      return xp80PaperIsOut(response.last);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool xp80PaperIsOut(int status) => (status & 0x60) != 0;
+
+  Future<void> _waitForPaper() async {
+    while (await isConnected) {
+      final paperOut = await _paperIsOut();
+      if (paperOut != true) return;
+      await _delay(const Duration(seconds: 1));
+    }
+    throw StateError(
+      'Printer disconnected while waiting for a new paper roll.',
+    );
+  }
+
+  /// Sends one already-rendered print job. If paper finishes during the job,
+  /// the saved bytes are sent again after a new roll is installed. This retry
+  /// never calls checkout or writes another order to the database.
+  Future<void> _writeWithPaperRecovery(Uint8List bytes) async {
+    if (await _paperIsOut() == true) await _waitForPaper();
+    await _write(bytes);
+
+    // Watch while the XP-80T consumes the buffered job. Longer raster/logo
+    // receipts receive a longer observation window. If this connection does
+    // not support status replies, leave recovery to the printer's own buffer.
+    final observationMs = (750 + bytes.length ~/ 2).clamp(1000, 6000);
+    var observedMs = 0;
+    var paperOut = false;
+    while (observedMs < observationMs) {
+      await _delay(const Duration(milliseconds: 250));
+      observedMs += 250;
+      final status = await _paperIsOut();
+      if (status == null) return;
+      if (status) {
+        paperOut = true;
+        break;
+      }
+    }
+    if (!paperOut) return;
+
+    await _waitForPaper();
+    // The first copy is incomplete. Re-send the exact same rendered receipt,
+    // producing one complete copy without creating another sale.
+    await _delay(const Duration(milliseconds: 500));
+    await _write(bytes);
   }
 
   Future<void> printTestPage() async {
@@ -177,7 +270,7 @@ class PrinterService {
         cashReceived: cashReceived,
         receiptSettings: settings,
       );
-      await _write(bytes);
+      await _writeWithPaperRecovery(bytes);
 
       if (printKotAlso && settings.printKot) {
         final kotBytes = await buildKotBytes(
@@ -188,7 +281,7 @@ class PrinterService {
           orderType: orderType,
           receiptSettings: settings,
         );
-        await _write(kotBytes);
+        await _writeWithPaperRecovery(kotBytes);
       }
     } finally {
       _writing = false;
@@ -219,7 +312,7 @@ class PrinterService {
         orderType: orderType,
         receiptSettings: receiptSettings,
       );
-      await _write(bytes);
+      await _writeWithPaperRecovery(bytes);
     } finally {
       _writing = false;
     }
