@@ -669,18 +669,28 @@ class _PosPageState extends State<PosPage> {
 
     if (bill['issued_at'] == null) {
       try {
-        await _fulfillmentStore.add(
-          PendingFulfillment(
-            orderNumber: number,
-            orderType: bill['order_type'] as String,
-            totalCents: (total * 100).round(),
-            createdAt: DateTime.parse(bill['created_at'] as String).toUtc(),
-            itemSummary: (bill['display_items'] as List).map((raw) {
-              final line = raw as Map<String, dynamic>;
-              return '${line['name']} x${line['quantity']}';
-            }).toList(),
-          ),
-        );
+        final batches = bill['pending_batches'] as List;
+        for (var index = 0; index < batches.length; index++) {
+          final batch = batches[index] as Map;
+          if (batch['issued_at'] != null) continue;
+          await _fulfillmentStore.add(
+            PendingFulfillment(
+              orderNumber: number,
+              orderType: bill['order_type'] as String,
+              totalCents: (total * 100).round(),
+              createdAt: DateTime.parse(batch['at'] as String).toUtc(),
+              itemSummary: (batch['changes'] as List).map((raw) {
+                final change = raw as Map;
+                final action = change['kind'] == 'remove'
+                    ? 'Cancel'
+                    : 'Prepare';
+                return '$action ${change['name']} x${change['quantity']}';
+              }).toList(),
+              batchId: '${bill['id']}:$index',
+              isUpdate: batch['source'] == 'update',
+            ),
+          );
+        }
       } catch (error) {
         _message('Payment saved, but Pending could not update: $error');
       }
@@ -963,9 +973,13 @@ class _PosPageState extends State<PosPage> {
     try {
       final unpaid = await _unpaidBills.pending();
       unpaidCount = unpaid.length;
-      unpaidPendingCount = unpaid
-          .where((bill) => bill['issued_at'] == null)
-          .length;
+      unpaidPendingCount = unpaid.fold<int>(0, (count, bill) {
+        if (bill['issued_at'] != null) return count;
+        return count +
+            (bill['pending_batches'] as List)
+                .where((batch) => (batch as Map)['issued_at'] == null)
+                .length;
+      });
     } catch (_) {
       // Retain the local handover count when offline.
     }

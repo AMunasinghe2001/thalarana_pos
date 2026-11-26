@@ -1,6 +1,6 @@
 -- Apply after unpaid_bills_pending.sql and unpaid_bills_edit.sql.
--- Pending instructions are kept in chronological batches and cleared when
--- the customer receives them. Existing open orders start with one snapshot.
+-- Pending instructions are kept in chronological batches. Each batch is
+-- marked issued separately. Existing open orders start with one snapshot.
 begin;
 alter table public.unpaid_bills
   add column if not exists pending_batches jsonb not null default '[]'::jsonb;

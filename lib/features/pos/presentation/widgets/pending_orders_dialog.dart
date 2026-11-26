@@ -61,13 +61,15 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
     }
   }
 
-  Future<void> _issueUnpaid(Map<String, dynamic> bill) async {
+  Future<void> _issueUnpaid(Map<String, dynamic> bill, int batchIndex) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await widget.unpaidBills.markIssued(
         bill['id'] as String,
         (bill['revision'] as num).toInt(),
+        bill['pending_batches'] as List,
+        batchIndex,
       );
       widget.onChanged();
       await _reload();
@@ -87,15 +89,16 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await widget.store.markFulfilled(order.orderNumber);
+      await widget.store.markFulfilled(
+        order.orderNumber,
+        batchId: order.batchId,
+      );
       widget.onChanged();
       await _reload();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  String _money(int cents) => 'Rs. ${(cents / 100).toStringAsFixed(2)}';
 
   String _pendingChangeLabel(Map change) {
     final modifiers = (change['modifiers'] as List? ?? const [])
@@ -117,20 +120,32 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
               DateTime date,
               PendingFulfillment? order,
               Map<String, dynamic>? bill,
+              int? batchIndex,
             })
           >[
             for (final order in orders ?? <PendingFulfillment>[])
-              (date: order.createdAt, order: order, bill: null),
-            for (final bill in _unpaidOrders)
               (
-                date: DateTime.parse(
-                  ((bill['revision'] as num?)?.toInt() ?? 0) > 0
-                      ? bill['updated_at'] as String
-                      : bill['created_at'] as String,
-                ),
-                order: null,
-                bill: bill,
+                date: order.createdAt,
+                order: order,
+                bill: null,
+                batchIndex: null,
               ),
+            for (final bill in _unpaidOrders)
+              for (
+                var index = 0;
+                index < (bill['pending_batches'] as List).length;
+                index++
+              )
+                if ((bill['pending_batches'] as List)[index]['issued_at'] ==
+                    null)
+                  (
+                    date: DateTime.parse(
+                      (bill['pending_batches'] as List)[index]['at'] as String,
+                    ),
+                    order: null,
+                    bill: bill,
+                    batchIndex: index,
+                  ),
           ]
           ..sort((a, b) => b.date.compareTo(a.date));
     return AlertDialog(
@@ -149,12 +164,12 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
               ),
             ),
           ),
-          if (orders != null && (orders.isNotEmpty || _unpaidOrders.isNotEmpty))
+          if (orders != null && entries.isNotEmpty)
             CircleAvatar(
               radius: 14,
               backgroundColor: Colors.orangeAccent,
               child: Text(
-                '${orders.length + _unpaidOrders.length}',
+                '${entries.length}',
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
@@ -169,7 +184,7 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
         height: 420,
         child: orders == null
             ? const Center(child: CircularProgressIndicator())
-            : orders.isEmpty && _unpaidOrders.isEmpty
+            : entries.isEmpty
             ? const Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -195,46 +210,41 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
                   final entry = entries[index];
                   if (entry.bill case final bill?) {
                     final orderNumber = (bill['order_number'] as num).toInt();
-                    final batches =
-                        bill['pending_batches'] as List? ?? const [];
-                    final total = (bill['total_amount'] as num).toDouble();
+                    final batch =
+                        (bill['pending_batches'] as List)[entry.batchIndex!]
+                            as Map;
+                    final isUpdate = batch['source'] == 'update';
                     return ListTile(
                       title: Text(
-                        'Order #$orderNumber · Unpaid · Rs. ${total.toStringAsFixed(2)}',
+                        'Order #$orderNumber · Unpaid${isUpdate ? ' · UPDATE' : ''}',
                         style: const TextStyle(color: Colors.white),
                       ),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${sriLankaDateTime(DateTime.parse(bill['created_at'] as String))} · ${(bill['order_type'] as String).toUpperCase()}',
+                            '${(bill['order_type'] as String).toUpperCase()} · Ordered ${sriLankaDateTime(DateTime.parse(bill['created_at'] as String))}',
                             style: const TextStyle(color: Colors.white70),
                           ),
-                          for (
-                            var batchIndex = 0;
-                            batchIndex < batches.length;
-                            batchIndex++
-                          ) ...[
-                            const SizedBox(height: 5),
-                            Text(
-                              '${(batches[batchIndex] as Map)['source'] == 'original' ? 'Original' : 'Update'} · ${sriLankaDateTime(DateTime.parse((batches[batchIndex] as Map)['at'] as String))}',
-                              style: const TextStyle(
-                                color: Colors.orangeAccent,
-                                fontSize: 11,
-                              ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${isUpdate ? 'UPDATE' : 'ORIGINAL'} · ${sriLankaDateTime(DateTime.parse(batch['at'] as String))}',
+                            style: const TextStyle(
+                              color: Colors.orangeAccent,
+                              fontSize: 11,
                             ),
-                            for (final raw
-                                in (batches[batchIndex] as Map)['changes']
-                                    as List)
-                              Text(
-                                _pendingChangeLabel(raw as Map),
-                                style: const TextStyle(color: Colors.white70),
-                              ),
-                          ],
+                          ),
+                          for (final raw in batch['changes'] as List)
+                            Text(
+                              _pendingChangeLabel(raw as Map),
+                              style: const TextStyle(color: Colors.white70),
+                            ),
                         ],
                       ),
                       trailing: FilledButton(
-                        onPressed: _busy ? null : () => _issueUnpaid(bill),
+                        onPressed: _busy
+                            ? null
+                            : () => _issueUnpaid(bill, entry.batchIndex!),
                         child: const Text('Issued'),
                       ),
                     );
@@ -257,7 +267,7 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
                       ),
                     ),
                     title: Text(
-                      'Order ${order.displayNumber}  ·  ${_money(order.totalCents)}',
+                      'Order ${order.displayNumber} · Paid${order.isUpdate ? ' · UPDATE' : ''}',
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
