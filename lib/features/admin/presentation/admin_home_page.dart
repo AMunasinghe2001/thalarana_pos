@@ -34,7 +34,7 @@ class AdminHomePage extends StatefulWidget {
     this.menuRepository,
     this.supplierRepository,
     this.initialFinance = false,
-    this.initialPeriod = ReportPeriod.month,
+    this.initialPeriod = ReportPeriod.day,
   });
   final WidgetBuilder? accountsBuilder, historyBuilder, inventoryBuilder;
   final Future<BusinessReport> Function(ReportRange)? reportLoader;
@@ -52,7 +52,7 @@ class AdminHomePage extends StatefulWidget {
 class _AdminHomePageState extends State<AdminHomePage> {
   late final AppAutoRefresh _autoRefresh;
   bool _opening = false, _loading = true, _refreshing = false;
-  ReportPeriod _period = ReportPeriod.month;
+  ReportPeriod _period = ReportPeriod.day;
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
   String? _topProductsError;

@@ -76,6 +76,9 @@ void main() {
     expect(find.text('Rs. 1250.00'), findsNWidgets(2));
     expect(find.text('Rs. 900.00'), findsOneWidget);
     expect(find.text('Sales & orders overview'), findsOneWidget);
+    expect(ranges.last.start, BusinessDate.today());
+    await tester.tap(find.text('This month'));
+    await tester.pumpAndSettle();
     expect(
       ranges.last.start,
       DateTime.utc(BusinessDate.today().year, BusinessDate.today().month),
@@ -146,7 +149,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Today'));
+    await tester.tap(find.text('This month'));
     await tester.pump();
     requests.last.complete(sample(sales: 250000));
     await tester.pumpAndSettle();
