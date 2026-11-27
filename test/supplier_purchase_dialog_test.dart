@@ -43,6 +43,7 @@ void main() {
                     context: context,
                     builder: (_) => const SupplierPurchaseDialog(
                       trackedItems: items,
+                      pendingReturnCreditCents: 100000,
                     ),
                   );
                 },
@@ -78,10 +79,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Case').last);
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Qty bought'),
-        '3',
-      );
+      await tester.enterText(find.widgetWithText(TextField, 'Qty bought'), '3');
       await tester.enterText(
         find.widgetWithText(TextField, 'Items inside'),
         '24',
@@ -92,6 +90,12 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Stock to add · 72 individual items'), findsOneWidget);
+      expect(
+        find.text('Available return credit · Rs. 1000.00'),
+        findsOneWidget,
+      );
+      expect(find.text('Credit applied · −Rs. 1000.00'), findsOneWidget);
+      expect(find.text('Net payable · Rs. 11600.00'), findsOneWidget);
       await tester.tap(find.text('Save purchase'));
       await tester.pumpAndSettle();
 
@@ -128,10 +132,8 @@ void main() {
               onPressed: () async {
                 saved = await showDialog<Object?>(
                   context: context,
-                  builder: (_) => SupplierReturnDialog(
-                    purchaseNumber: 2084,
-                    lines: lines,
-                  ),
+                  builder: (_) =>
+                      SupplierReturnDialog(purchaseNumber: 2084, lines: lines),
                 );
               },
               child: const Text('Return'),
@@ -145,10 +147,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Available 9 cases · 24 items each'), findsOneWidget);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Return qty'),
-      '2',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Return qty'), '2');
     await tester.pump();
     expect(find.text('Stock decrease · 48 items'), findsOneWidget);
     expect(find.text('Supplier credit · Rs. 7600.00'), findsOneWidget);
@@ -157,5 +156,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved, isNotNull);
     expect(find.textContaining('Return goods · Purchase'), findsNothing);
+  });
+
+  testWidgets('supplier stock return deducts from current pooled stock', (
+    tester,
+  ) async {
+    Object? saved;
+    final items = <Map<String, dynamic>>[
+      {
+        'item_id': 'cola',
+        'item_name': 'Cola 400ml',
+        'stock_quantity': 48,
+        'purchase_unit': 'case',
+        'units_per_purchase_unit': 24,
+        'unit_credit_cents': 380000,
+      },
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.pos,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () async {
+                saved = await showDialog<Object?>(
+                  context: context,
+                  builder: (_) => SupplierStockReturnDialog(items: items),
+                );
+              },
+              child: const Text('Return goods'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Return goods'));
+    await tester.pumpAndSettle();
+    expect(find.text('Return goods from current stock'), findsOneWidget);
+    expect(find.textContaining('Current stock · 48'), findsOneWidget);
+    expect(find.textContaining('This uses pooled stock'), findsOneWidget);
+    expect(find.textContaining('Purchase #'), findsNothing);
+    expect(find.text('Case'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Return qty'), '1');
+    await tester.pump();
+    expect(find.text('Stock to remove · 24 individual items'), findsOneWidget);
+    expect(find.text('After return · 24 in pooled stock'), findsOneWidget);
+    expect(find.text('Stock decrease · 24 items'), findsOneWidget);
+    expect(find.text('Supplier credit · Rs. 3800.00'), findsOneWidget);
+
+    await tester.tap(find.text('Save return'));
+    await tester.pumpAndSettle();
+    expect(saved, isNotNull);
   });
 }

@@ -31,19 +31,324 @@ create table if not exists public.supplier_return_items (
   check (subtotal = round(quantity * unit_credit, 2))
 );
 
+create table if not exists public.supplier_return_credit_applications (
+  id uuid primary key default gen_random_uuid(),
+  return_id uuid not null references public.supplier_returns(id) on delete restrict,
+  purchase_id uuid not null references public.supplier_purchases(id) on delete restrict,
+  amount numeric(12,2) not null check (amount > 0),
+  created_at timestamptz not null default now(),
+  unique (return_id, purchase_id)
+);
+
+-- Older returns may remain linked to their original purchase. New stock-pool
+-- returns are linked only to the supplier and inventory item.
+alter table public.supplier_returns alter column purchase_id drop not null;
+alter table public.supplier_return_items
+  alter column purchase_item_id drop not null;
+-- Store the exact pooled inventory movement. A pooled return deliberately
+-- does not guess whether the physical units came from an old or new delivery.
+alter table public.supplier_return_items
+  add column if not exists stock_before integer;
+alter table public.supplier_return_items
+  add column if not exists stock_after integer;
+alter table public.supplier_return_items
+  drop constraint if exists supplier_return_items_stock_movement_check;
+alter table public.supplier_return_items
+  add constraint supplier_return_items_stock_movement_check check (
+    (stock_before is null and stock_after is null)
+    or (stock_before >= 0 and stock_after >= 0
+      and stock_before - stock_after = stock_units)
+  );
+
 create index if not exists supplier_returns_purchase_date_idx
   on public.supplier_returns(purchase_id, return_date desc, id desc);
 create index if not exists supplier_return_items_purchase_item_idx
   on public.supplier_return_items(purchase_item_id);
+create index if not exists supplier_return_credit_purchase_idx
+  on public.supplier_return_credit_applications(purchase_id);
 
 alter table public.supplier_returns enable row level security;
 alter table public.supplier_return_items enable row level security;
+alter table public.supplier_return_credit_applications enable row level security;
 
 alter table public.stock_adjustments
   drop constraint if exists stock_adjustments_reason_check;
 alter table public.stock_adjustments
   add constraint stock_adjustments_reason_check
   check (reason in ('damaged','expired','lost','other','supplier_return'));
+
+create or replace function public.apply_supplier_return_credit_to_purchase()
+returns trigger language plpgsql security invoker set search_path = public as $$
+declare
+  v_credit record;
+  v_purchase_remaining numeric(12,2) := new.total_amount;
+  v_apply numeric(12,2);
+begin
+  for v_credit in
+    select supplier_return.id,
+      supplier_return.total_amount - coalesce((
+        select sum(application.amount)
+        from public.supplier_return_credit_applications application
+        where application.return_id = supplier_return.id
+      ),0) as available
+    from public.supplier_returns supplier_return
+    where supplier_return.supplier_id = new.supplier_id
+      and supplier_return.purchase_id is null
+      and supplier_return.total_amount > coalesce((
+        select sum(application.amount)
+        from public.supplier_return_credit_applications application
+        where application.return_id = supplier_return.id
+      ),0)
+    order by supplier_return.return_date, supplier_return.return_number
+    for update of supplier_return
+  loop
+    exit when v_purchase_remaining <= 0;
+    v_apply := least(v_purchase_remaining, v_credit.available);
+    insert into public.supplier_return_credit_applications
+      (return_id, purchase_id, amount)
+    values (v_credit.id, new.id, v_apply)
+    on conflict (return_id, purchase_id) do nothing;
+    if found then
+      v_purchase_remaining := v_purchase_remaining - v_apply;
+    end if;
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists supplier_purchase_apply_return_credit
+  on public.supplier_purchases;
+create trigger supplier_purchase_apply_return_credit
+after insert on public.supplier_purchases
+for each row execute function public.apply_supplier_return_credit_to_purchase();
+
+create or replace function public.apply_supplier_return_credit_to_outstanding(
+  p_return_id uuid
+) returns void language plpgsql security invoker set search_path = public as $$
+declare
+  v_supplier uuid;
+  v_remaining numeric(12,2);
+  v_purchase record;
+  v_apply numeric(12,2);
+begin
+  select supplier_return.supplier_id,
+    supplier_return.total_amount - coalesce((
+      select sum(application.amount)
+      from public.supplier_return_credit_applications application
+      where application.return_id = supplier_return.id
+    ),0)
+    into v_supplier, v_remaining
+  from public.supplier_returns supplier_return
+  where supplier_return.id = p_return_id
+    and supplier_return.purchase_id is null
+  for update;
+  if not found or v_remaining <= 0 then return; end if;
+
+  for v_purchase in
+    select purchase.id,
+      purchase.total_amount
+      - coalesce((select sum(payment.amount)
+          from public.supplier_payments payment
+          where payment.purchase_id = purchase.id),0)
+      - coalesce((select sum(linked_return.total_amount)
+          from public.supplier_returns linked_return
+          where linked_return.purchase_id = purchase.id),0)
+      - coalesce((select sum(application.amount)
+          from public.supplier_return_credit_applications application
+          where application.purchase_id = purchase.id),0) as outstanding
+    from public.supplier_purchases purchase
+    where purchase.supplier_id = v_supplier
+      and purchase.total_amount
+        - coalesce((select sum(payment.amount)
+            from public.supplier_payments payment
+            where payment.purchase_id = purchase.id),0)
+        - coalesce((select sum(linked_return.total_amount)
+            from public.supplier_returns linked_return
+            where linked_return.purchase_id = purchase.id),0)
+        - coalesce((select sum(application.amount)
+            from public.supplier_return_credit_applications application
+            where application.purchase_id = purchase.id),0) > 0
+    order by purchase.purchase_date desc, purchase.purchase_number desc
+    for update of purchase
+  loop
+    exit when v_remaining <= 0;
+    v_apply := least(v_remaining, v_purchase.outstanding);
+    insert into public.supplier_return_credit_applications
+      (return_id, purchase_id, amount)
+    values (p_return_id, v_purchase.id, v_apply)
+    on conflict (return_id, purchase_id) do nothing;
+    if found then v_remaining := v_remaining - v_apply; end if;
+  end loop;
+end $$;
+
+create or replace function public.get_supplier_pending_return_credit(
+  p_supplier_id uuid
+) returns bigint language sql stable security invoker set search_path = public as $$
+  select coalesce(round(sum(
+    supplier_return.total_amount - coalesce((
+      select sum(application.amount)
+      from public.supplier_return_credit_applications application
+      where application.return_id = supplier_return.id
+    ),0)
+  ) * 100),0)::bigint
+  from public.supplier_returns supplier_return
+  where supplier_return.supplier_id = p_supplier_id
+    and supplier_return.purchase_id is null
+    and supplier_return.total_amount > coalesce((
+      select sum(application.amount)
+      from public.supplier_return_credit_applications application
+      where application.return_id = supplier_return.id
+    ),0);
+$$;
+
+drop function if exists public.get_supplier_returnable_stock(uuid);
+create function public.get_supplier_returnable_stock(
+  p_supplier_id uuid
+)
+returns table(
+  item_id uuid, item_name text, stock_quantity integer,
+  purchase_unit text, units_per_purchase_unit integer,
+  unit_credit_cents bigint
+)
+language sql stable security invoker set search_path = public as $$
+  select distinct on (line.item_id)
+    line.item_id, inventory.name, inventory.stock_quantity,
+    coalesce(line.purchase_unit, 'unit'),
+    greatest(coalesce(line.units_per_purchase_unit,1),1),
+    round(line.unit_cost * 100)::bigint
+  from public.supplier_purchase_items line
+  join public.supplier_purchases purchase on purchase.id = line.purchase_id
+  join public.items inventory on inventory.id = line.item_id
+  where purchase.supplier_id = p_supplier_id
+    and line.item_id is not null
+    and inventory.stock_quantity is not null
+    and inventory.stock_quantity > 0
+  order by line.item_id, purchase.purchase_date desc,
+    purchase.created_at desc, line.id desc;
+$$;
+
+create or replace function public.record_supplier_stock_return(
+  p_client_return_id uuid,
+  p_supplier_id uuid,
+  p_return_date date,
+  p_note text,
+  p_lines jsonb
+) returns uuid language plpgsql security invoker set search_path = public as $$
+declare
+  v_return uuid;
+  v_return_number bigint;
+  v_line jsonb;
+  v_item uuid;
+  v_item_name text;
+  v_quantity integer;
+  v_purchase_unit text;
+  v_units_per_purchase integer;
+  v_stock_units integer;
+  v_credit_cents bigint;
+  v_unit_credit numeric(12,2);
+  v_stock integer;
+  v_total numeric(12,2) := 0;
+begin
+  if p_client_return_id is null or p_supplier_id is null
+    or p_return_date is null or length(coalesce(p_note,'')) > 300
+    or p_lines is null or jsonb_typeof(p_lines) <> 'array'
+    or jsonb_array_length(p_lines) not between 1 and 100 then
+    raise exception 'Choose a supplier, return date and 1 to 100 return items';
+  end if;
+  if not exists (select 1 from public.suppliers where id = p_supplier_id) then
+    raise exception 'Supplier not found or access denied';
+  end if;
+
+  select id into v_return from public.supplier_returns
+    where client_return_id = p_client_return_id;
+  if v_return is not null then return v_return; end if;
+
+  for v_line in select value from jsonb_array_elements(p_lines) loop
+    v_item := (v_line->>'item_id')::uuid;
+    v_quantity := (v_line->>'quantity')::integer;
+    v_purchase_unit := lower(btrim(coalesce(v_line->>'purchase_unit','')));
+    v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
+    v_stock_units := (v_line->>'stock_units')::integer;
+    v_credit_cents := (v_line->>'unit_credit_cents')::bigint;
+    if v_item is null or v_quantity <= 0 or v_quantity > 1000000
+      or v_purchase_unit not in ('unit','pack','case','carton','crate')
+      or v_units_per_purchase <= 0 or v_units_per_purchase > 1000000
+      or v_stock_units <> v_quantity * v_units_per_purchase
+      or v_credit_cents <= 0 or v_credit_cents > 999999999999
+      or not exists (
+        select 1 from public.supplier_purchase_items supplied
+        join public.supplier_purchases purchase on purchase.id = supplied.purchase_id
+        where supplied.item_id = v_item
+          and purchase.supplier_id = p_supplier_id
+      ) then
+      raise exception 'Check each supplier return item, quantity and credit';
+    end if;
+    v_total := v_total + round(v_quantity * v_credit_cents::numeric / 100, 2);
+  end loop;
+  if v_total <= 0 or v_total > 9999999999 then
+    raise exception 'Supplier return total is outside the supported range';
+  end if;
+
+  insert into public.supplier_returns
+    (client_return_id, purchase_id, supplier_id, return_date, total_amount, note)
+  values
+    (p_client_return_id, null, p_supplier_id, p_return_date, v_total,
+     btrim(coalesce(p_note,'')))
+  on conflict (client_return_id) do nothing
+  returning id, return_number into v_return, v_return_number;
+
+  if v_return is null then
+    select id into v_return from public.supplier_returns
+      where client_return_id = p_client_return_id;
+    return v_return;
+  end if;
+
+  for v_line in select value from jsonb_array_elements(p_lines) loop
+    v_item := (v_line->>'item_id')::uuid;
+    v_quantity := (v_line->>'quantity')::integer;
+    v_purchase_unit := lower(btrim(v_line->>'purchase_unit'));
+    v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
+    v_stock_units := (v_line->>'stock_units')::integer;
+    v_credit_cents := (v_line->>'unit_credit_cents')::bigint;
+    v_unit_credit := v_credit_cents::numeric / 100;
+
+    select name, stock_quantity into v_item_name, v_stock
+      from public.items where id = v_item for update;
+    if not found or v_stock is null then
+      raise exception 'Tracked inventory item is unavailable';
+    end if;
+    if v_stock_units > v_stock then
+      raise exception 'Cannot return %: only % units are currently in stock',
+        v_item_name, v_stock;
+    end if;
+
+    insert into public.supplier_return_items
+      (return_id, purchase_item_id, item_id, item_name, quantity,
+       purchase_unit, units_per_purchase_unit, stock_units,
+       unit_credit, subtotal, stock_before, stock_after)
+    values
+      (v_return, null, v_item, v_item_name, v_quantity,
+       v_purchase_unit, v_units_per_purchase, v_stock_units, v_unit_credit,
+       round(v_quantity * v_unit_credit, 2),
+       v_stock, v_stock - v_stock_units);
+
+    update public.items set stock_quantity = v_stock - v_stock_units
+      where id = v_item and stock_quantity = v_stock;
+    if not found then raise exception 'Stock changed; refresh and retry'; end if;
+
+    insert into public.stock_adjustments
+      (item_id, item_name, quantity, reason, note, stock_before, stock_after)
+    values
+      (v_item, v_item_name, v_stock_units, 'supplier_return',
+       concat('Supplier return #', v_return_number,
+         ' · deducted from current total stock',
+         case when btrim(coalesce(p_note,'')) = '' then ''
+              else ' · ' || btrim(p_note) end),
+       v_stock, v_stock - v_stock_units);
+  end loop;
+
+  perform public.apply_supplier_return_credit_to_outstanding(v_return);
+  return v_return;
+end $$;
 
 create or replace function public.record_supplier_return(
   p_client_return_id uuid,
@@ -162,11 +467,12 @@ begin
     insert into public.supplier_return_items
       (return_id, purchase_item_id, item_id, item_name, quantity,
        purchase_unit, units_per_purchase_unit, stock_units,
-       unit_credit, subtotal)
+       unit_credit, subtotal, stock_before, stock_after)
     values
       (v_return, v_purchase_item, v_item, v_item_name, v_return_quantity,
        v_purchase_unit, v_units_per_purchase, v_stock_units,
-       v_unit_cost, round(v_return_quantity * v_unit_cost, 2));
+       v_unit_cost, round(v_return_quantity * v_unit_cost, 2),
+       v_stock, v_stock - v_stock_units);
 
     update public.items set stock_quantity = v_stock - v_stock_units
       where id = v_item and stock_quantity = v_stock;
@@ -197,6 +503,7 @@ declare
   v_total numeric(12,2);
   v_paid numeric(12,2);
   v_returned numeric(12,2);
+  v_applied_credit numeric(12,2);
   v_payment uuid;
   v_supplier_name text;
   v_invoice text;
@@ -219,7 +526,11 @@ begin
     where purchase_id = p_purchase_id;
   select coalesce(sum(total_amount),0) into v_returned from public.supplier_returns
     where purchase_id = p_purchase_id;
-  if p_amount_cents::numeric / 100 > v_total - v_paid - v_returned then
+  select coalesce(sum(amount),0) into v_applied_credit
+    from public.supplier_return_credit_applications
+    where purchase_id = p_purchase_id;
+  if p_amount_cents::numeric / 100 >
+      v_total - v_paid - v_returned - v_applied_credit then
     raise exception 'Payment exceeds the outstanding supplier balance';
   end if;
   insert into public.supplier_payments
@@ -243,34 +554,41 @@ returns table(
 )
 language sql stable security invoker set search_path = public as $$
   select s.id, s.name, s.contact_name, s.phone, s.email, s.address, s.note,
-    s.is_active, count(p.id)::bigint,
-    coalesce(round(sum(p.total_amount) * 100),0)::bigint,
-    coalesce(round(sum(paid.amount) * 100),0)::bigint,
-    coalesce(round(sum(p.total_amount - coalesce(paid.amount,0)
+    s.is_active, coalesce(purchased.purchase_count,0)::bigint,
+    coalesce(round(purchased.amount * 100),0)::bigint,
+    coalesce(round(paid.amount * 100),0)::bigint,
+    coalesce(round((coalesce(purchased.amount,0) - coalesce(paid.amount,0)
       - coalesce(returned.amount,0)) * 100),0)::bigint
   from public.suppliers s
-  left join public.supplier_purchases p on p.supplier_id = s.id
   left join lateral (
-    select sum(pay.amount) as amount from public.supplier_payments pay
-    where pay.purchase_id = p.id
+    select count(*) as purchase_count, sum(purchase.total_amount) as amount
+    from public.supplier_purchases purchase where purchase.supplier_id = s.id
+  ) purchased on true
+  left join lateral (
+    select sum(payment.amount) as amount
+    from public.supplier_payments payment
+    join public.supplier_purchases purchase on purchase.id = payment.purchase_id
+    where purchase.supplier_id = s.id
   ) paid on true
   left join lateral (
-    select sum(ret.total_amount) as amount from public.supplier_returns ret
-    where ret.purchase_id = p.id
+    select sum(supplier_return.total_amount) as amount
+    from public.supplier_returns supplier_return
+    where supplier_return.supplier_id = s.id
   ) returned on true
-  group by s.id
   order by s.is_active desc, s.name;
 $$;
 
-create or replace function public.get_supplier_purchase_history(
+drop function if exists public.get_supplier_purchase_history(uuid,date,date);
+create function public.get_supplier_purchase_history(
   p_supplier_id uuid,
   p_start date default null,
   p_end date default null
 )
 returns table(
   id uuid, purchase_number bigint, supplier_invoice text, purchase_date date,
-  total_cents bigint, paid_cents bigint, balance_cents bigint, note text,
-  lines jsonb, payments jsonb, created_at timestamptz
+  total_cents bigint, paid_cents bigint, return_credit_cents bigint,
+  balance_cents bigint, note text, lines jsonb, payments jsonb,
+  created_at timestamptz
 )
 language plpgsql stable security invoker set search_path = public as $$
 begin
@@ -283,11 +601,17 @@ begin
     round(p.total_amount * 100)::bigint,
     round(coalesce((select sum(pay.amount) from public.supplier_payments pay
       where pay.purchase_id = p.id),0) * 100)::bigint,
+    round(coalesce((select sum(application.amount)
+      from public.supplier_return_credit_applications application
+      where application.purchase_id = p.id),0) * 100)::bigint,
     round((p.total_amount
       - coalesce((select sum(pay.amount) from public.supplier_payments pay
           where pay.purchase_id = p.id),0)
       - coalesce((select sum(ret.total_amount) from public.supplier_returns ret
-          where ret.purchase_id = p.id),0)) * 100)::bigint,
+          where ret.purchase_id = p.id),0)
+      - coalesce((select sum(application.amount)
+          from public.supplier_return_credit_applications application
+          where application.purchase_id = p.id),0)) * 100)::bigint,
     p.note,
     coalesce((select jsonb_agg(jsonb_build_object(
       'purchase_item_id', line.id,
@@ -334,8 +658,74 @@ begin
   order by p.purchase_date desc, p.purchase_number desc;
 end $$;
 
+drop function if exists public.get_supplier_return_history(uuid,date,date);
+create function public.get_supplier_return_history(
+  p_supplier_id uuid,
+  p_start date default null,
+  p_end date default null
+)
+returns table(
+  id uuid, return_number bigint, purchase_id uuid, purchase_number bigint,
+  return_date date, total_cents bigint, applied_cents bigint,
+  remaining_cents bigint, note text, lines jsonb, applications jsonb,
+  created_at timestamptz
+)
+language plpgsql stable security invoker set search_path = public as $$
+begin
+  if (p_start is null) <> (p_end is null)
+    or (p_start is not null and (p_end < p_start or p_end - p_start > 3660)) then
+    raise exception 'Choose a valid supplier return date range (maximum 10 years)';
+  end if;
+
+  return query
+  select ret.id, ret.return_number, ret.purchase_id, purchase.purchase_number,
+    ret.return_date, round(ret.total_amount * 100)::bigint,
+    round(coalesce((select sum(application.amount)
+      from public.supplier_return_credit_applications application
+      where application.return_id = ret.id),0) * 100)::bigint,
+    round((ret.total_amount - coalesce((select sum(application.amount)
+      from public.supplier_return_credit_applications application
+      where application.return_id = ret.id),0)) * 100)::bigint,
+    ret.note,
+    coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'item_name', line.item_name,
+        'quantity', line.quantity,
+        'purchase_unit', line.purchase_unit,
+        'units_per_purchase_unit', line.units_per_purchase_unit,
+        'stock_units', line.stock_units,
+        'stock_before', line.stock_before,
+        'stock_after', line.stock_after,
+        'stock_source', case when line.purchase_item_id is null
+          then 'pooled' else 'purchase' end,
+        'unit_credit_cents', round(line.unit_credit * 100)::bigint,
+        'subtotal_cents', round(line.subtotal * 100)::bigint
+      ) order by line.id)
+      from public.supplier_return_items line
+      where line.return_id = ret.id
+    ), '[]'::jsonb),
+    coalesce((select jsonb_agg(jsonb_build_object(
+      'purchase_id', application.purchase_id,
+      'purchase_number', applied_purchase.purchase_number,
+      'purchase_date', applied_purchase.purchase_date,
+      'amount_cents', round(application.amount * 100)::bigint,
+      'created_at', application.created_at
+    ) order by application.created_at, application.id)
+      from public.supplier_return_credit_applications application
+      join public.supplier_purchases applied_purchase
+        on applied_purchase.id = application.purchase_id
+      where application.return_id = ret.id), '[]'::jsonb),
+    ret.created_at
+  from public.supplier_returns ret
+  left join public.supplier_purchases purchase on purchase.id = ret.purchase_id
+  where ret.supplier_id = p_supplier_id
+    and (p_start is null or ret.return_date between p_start and p_end)
+  order by ret.return_date desc, ret.return_number desc;
+end $$;
+
 grant select, insert on public.supplier_returns,
-  public.supplier_return_items to anon, authenticated;
+  public.supplier_return_items,
+  public.supplier_return_credit_applications to anon, authenticated;
 grant usage, select on sequence public.supplier_returns_return_number_seq
   to anon, authenticated;
 
@@ -357,6 +747,16 @@ drop policy if exists thalarana_supplier_return_items_insert_dev
 create policy thalarana_supplier_return_items_insert_dev
   on public.supplier_return_items
   for insert to anon, authenticated with check (true);
+drop policy if exists thalarana_supplier_return_credit_read_dev
+  on public.supplier_return_credit_applications;
+create policy thalarana_supplier_return_credit_read_dev
+  on public.supplier_return_credit_applications
+  for select to anon, authenticated using (true);
+drop policy if exists thalarana_supplier_return_credit_insert_dev
+  on public.supplier_return_credit_applications;
+create policy thalarana_supplier_return_credit_insert_dev
+  on public.supplier_return_credit_applications
+  for insert to anon, authenticated with check (true);
 
 grant execute on function public.record_supplier_return(uuid,uuid,date,text,jsonb)
   to anon, authenticated;
@@ -364,6 +764,19 @@ grant execute on function public.record_supplier_payment(uuid,bigint,text,date,t
   to anon, authenticated;
 grant execute on function public.get_suppliers() to anon, authenticated;
 grant execute on function public.get_supplier_purchase_history(uuid,date,date)
+  to anon, authenticated;
+grant execute on function public.get_supplier_return_history(uuid,date,date)
+  to anon, authenticated;
+grant execute on function public.get_supplier_returnable_stock(uuid)
+  to anon, authenticated;
+grant execute on function public.record_supplier_stock_return(
+  uuid,uuid,date,text,jsonb
+) to anon, authenticated;
+grant execute on function public.apply_supplier_return_credit_to_purchase()
+  to anon, authenticated;
+grant execute on function public.apply_supplier_return_credit_to_outstanding(uuid)
+  to anon, authenticated;
+grant execute on function public.get_supplier_pending_return_credit(uuid)
   to anon, authenticated;
 
 notify pgrst, 'reload schema';

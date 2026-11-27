@@ -27,6 +27,47 @@ class SupplierRepository {
     return (rows as List).cast<Map<String, dynamic>>();
   }
 
+  Future<List<Map<String, dynamic>>> fetchReturns(
+    String supplierId, {
+    ReportRange? range,
+  }) async {
+    final rows = await client.rpc(
+      'get_supplier_return_history',
+      params: {
+        'p_supplier_id': supplierId,
+        'p_start': range == null ? null : BusinessDate.iso(range.start),
+        'p_end': range == null ? null : BusinessDate.iso(range.end),
+      },
+    );
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<List<Map<String, dynamic>>> fetchReturnableStock(
+    String supplierId,
+  ) async {
+    final rows = await client.rpc(
+      'get_supplier_returnable_stock',
+      params: {'p_supplier_id': supplierId},
+    );
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<int> fetchPendingReturnCredit(String supplierId) async {
+    try {
+      final cents = await client.rpc(
+        'get_supplier_pending_return_credit',
+        params: {'p_supplier_id': supplierId},
+      );
+      return (cents as num?)?.toInt() ?? 0;
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+      throw StateError(
+        'Supplier return-credit setup is missing. Run the latest '
+        'supabase/supplier_returns.sql in Supabase SQL Editor.',
+      );
+    }
+  }
+
   Future<String> saveSupplier({
     String? id,
     required String name,
@@ -139,10 +180,35 @@ class SupplierRepository {
         'supabase/supplier_returns.sql in Supabase.',
       );
     }
-    AppDataSync.changed({
-      AppDataArea.suppliers,
-      AppDataArea.menu,
-    });
+    AppDataSync.changed({AppDataArea.suppliers, AppDataArea.menu});
+  }
+
+  Future<void> recordStockReturn({
+    required String clientReturnId,
+    required String supplierId,
+    required DateTime returnDate,
+    required String note,
+    required List<Map<String, dynamic>> lines,
+  }) async {
+    try {
+      await client.rpc(
+        'record_supplier_stock_return',
+        params: {
+          'p_client_return_id': clientReturnId,
+          'p_supplier_id': supplierId,
+          'p_return_date': _date(returnDate),
+          'p_note': note.trim(),
+          'p_lines': lines,
+        },
+      );
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+      throw StateError(
+        'Supplier stock returns are not installed. Run '
+        'supabase/supplier_returns.sql in Supabase.',
+      );
+    }
+    AppDataSync.changed({AppDataArea.suppliers, AppDataArea.menu});
   }
 
   String _date(DateTime date) =>

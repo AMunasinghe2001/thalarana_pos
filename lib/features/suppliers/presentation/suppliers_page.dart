@@ -10,6 +10,8 @@ import '../../inventory/data/inventory_repository.dart';
 import '../../pos/data/models/menu_models.dart';
 import '../data/supplier_repository.dart';
 
+enum _SupplierHistoryView { purchases, returns }
+
 class SuppliersPage extends StatefulWidget {
   const SuppliersPage({
     super.key,
@@ -32,17 +34,20 @@ class SuppliersPageState extends State<SuppliersPage> {
   late final SupplierRepository _repository =
       widget.repository ?? SupplierRepository(Supabase.instance.client);
   late final InventoryRepository _inventoryRepository =
-      widget.inventoryRepository ?? InventoryRepository(Supabase.instance.client);
+      widget.inventoryRepository ??
+      InventoryRepository(Supabase.instance.client);
   late final AppAutoRefresh _autoRefresh;
   final _search = TextEditingController();
   List<Map<String, dynamic>> _suppliers = [];
   List<Map<String, dynamic>> _purchases = [];
+  List<Map<String, dynamic>> _returns = [];
   String? _selectedId;
   bool _loading = true, _loadingPurchases = false, _refreshing = false;
   bool _hasLoadedSuppliers = false;
   bool _hasLoadedPurchases = false;
   String? _error, _purchaseError;
   int _request = 0;
+  _SupplierHistoryView _historyView = _SupplierHistoryView.purchases;
   ReportPeriod _purchasePeriod = ReportPeriod.month;
   ReportRange _purchaseRange = ReportRange.forPeriod(
     ReportPeriod.month,
@@ -98,6 +103,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       if (selected == null) {
         setState(() {
           _purchases = [];
+          _returns = [];
           _hasLoadedPurchases = false;
         });
       } else {
@@ -141,19 +147,21 @@ class SuppliersPageState extends State<SuppliersPage> {
       _purchaseError = null;
       if (!preserveExisting) {
         _purchases = [];
+        _returns = [];
         _hasLoadedPurchases = false;
       }
     });
     try {
-      final rows = await _repository.fetchPurchases(
-        supplierId,
-        range: _purchaseRange,
-      );
+      final results = await Future.wait([
+        _repository.fetchPurchases(supplierId, range: _purchaseRange),
+        _repository.fetchReturns(supplierId, range: _purchaseRange),
+      ]);
       if (!mounted || currentRequest != _request || supplierId != _selectedId) {
         return;
       }
       setState(() {
-        _purchases = rows;
+        _purchases = results[0];
+        _returns = results[1];
         _hasLoadedPurchases = true;
       });
     } catch (error) {
@@ -172,6 +180,7 @@ class SuppliersPageState extends State<SuppliersPage> {
     setState(() {
       _selectedId = id;
       _purchases = [];
+      _returns = [];
       _hasLoadedPurchases = false;
     });
     _loadPurchases(id);
@@ -218,24 +227,26 @@ class SuppliersPageState extends State<SuppliersPage> {
         );
   });
 
-  int get _returnedOnShownInvoicesCents => _purchases.fold<int>(0, (
-    sum,
-    purchase,
-  ) {
-    final lines = (purchase['lines'] as List? ?? [])
-        .cast<Map<String, dynamic>>();
-    return sum +
-        lines.fold<int>(
-          0,
-          (returned, line) =>
-              returned + (line['returned_value_cents'] as num? ?? 0).toInt(),
-        );
-  });
-
-  int get _outstandingOnShownInvoicesCents => _purchases.fold<int>(
+  int get _returnedInRangeCents => _returns.fold<int>(
     0,
-    (sum, purchase) => sum + (purchase['balance_cents'] as num).toInt(),
+    (sum, supplierReturn) =>
+        sum + (supplierReturn['total_cents'] as num? ?? 0).toInt(),
   );
+
+  int get _outstandingOnShownInvoicesCents {
+    final invoiceBalance = _purchases.fold<int>(
+      0,
+      (sum, purchase) => sum + (purchase['balance_cents'] as num).toInt(),
+    );
+    final unallocatedReturnCredit = _returns
+        .where((supplierReturn) => supplierReturn['purchase_id'] == null)
+        .fold<int>(
+          0,
+          (sum, supplierReturn) =>
+              sum + (supplierReturn['remaining_cents'] as num? ?? 0).toInt(),
+        );
+    return invoiceBalance - unallocatedReturnCredit;
+  }
 
   Future<void> _editSupplier([Map<String, dynamic>? supplier]) async {
     final savedId = await showDialog<String>(
@@ -252,20 +263,32 @@ class SuppliersPageState extends State<SuppliersPage> {
     final supplier = _selected;
     if (supplier == null || supplier['is_active'] != true) return;
     late final List<MenuItem> trackedItems;
+    late final int pendingReturnCredit;
     try {
-      trackedItems = (await _inventoryRepository.fetchItems())
+      final results = await Future.wait<Object>([
+        _inventoryRepository.fetchItems(),
+        _repository.fetchPendingReturnCredit(supplier['id'] as String),
+      ]);
+      trackedItems = (results[0] as List<MenuItem>)
           .where((item) => item.stockQuantity != null)
           .toList(growable: false);
+      pendingReturnCredit = results[1] as int;
     } catch (error) {
       if (mounted) {
-        _message('Tracked inventory items could not be loaded: $error', error: true);
+        _message(
+          'Purchase form setup could not be loaded: $error',
+          error: true,
+        );
       }
       return;
     }
     if (!mounted) return;
     final purchase = await showDialog<_PurchaseDraft>(
       context: context,
-      builder: (_) => SupplierPurchaseDialog(trackedItems: trackedItems),
+      builder: (_) => SupplierPurchaseDialog(
+        trackedItems: trackedItems,
+        pendingReturnCreditCents: pendingReturnCredit,
+      ),
     );
     if (purchase == null || !mounted) return;
     try {
@@ -280,7 +303,9 @@ class SuppliersPageState extends State<SuppliersPage> {
       if (mounted) {
         await _load(keepSelection: true);
         _message(
-          'Purchase saved and verified quantities were added to tracked stock.',
+          pendingReturnCredit > 0
+              ? 'Purchase saved. Pending return credit was deducted automatically.'
+              : 'Purchase saved and verified quantities were added to tracked stock.',
         );
       }
     } catch (error) {
@@ -313,28 +338,41 @@ class SuppliersPageState extends State<SuppliersPage> {
     }
   }
 
-  Future<void> _returnPurchase(Map<String, dynamic> purchase) async {
+  Future<void> _addReturn() async {
+    final supplier = _selected;
+    if (supplier == null) return;
+    late final List<Map<String, dynamic>> stock;
+    try {
+      stock = await _repository.fetchReturnableStock(supplier['id'] as String);
+    } catch (error) {
+      if (mounted) {
+        _message('Supplier stock could not be loaded: $error', error: true);
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (stock.isEmpty) {
+      _message('This supplier has no tracked stock available to return.');
+      return;
+    }
     final supplierReturn = await showDialog<_SupplierReturnDraft>(
       context: context,
-      builder: (_) => SupplierReturnDialog(
-        purchaseNumber: (purchase['purchase_number'] as num).toInt(),
-        lines: (purchase['lines'] as List? ?? [])
-            .cast<Map<String, dynamic>>(),
-      ),
+      builder: (_) => SupplierStockReturnDialog(items: stock),
     );
     if (supplierReturn == null || !mounted) return;
     try {
-      await _repository.recordReturn(
+      await _repository.recordStockReturn(
         clientReturnId: supplierReturn.clientReturnId,
-        purchaseId: purchase['id'] as String,
+        supplierId: supplier['id'] as String,
         returnDate: supplierReturn.date,
         note: supplierReturn.note,
         lines: supplierReturn.lines,
       );
       if (mounted) {
         await _load(keepSelection: true);
+        setState(() => _historyView = _SupplierHistoryView.returns);
         _message(
-          'Supplier return saved. Stock and the invoice balance were updated.',
+          'Supplier return saved and deducted from current total stock.',
         );
       }
     } catch (error) {
@@ -729,8 +767,8 @@ class SuppliersPageState extends State<SuppliersPage> {
                     AppTheme.posGreen,
                   ),
                   _metric(
-                    'Returned (shown invoices)',
-                    _money(_returnedOnShownInvoicesCents),
+                    'Returned in period',
+                    _money(_returnedInRangeCents),
                     Colors.orangeAccent,
                   ),
                   _metric(
@@ -749,27 +787,59 @@ class SuppliersPageState extends State<SuppliersPage> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
             children: [
-              const Expanded(
-                child: Text(
-                  'Purchase history',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
+              SegmentedButton<_SupplierHistoryView>(
+                segments: const [
+                  ButtonSegment(
+                    value: _SupplierHistoryView.purchases,
+                    icon: Icon(Icons.inventory_2_outlined),
+                    label: Text('Purchased stock'),
+                  ),
+                  ButtonSegment(
+                    value: _SupplierHistoryView.returns,
+                    icon: Icon(Icons.keyboard_return),
+                    label: Text('Returned stock'),
+                  ),
+                ],
+                selected: {_historyView},
+                onSelectionChanged: (selection) =>
+                    setState(() => _historyView = selection.first),
               ),
-              FilledButton.icon(
-                onPressed: supplier['is_active'] == true ? _addPurchase : null,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Record purchase'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: supplier['is_active'] == true
+                        ? _addReturn
+                        : null,
+                    icon: const Icon(Icons.keyboard_return, size: 18),
+                    label: const Text('Return goods'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: supplier['is_active'] == true
+                        ? _addPurchase
+                        : null,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Record purchase'),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
-            'Invoices stay payable until paid. Returns reduce stock and the related invoice balance.',
-            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            _historyView == _SupplierHistoryView.purchases
+                ? 'Purchased stock, invoices, payments and outstanding balances.'
+                : 'Returns use the current pooled stock total. They are not guessed as old or new delivery stock.',
+            style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
           ),
         ),
         Padding(
@@ -780,14 +850,15 @@ class SuppliersPageState extends State<SuppliersPage> {
             onChanged: _setPurchaseRange,
           ),
         ),
-        if (_purchaseError != null && _purchases.isEmpty)
+        if (_purchaseError != null && _purchases.isEmpty && _returns.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: _errorPanel(_purchaseError!),
           )
-        else if (_loadingPurchases && _purchases.isEmpty)
+        else if (_loadingPurchases && _purchases.isEmpty && _returns.isEmpty)
           const Expanded(child: Center(child: CircularProgressIndicator()))
-        else if (_purchases.isEmpty)
+        else if (_historyView == _SupplierHistoryView.purchases &&
+            _purchases.isEmpty)
           const Expanded(
             child: Center(
               child: Text(
@@ -796,13 +867,28 @@ class SuppliersPageState extends State<SuppliersPage> {
               ),
             ),
           )
+        else if (_historyView == _SupplierHistoryView.returns &&
+            _returns.isEmpty)
+          const Expanded(
+            child: Center(
+              child: Text(
+                'No goods have been returned to this supplier in this period.',
+                style: TextStyle(color: Color(0xFF99A69B)),
+              ),
+            ),
+          )
         else ...[
           Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              itemCount: _purchases.length,
+              itemCount: _historyView == _SupplierHistoryView.purchases
+                  ? _purchases.length
+                  : _returns.length,
               separatorBuilder: (_, _) => const SizedBox(height: 7),
-              itemBuilder: (context, index) => _purchaseCard(_purchases[index]),
+              itemBuilder: (context, index) =>
+                  _historyView == _SupplierHistoryView.purchases
+                  ? _purchaseCard(_purchases[index])
+                  : _returnCard(_returns[index]),
             ),
           ),
         ],
@@ -816,11 +902,8 @@ class SuppliersPageState extends State<SuppliersPage> {
     final payments = (purchase['payments'] as List? ?? [])
         .cast<Map<String, dynamic>>();
     final balance = (purchase['balance_cents'] as num).toInt();
-    final canReturn = lines.any(
-      (line) =>
-          line['purchase_item_id'] != null &&
-          (line['returnable_quantity'] as num? ?? 0) > 0,
-    );
+    final returnCredit =
+        (purchase['return_credit_cents'] as num?)?.toInt() ?? 0;
     return Card(
       margin: EdgeInsets.zero,
       color: const Color(0xFF19211C),
@@ -878,28 +961,32 @@ class SuppliersPageState extends State<SuppliersPage> {
         ),
         childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
         children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              onPressed: canReturn ? () => _returnPurchase(purchase) : null,
-              icon: const Icon(Icons.keyboard_return, size: 18),
-              label: Text(
-                canReturn ? 'Return goods' : 'Nothing available to return',
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
           for (final line in lines) _purchaseLine(line),
           const Divider(height: 20),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Paid ${_money(purchase['paid_cents'])} · Outstanding ${_money(balance)}',
+                  'Paid ${_money(purchase['paid_cents'])} · Return credit ${_money(returnCredit)} · Outstanding ${_money(balance)}',
                 ),
               ),
             ],
           ),
+          if (returnCredit > 0)
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: EdgeInsets.only(top: 5),
+                child: Text(
+                  'Return credit was automatically deducted from this purchase.',
+                  style: TextStyle(
+                    color: AppTheme.posGreen,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
           if ((purchase['note'] as String? ?? '').trim().isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
@@ -936,6 +1023,126 @@ class SuppliersPageState extends State<SuppliersPage> {
                   ),
                 ),
               ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _returnCard(Map<String, dynamic> supplierReturn) {
+    final lines = (supplierReturn['lines'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
+    final applications = (supplierReturn['applications'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
+    final applied = (supplierReturn['applied_cents'] as num? ?? 0).toInt();
+    final remaining = (supplierReturn['remaining_cents'] as num? ?? 0).toInt();
+    return Card(
+      margin: EdgeInsets.zero,
+      color: const Color(0xFF19211C),
+      child: ExpansionTile(
+        leading: const CircleAvatar(
+          backgroundColor: Color(0x3328C77B),
+          child: Icon(Icons.keyboard_return, color: AppTheme.posGreen),
+        ),
+        title: Text(
+          'Return #${supplierReturn['return_number']}',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          '${_date(supplierReturn['return_date'])}${supplierReturn['purchase_number'] == null ? ' · Current stock return' : ' · Purchase #${supplierReturn['purchase_number']}'}',
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              _money(supplierReturn['total_cents']),
+              style: const TextStyle(
+                color: Colors.orangeAccent,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              remaining > 0 ? 'Pending ${_money(remaining)}' : 'Fully applied',
+              style: TextStyle(
+                color: remaining > 0 ? Colors.orangeAccent : AppTheme.posGreen,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+        children: [
+          for (final line in lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(line['item_name'] as String? ?? 'Inventory item'),
+                        Text(
+                          '${line['quantity']} ${_purchaseUnitLabel(line['purchase_unit'] as String?)} · −${line['stock_units']} stock units',
+                          style: const TextStyle(
+                            color: Color(0xFF99A69B),
+                            fontSize: 11,
+                          ),
+                        ),
+                        if (line['stock_source'] == 'pooled')
+                          Text(
+                            line['stock_before'] != null &&
+                                    line['stock_after'] != null
+                                ? 'Pooled current stock: ${line['stock_before']} → ${line['stock_after']}'
+                                : 'Pooled current stock (not linked to a delivery)',
+                            style: const TextStyle(
+                              color: AppTheme.posGreen,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    _money(line['subtotal_cents']),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          const Divider(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Applied ${_money(applied)} · Pending for next stock ${_money(remaining)}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final application in applications)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(
+                  'Applied ${_money(application['amount_cents'])} to Purchase #${application['purchase_number']} on ${_date(application['purchase_date'])}',
+                  style: const TextStyle(
+                    color: AppTheme.posGreen,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ),
+          if ((supplierReturn['note'] as String? ?? '').trim().isNotEmpty) ...[
+            const Divider(height: 20),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Reason: ${supplierReturn['note']}',
+                style: const TextStyle(color: Color(0xFF99A69B)),
+              ),
+            ),
           ],
         ],
       ),
@@ -1234,9 +1441,11 @@ class SupplierPurchaseDialog extends StatefulWidget {
   const SupplierPurchaseDialog({
     super.key,
     required this.trackedItems,
+    this.pendingReturnCreditCents = 0,
   });
 
   final List<MenuItem> trackedItems;
+  final int pendingReturnCreditCents;
 
   @override
   State<SupplierPurchaseDialog> createState() => _SupplierPurchaseDialogState();
@@ -1276,6 +1485,15 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     return sum + quantity * cost;
   });
 
+  int get _totalCents => (_total * 100).round();
+  int get _creditAppliedCents => widget.pendingReturnCreditCents < _totalCents
+      ? widget.pendingReturnCreditCents
+      : _totalCents;
+  int get _netPayableCents => _totalCents - _creditAppliedCents;
+
+  String _money(int cents) =>
+      'Rs. ${cents ~/ 100}.${cents.remainder(100).abs().toString().padLeft(2, '0')}';
+
   int? _stockUnits(_PurchaseLineControllers line) {
     final quantity = double.tryParse(line.quantity.text.trim());
     final units = int.tryParse(line.unitsPerPurchase.text.trim());
@@ -1305,9 +1523,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
       final item = line.item;
       final quantity = double.tryParse(line.quantity.text.trim());
       final unitCost = double.tryParse(line.unitCost.text.trim());
-      final unitsPerPurchase = int.tryParse(
-        line.unitsPerPurchase.text.trim(),
-      );
+      final unitsPerPurchase = int.tryParse(line.unitsPerPurchase.text.trim());
       final stockUnits = _stockUnits(line);
       if (item == null ||
           quantity == null ||
@@ -1397,7 +1613,8 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                               final query = value.text.trim().toLowerCase();
                               if (query.isEmpty) return _trackedItems;
                               return _trackedItems.where(
-                                (item) => item.name.toLowerCase().contains(query),
+                                (item) =>
+                                    item.name.toLowerCase().contains(query),
                               );
                             },
                             onSelected: (item) => setState(() {
@@ -1499,10 +1716,9 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                           child: TextField(
                             controller: _lines[i].unitCost,
                             onChanged: (_) => setState(() {}),
-                            keyboardType:
-                                const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
                             decoration: const InputDecoration(
                               labelText: 'Cost per purchase unit Rs.',
                             ),
@@ -1547,6 +1763,27 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
               textAlign: TextAlign.end,
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
             ),
+            if (widget.pendingReturnCreditCents > 0) ...[
+              const SizedBox(height: 5),
+              Text(
+                'Available return credit · ${_money(widget.pendingReturnCreditCents)}',
+                textAlign: TextAlign.end,
+                style: const TextStyle(color: Colors.orangeAccent),
+              ),
+              Text(
+                'Credit applied · −${_money(_creditAppliedCents)}',
+                textAlign: TextAlign.end,
+                style: const TextStyle(color: AppTheme.posGreen),
+              ),
+              Text(
+                'Net payable · ${_money(_netPayableCents)}',
+                textAlign: TextAlign.end,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+            ],
             const SizedBox(height: 4),
             const Text(
               'Saving records the invoice and adds the converted individual quantities to tracked stock.',
@@ -1592,10 +1829,419 @@ class _SupplierReturnDraft {
 }
 
 class _SupplierReturnLineControllers {
-  _SupplierReturnLineControllers(this.source);
+  _SupplierReturnLineControllers(this.source) {
+    purchaseUnit = source['purchase_unit'] as String? ?? 'unit';
+    unitsInside.text =
+        ((source['units_per_purchase_unit'] as num?)?.toInt() ?? 1).toString();
+    final cents =
+        (source['unit_credit_cents'] as num?)?.toInt() ??
+        (source['unit_cost_cents'] as num?)?.toInt();
+    if (cents != null) credit.text = (cents / 100).toStringAsFixed(2);
+  }
   final Map<String, dynamic> source;
+  late String purchaseUnit;
   final quantity = TextEditingController();
-  void dispose() => quantity.dispose();
+  final unitsInside = TextEditingController();
+  final credit = TextEditingController();
+  void dispose() {
+    quantity.dispose();
+    unitsInside.dispose();
+    credit.dispose();
+  }
+}
+
+class SupplierStockReturnDialog extends StatefulWidget {
+  const SupplierStockReturnDialog({super.key, required this.items});
+
+  final List<Map<String, dynamic>> items;
+
+  @override
+  State<SupplierStockReturnDialog> createState() =>
+      _SupplierStockReturnDialogState();
+}
+
+class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
+  late final List<_SupplierReturnLineControllers> _items = widget.items
+      .where((item) => (item['stock_quantity'] as num? ?? 0) > 0)
+      .map(_SupplierReturnLineControllers.new)
+      .toList(growable: false);
+  final _note = TextEditingController();
+  DateTime _date = DateTime.now();
+  String? _error;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    for (final item in _items) {
+      item.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _chooseDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+    );
+    if (selected != null) setState(() => _date = selected);
+  }
+
+  int get _stockUnits => _items.fold<int>(
+    0,
+    (sum, item) =>
+        sum +
+        (int.tryParse(item.quantity.text.trim()) ?? 0) *
+            (int.tryParse(item.unitsInside.text.trim()) ?? 0),
+  );
+
+  int get _creditCents => _items.fold<int>(0, (sum, item) {
+    final quantity = int.tryParse(item.quantity.text.trim()) ?? 0;
+    final credit = _parseCredit(item.credit.text) ?? 0;
+    return sum + quantity * credit;
+  });
+
+  int? _parseCredit(String value) {
+    final amount = double.tryParse(value.trim());
+    if (amount == null || !amount.isFinite || amount <= 0) return null;
+    return (amount * 100).round();
+  }
+
+  String _money(int cents) =>
+      'Rs. ${cents ~/ 100}.${cents.remainder(100).abs().toString().padLeft(2, '0')}';
+
+  String _unitName(String unit) => switch (unit) {
+    'pack' => 'Pack',
+    'case' => 'Case',
+    'carton' => 'Carton',
+    'crate' => 'Crate',
+    _ => 'Single units',
+  };
+
+  void _changeReturnUnit(_SupplierReturnLineControllers item, String value) {
+    final sourceUnit = item.source['purchase_unit'] as String? ?? 'unit';
+    final sourceUnits =
+        (item.source['units_per_purchase_unit'] as num?)?.toInt() ?? 1;
+    final sourceCredit =
+        (item.source['unit_credit_cents'] as num?)?.toInt() ?? 0;
+    if (value == sourceUnit) {
+      item.unitsInside.text = sourceUnits.toString();
+      item.credit.text = (sourceCredit / 100).toStringAsFixed(2);
+    } else if (value == 'unit') {
+      final parsedUnits = int.tryParse(item.unitsInside.text.trim()) ?? 1;
+      final currentUnits = parsedUnits > 0 ? parsedUnits : 1;
+      final currentCredit = _parseCredit(item.credit.text) ?? sourceCredit;
+      item.unitsInside.text = '1';
+      item.credit.text = (currentCredit / currentUnits / 100).toStringAsFixed(
+        2,
+      );
+    }
+    item.purchaseUnit = value;
+    _error = null;
+  }
+
+  void _submit() {
+    final lines = <Map<String, dynamic>>[];
+    for (final item in _items) {
+      final raw = item.quantity.text.trim();
+      if (raw.isEmpty) continue;
+      final quantity = int.tryParse(raw);
+      final available = (item.source['stock_quantity'] as num?)?.toInt() ?? 0;
+      final unitsInside = int.tryParse(item.unitsInside.text.trim()) ?? 0;
+      final stockUnits = (quantity ?? 0) * unitsInside;
+      final credit = _parseCredit(item.credit.text) ?? 0;
+      if (quantity == null ||
+          quantity <= 0 ||
+          unitsInside <= 0 ||
+          stockUnits > available ||
+          credit <= 0) {
+        setState(
+          () => _error =
+              'Check the package quantity and items inside. Converted stock cannot exceed current stock.',
+        );
+        return;
+      }
+      lines.add({
+        'item_id': item.source['item_id'],
+        'quantity': quantity,
+        'purchase_unit': item.purchaseUnit,
+        'units_per_purchase_unit': unitsInside,
+        'stock_units': stockUnits,
+        'unit_credit_cents': credit,
+      });
+    }
+    if (lines.isEmpty) {
+      setState(() => _error = 'Enter a return quantity for at least one item.');
+      return;
+    }
+    Navigator.pop(
+      context,
+      _SupplierReturnDraft(const Uuid().v4(), _date, _note.text.trim(), lines),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Return goods from current stock'),
+    content: SizedBox(
+      width: 680,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'This uses pooled stock: old and new units of the same item are one total. The return reduces that total and is not guessed as a specific delivery.',
+              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _chooseDate,
+              icon: const Icon(Icons.calendar_today_outlined),
+              label: Text(
+                'Return date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final item in _items)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.white12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.source['item_name'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      'Current stock · ${item.source['stock_quantity']} individual items',
+                      style: const TextStyle(
+                        color: Color(0xFF99A69B),
+                        fontSize: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: item.purchaseUnit,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Return as',
+                            ),
+                            items: const ['unit', 'pack', 'case', 'carton', 'crate']
+                                .map(
+                                  (unit) => DropdownMenuItem(
+                                    value: unit,
+                                    child: Text(
+                                      unit == 'unit'
+                                          ? 'Single units'
+                                          : '${unit[0].toUpperCase()}${unit.substring(1)}',
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setState(() => _changeReturnUnit(item, value));
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: item.quantity,
+                            onChanged: (_) => setState(() => _error = null),
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Return qty',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: item.unitsInside,
+                            enabled: item.purchaseUnit != 'unit',
+                            onChanged: (_) => setState(() => _error = null),
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Items inside',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            controller: item.credit,
+                            onChanged: (_) => setState(() => _error = null),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText:
+                                  'Credit per ${_unitName(item.purchaseUnit)} Rs.',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Stock to remove · ${(int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0)} individual items',
+                      style: const TextStyle(
+                        color: Color(0xFF99A69B),
+                        fontSize: 11,
+                      ),
+                    ),
+                    Text(
+                      'After return · ${((item.source['stock_quantity'] as num?)?.toInt() ?? 0) - ((int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0))} in pooled stock',
+                      style: const TextStyle(
+                        color: AppTheme.posGreen,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            TextField(
+              controller: _note,
+              maxLength: 300,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Return reason / note',
+              ),
+            ),
+            Text(
+              'Stock decrease · $_stockUnits items',
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            Text(
+              'Supplier credit · ${_money(_creditCents)}',
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: Colors.orangeAccent,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.orangeAccent),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton.icon(
+        onPressed: _submit,
+        icon: const Icon(Icons.keyboard_return),
+        label: const Text('Save return'),
+      ),
+    ],
+  );
+}
+
+class SupplierReturnPurchaseDialog extends StatelessWidget {
+  const SupplierReturnPurchaseDialog({
+    super.key,
+    required this.purchases,
+    required this.money,
+    required this.date,
+  });
+
+  final List<Map<String, dynamic>> purchases;
+  final String Function(dynamic cents) money;
+  final String Function(dynamic value) date;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Return goods'),
+    content: SizedBox(
+      width: 680,
+      height: 460,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Choose the purchase that supplied the goods being returned.',
+            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: ListView.separated(
+              itemCount: purchases.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 7),
+              itemBuilder: (context, index) {
+                final purchase = purchases[index];
+                final lines = (purchase['lines'] as List? ?? [])
+                    .cast<Map<String, dynamic>>()
+                    .where(
+                      (line) => (line['returnable_quantity'] as num? ?? 0) > 0,
+                    )
+                    .toList();
+                return Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    title: Text(
+                      'Purchase #${purchase['purchase_number']} · ${date(purchase['purchase_date'])}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      lines
+                          .map(
+                            (line) =>
+                                '${line['description']} (${line['returnable_quantity']} available)',
+                          )
+                          .join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(money(purchase['total_cents'])),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                    onTap: () => Navigator.pop(context, purchase),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+    ],
+  );
 }
 
 class SupplierReturnDialog extends StatefulWidget {
@@ -1677,7 +2323,10 @@ class _SupplierReturnDialogState extends State<SupplierReturnDialog> {
           (line.source['returnable_quantity'] as num?)?.toInt() ?? 0;
       final units =
           (line.source['units_per_purchase_unit'] as num?)?.toInt() ?? 0;
-      if (quantity == null || quantity <= 0 || quantity > available || units <= 0) {
+      if (quantity == null ||
+          quantity <= 0 ||
+          quantity > available ||
+          units <= 0) {
         setState(
           () => _error =
               'Enter a whole return quantity that does not exceed the available quantity.',
