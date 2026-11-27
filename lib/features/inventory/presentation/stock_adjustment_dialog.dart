@@ -93,6 +93,7 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
     'damaged' => 'Damaged',
     'expired' => 'Expired',
     'lost' => 'Lost / missing',
+    'supplier_return' => 'Supplier return',
     _ => 'Other',
   };
 

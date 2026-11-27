@@ -121,6 +121,7 @@ class _StockAdjustmentHistoryDialogState
     'damaged' => 'Damaged',
     'expired' => 'Expired',
     'lost' => 'Lost / missing',
+    'supplier_return' => 'Supplier return',
     _ => 'Other',
   };
 
@@ -128,6 +129,7 @@ class _StockAdjustmentHistoryDialogState
     'damaged' => Icons.broken_image_outlined,
     'expired' => Icons.event_busy_outlined,
     'lost' => Icons.search_off_outlined,
+    'supplier_return' => Icons.keyboard_return,
     _ => Icons.more_horiz,
   };
 

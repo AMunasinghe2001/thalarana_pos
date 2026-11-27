@@ -99,4 +99,63 @@ void main() {
       expect(find.text('Record supplier purchase'), findsNothing);
     },
   );
+
+  testWidgets('supplier return converts cases to stock and supplier credit', (
+    tester,
+  ) async {
+    Object? saved;
+    final lines = <Map<String, dynamic>>[
+      {
+        'purchase_item_id': 'purchase-line-1',
+        'item_id': 'cola',
+        'description': 'Cola 400ml',
+        'quantity': 10,
+        'purchase_unit': 'case',
+        'units_per_purchase_unit': 24,
+        'stock_units': 240,
+        'returned_quantity': 1,
+        'returnable_quantity': 9,
+        'unit_cost_cents': 380000,
+      },
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.pos,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () async {
+                saved = await showDialog<Object?>(
+                  context: context,
+                  builder: (_) => SupplierReturnDialog(
+                    purchaseNumber: 2084,
+                    lines: lines,
+                  ),
+                );
+              },
+              child: const Text('Return'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Return'));
+    await tester.pumpAndSettle();
+    expect(find.text('Available 9 cases · 24 items each'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Return qty'),
+      '2',
+    );
+    await tester.pump();
+    expect(find.text('Stock decrease · 48 items'), findsOneWidget);
+    expect(find.text('Supplier credit · Rs. 7600.00'), findsOneWidget);
+
+    await tester.tap(find.text('Save return'));
+    await tester.pumpAndSettle();
+    expect(saved, isNotNull);
+    expect(find.textContaining('Return goods · Purchase'), findsNothing);
+  });
 }

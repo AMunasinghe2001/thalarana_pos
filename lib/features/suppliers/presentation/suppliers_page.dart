@@ -218,6 +218,20 @@ class SuppliersPageState extends State<SuppliersPage> {
         );
   });
 
+  int get _returnedOnShownInvoicesCents => _purchases.fold<int>(0, (
+    sum,
+    purchase,
+  ) {
+    final lines = (purchase['lines'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
+    return sum +
+        lines.fold<int>(
+          0,
+          (returned, line) =>
+              returned + (line['returned_value_cents'] as num? ?? 0).toInt(),
+        );
+  });
+
   int get _outstandingOnShownInvoicesCents => _purchases.fold<int>(
     0,
     (sum, purchase) => sum + (purchase['balance_cents'] as num).toInt(),
@@ -299,6 +313,37 @@ class SuppliersPageState extends State<SuppliersPage> {
     }
   }
 
+  Future<void> _returnPurchase(Map<String, dynamic> purchase) async {
+    final supplierReturn = await showDialog<_SupplierReturnDraft>(
+      context: context,
+      builder: (_) => SupplierReturnDialog(
+        purchaseNumber: (purchase['purchase_number'] as num).toInt(),
+        lines: (purchase['lines'] as List? ?? [])
+            .cast<Map<String, dynamic>>(),
+      ),
+    );
+    if (supplierReturn == null || !mounted) return;
+    try {
+      await _repository.recordReturn(
+        clientReturnId: supplierReturn.clientReturnId,
+        purchaseId: purchase['id'] as String,
+        returnDate: supplierReturn.date,
+        note: supplierReturn.note,
+        lines: supplierReturn.lines,
+      );
+      if (mounted) {
+        await _load(keepSelection: true);
+        _message(
+          'Supplier return saved. Stock and the invoice balance were updated.',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        _message('Supplier return could not be saved: $error', error: true);
+      }
+    }
+  }
+
   void _message(String text, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -312,6 +357,11 @@ class SuppliersPageState extends State<SuppliersPage> {
   String _money(dynamic cents) {
     final amount = cents is num ? cents.toInt() : 0;
     return 'Rs. ${amount ~/ 100}.${amount.remainder(100).abs().toString().padLeft(2, '0')}';
+  }
+
+  String _supplierBalance(dynamic cents) {
+    final amount = cents is num ? cents.toInt() : 0;
+    return amount < 0 ? 'Credit ${_money(amount.abs())}' : _money(amount);
   }
 
   String _date(dynamic value) {
@@ -491,7 +541,9 @@ class SuppliersPageState extends State<SuppliersPage> {
                                       ),
                                     ),
                                     Text(
-                                      _money(supplier['balance_cents']),
+                                      _supplierBalance(
+                                        supplier['balance_cents'],
+                                      ),
                                       style: TextStyle(
                                         color:
                                             (supplier['balance_cents'] as num)
@@ -677,9 +729,18 @@ class SuppliersPageState extends State<SuppliersPage> {
                     AppTheme.posGreen,
                   ),
                   _metric(
-                    'Still due (shown invoices)',
-                    _money(_outstandingOnShownInvoicesCents),
+                    'Returned (shown invoices)',
+                    _money(_returnedOnShownInvoicesCents),
                     Colors.orangeAccent,
+                  ),
+                  _metric(
+                    _outstandingOnShownInvoicesCents < 0
+                        ? 'Supplier credit'
+                        : 'Still due (shown invoices)',
+                    _money(_outstandingOnShownInvoicesCents.abs()),
+                    _outstandingOnShownInvoicesCents < 0
+                        ? AppTheme.posGreen
+                        : Colors.orangeAccent,
                   ),
                 ],
               ),
@@ -707,7 +768,7 @@ class SuppliersPageState extends State<SuppliersPage> {
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
-            'Invoices stay payable until paid. Use Pay to record the payment as an expense.',
+            'Invoices stay payable until paid. Returns reduce stock and the related invoice balance.',
             style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
           ),
         ),
@@ -755,6 +816,11 @@ class SuppliersPageState extends State<SuppliersPage> {
     final payments = (purchase['payments'] as List? ?? [])
         .cast<Map<String, dynamic>>();
     final balance = (purchase['balance_cents'] as num).toInt();
+    final canReturn = lines.any(
+      (line) =>
+          line['purchase_item_id'] != null &&
+          (line['returnable_quantity'] as num? ?? 0) > 0,
+    );
     return Card(
       margin: EdgeInsets.zero,
       color: const Color(0xFF19211C),
@@ -782,7 +848,9 @@ class SuppliersPageState extends State<SuppliersPage> {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    'Due ${_money(balance)}',
+                    balance < 0
+                        ? 'Credit ${_money(balance.abs())}'
+                        : 'Due ${_money(balance)}',
                     style: TextStyle(
                       fontSize: 11,
                       color: balance > 0
@@ -810,6 +878,17 @@ class SuppliersPageState extends State<SuppliersPage> {
         ),
         childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
         children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              onPressed: canReturn ? () => _returnPurchase(purchase) : null,
+              icon: const Icon(Icons.keyboard_return, size: 18),
+              label: Text(
+                canReturn ? 'Return goods' : 'Nothing available to return',
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
           for (final line in lines) _purchaseLine(line),
           const Divider(height: 20),
           Row(
@@ -867,6 +946,8 @@ class SuppliersPageState extends State<SuppliersPage> {
     final unit = line['purchase_unit'] as String?;
     final stockUnits = (line['stock_units'] as num?)?.toInt();
     final unitsInside = (line['units_per_purchase_unit'] as num?)?.toInt();
+    final returnedQuantity = (line['returned_quantity'] as num?)?.toInt() ?? 0;
+    final returnedStock = (line['returned_stock_units'] as num?)?.toInt() ?? 0;
     final conversion = stockUnits == null || unitsInside == null
         ? null
         : '${line['quantity']} ${_purchaseUnitLabel(unit)} × $unitsInside = +$stockUnits stock';
@@ -884,6 +965,14 @@ class SuppliersPageState extends State<SuppliersPage> {
                     conversion,
                     style: const TextStyle(
                       color: Color(0xFF99A69B),
+                      fontSize: 11,
+                    ),
+                  ),
+                if (returnedQuantity > 0)
+                  Text(
+                    'Returned · $returnedQuantity ${_purchaseUnitLabel(unit)} · −$returnedStock stock',
+                    style: const TextStyle(
+                      color: Colors.orangeAccent,
                       fontSize: 11,
                     ),
                   ),
@@ -1484,6 +1573,236 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
         onPressed: _submit,
         icon: const Icon(Icons.save_outlined),
         label: const Text('Save purchase'),
+      ),
+    ],
+  );
+}
+
+class _SupplierReturnDraft {
+  const _SupplierReturnDraft(
+    this.clientReturnId,
+    this.date,
+    this.note,
+    this.lines,
+  );
+  final String clientReturnId;
+  final DateTime date;
+  final String note;
+  final List<Map<String, dynamic>> lines;
+}
+
+class _SupplierReturnLineControllers {
+  _SupplierReturnLineControllers(this.source);
+  final Map<String, dynamic> source;
+  final quantity = TextEditingController();
+  void dispose() => quantity.dispose();
+}
+
+class SupplierReturnDialog extends StatefulWidget {
+  const SupplierReturnDialog({
+    super.key,
+    required this.purchaseNumber,
+    required this.lines,
+  });
+  final int purchaseNumber;
+  final List<Map<String, dynamic>> lines;
+
+  @override
+  State<SupplierReturnDialog> createState() => _SupplierReturnDialogState();
+}
+
+class _SupplierReturnDialogState extends State<SupplierReturnDialog> {
+  late final List<_SupplierReturnLineControllers> _lines = widget.lines
+      .where(
+        (line) =>
+            line['purchase_item_id'] != null &&
+            (line['returnable_quantity'] as num? ?? 0) > 0,
+      )
+      .map(_SupplierReturnLineControllers.new)
+      .toList(growable: false);
+  final _note = TextEditingController();
+  DateTime _date = DateTime.now();
+  String? _error;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    for (final line in _lines) {
+      line.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _chooseDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+    );
+    if (selected != null) setState(() => _date = selected);
+  }
+
+  int get _stockUnits => _lines.fold<int>(0, (sum, line) {
+    final quantity = int.tryParse(line.quantity.text.trim()) ?? 0;
+    final units =
+        (line.source['units_per_purchase_unit'] as num?)?.toInt() ?? 0;
+    return sum + quantity * units;
+  });
+
+  int get _creditCents => _lines.fold<int>(0, (sum, line) {
+    final quantity = int.tryParse(line.quantity.text.trim()) ?? 0;
+    final cost = (line.source['unit_cost_cents'] as num?)?.toInt() ?? 0;
+    return sum + quantity * cost;
+  });
+
+  String _unit(String? value) => switch (value) {
+    'pack' => 'packs',
+    'case' => 'cases',
+    'carton' => 'cartons',
+    'crate' => 'crates',
+    _ => 'units',
+  };
+
+  String _money(int cents) =>
+      'Rs. ${cents ~/ 100}.${cents.remainder(100).abs().toString().padLeft(2, '0')}';
+
+  void _submit() {
+    final returned = <Map<String, dynamic>>[];
+    for (final line in _lines) {
+      final raw = line.quantity.text.trim();
+      if (raw.isEmpty) continue;
+      final quantity = int.tryParse(raw);
+      final available =
+          (line.source['returnable_quantity'] as num?)?.toInt() ?? 0;
+      final units =
+          (line.source['units_per_purchase_unit'] as num?)?.toInt() ?? 0;
+      if (quantity == null || quantity <= 0 || quantity > available || units <= 0) {
+        setState(
+          () => _error =
+              'Enter a whole return quantity that does not exceed the available quantity.',
+        );
+        return;
+      }
+      returned.add({
+        'purchase_item_id': line.source['purchase_item_id'],
+        'quantity': quantity,
+        'stock_units': quantity * units,
+      });
+    }
+    if (returned.isEmpty) {
+      setState(() => _error = 'Enter a return quantity for at least one item.');
+      return;
+    }
+    Navigator.pop(
+      context,
+      _SupplierReturnDraft(
+        const Uuid().v4(),
+        _date,
+        _note.text.trim(),
+        returned,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Return goods · Purchase #${widget.purchaseNumber}'),
+    content: SizedBox(
+      width: 620,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _chooseDate,
+              icon: const Icon(Icons.calendar_today_outlined),
+              label: Text(
+                'Return date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final line in _lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            line.source['description'] as String,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            'Available ${line.source['returnable_quantity']} ${_unit(line.source['purchase_unit'] as String?)} · ${(line.source['units_per_purchase_unit'] as num?)?.toInt() ?? 0} items each',
+                            style: const TextStyle(
+                              color: Color(0xFF99A69B),
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 140,
+                      child: TextField(
+                        controller: line.quantity,
+                        onChanged: (_) => setState(() => _error = null),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Return qty',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            TextField(
+              controller: _note,
+              maxLength: 300,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Return reason / note',
+              ),
+            ),
+            Text(
+              'Stock decrease · $_stockUnits items',
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            Text(
+              'Supplier credit · ${_money(_creditCents)}',
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: Colors.orangeAccent,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.orangeAccent),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton.icon(
+        onPressed: _submit,
+        icon: const Icon(Icons.keyboard_return),
+        label: const Text('Save return'),
       ),
     ],
   );

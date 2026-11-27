@@ -114,6 +114,37 @@ class SupplierRepository {
     AppDataSync.changed({AppDataArea.suppliers, AppDataArea.accounts});
   }
 
+  Future<void> recordReturn({
+    required String clientReturnId,
+    required String purchaseId,
+    required DateTime returnDate,
+    required String note,
+    required List<Map<String, dynamic>> lines,
+  }) async {
+    try {
+      await client.rpc(
+        'record_supplier_return',
+        params: {
+          'p_client_return_id': clientReturnId,
+          'p_purchase_id': purchaseId,
+          'p_return_date': _date(returnDate),
+          'p_note': note.trim(),
+          'p_lines': lines,
+        },
+      );
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+      throw StateError(
+        'Supplier returns are not installed. Run '
+        'supabase/supplier_returns.sql in Supabase.',
+      );
+    }
+    AppDataSync.changed({
+      AppDataArea.suppliers,
+      AppDataArea.menu,
+    });
+  }
+
   String _date(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 }

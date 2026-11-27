@@ -238,7 +238,7 @@ class AuditLogPageState extends State<AuditLogPage>
       'price_changed' =>
         'Rs. ${details['old_price']} → Rs. ${details['new_price']}',
       'stock_adjusted' =>
-        '${details['reason'] ?? 'Stock adjustment'} · −${details['quantity'] ?? '?'} · ${details['stock_before']} → ${details['stock_after']}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
+        '${details['reason'] == 'supplier_return' ? 'Supplier return' : details['reason'] ?? 'Stock adjustment'} · −${details['quantity'] ?? '?'} · ${details['stock_before']} → ${details['stock_after']}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
       'bill_corrected' => 'Previous receipt retained for review',
       'unpaid_bill_corrected' =>
         'Changed from Unpaid bills · Rs. ${details['old_total']} → Rs. ${details['new_total']}\nBefore: ${_unpaidItems(details['previous_state'])}\nAfter: ${_unpaidItems(details['updated_state'])}',
