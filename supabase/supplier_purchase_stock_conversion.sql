@@ -25,6 +25,42 @@ alter table public.supplier_purchase_items
   add column if not exists base_units_per_inner_unit integer;
 alter table public.supplier_purchase_items
   add column if not exists selling_price numeric(10,2);
+update public.supplier_purchase_items line
+set selling_price = inventory.price
+from public.items inventory
+where inventory.id = line.item_id and line.selling_price is null;
+
+-- Older installations have one pooled price batch without a supplier source.
+-- Link it to the most recent matching supplier receipt as a visible legacy
+-- choice. New receipts below are linked exactly and are never inferred.
+do $$
+begin
+  if to_regclass('public.item_stock_price_batches') is not null then
+    execute 'alter table public.item_stock_price_batches add column if not exists supplier_purchase_item_id uuid references public.supplier_purchase_items(id) on delete restrict';
+    execute 'alter table public.item_stock_price_batches add column if not exists supplier_source_inferred boolean not null default false';
+    execute $backfill$
+      with source as (
+        select batch.id as batch_id, (
+          select line.id
+          from public.supplier_purchase_items line
+          join public.supplier_purchases purchase on purchase.id=line.purchase_id
+          where line.item_id=batch.item_id
+            and coalesce(line.selling_price,batch.selling_price)=batch.selling_price
+          order by purchase.purchase_date desc,purchase.created_at desc,line.id desc
+          limit 1
+        ) as purchase_item_id
+        from public.item_stock_price_batches batch
+        where batch.supplier_purchase_item_id is null
+          and batch.remaining_quantity>0
+      )
+      update public.item_stock_price_batches batch
+      set supplier_purchase_item_id=source.purchase_item_id,
+          supplier_source_inferred=true
+      from source
+      where batch.id=source.batch_id and source.purchase_item_id is not null
+    $backfill$;
+  end if;
+end $$;
 
 create index if not exists supplier_purchase_items_item_idx
   on public.supplier_purchase_items(item_id);
@@ -39,6 +75,7 @@ create or replace function public.record_supplier_purchase(
 ) returns uuid language plpgsql security invoker set search_path = public as $$
 declare
   v_purchase uuid;
+  v_purchase_item uuid;
   v_line jsonb;
   v_item_id uuid;
   v_item_name text;
@@ -167,7 +204,8 @@ begin
       (v_purchase, v_item_id, v_item_name, v_quantity, v_purchase_unit,
        v_units_per_purchase, v_stock_units, v_unit_cost,
        round(v_quantity * v_unit_cost, 2), v_inner_unit, v_inner_units,
-       v_base_units_per_inner, v_selling_price);
+       v_base_units_per_inner, v_selling_price)
+    returning id into v_purchase_item;
 
     update public.items
       set stock_quantity = stock_quantity + v_stock_units,
@@ -181,9 +219,10 @@ begin
     if to_regclass('public.item_stock_price_batches') is not null then
       execute $batch$
         insert into public.item_stock_price_batches(
-          item_id, received_quantity, remaining_quantity, selling_price
-        ) values ($1, $2, $2, $3)
-      $batch$ using v_item_id, v_stock_units, v_selling_price;
+          item_id, received_quantity, remaining_quantity, selling_price,
+          supplier_purchase_item_id
+        ) values ($1, $2, $2, $3, $4)
+      $batch$ using v_item_id, v_stock_units, v_selling_price, v_purchase_item;
       perform public.refresh_item_fifo_price(v_item_id);
     end if;
   end loop;

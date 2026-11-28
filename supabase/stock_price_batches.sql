@@ -16,6 +16,14 @@ create table if not exists public.item_stock_price_batches (
   ),
   received_at timestamptz not null default now()
 );
+alter table public.item_stock_price_batches
+  add column if not exists supplier_purchase_item_id uuid
+    references public.supplier_purchase_items(id) on delete restrict;
+alter table public.item_stock_price_batches
+  add column if not exists supplier_source_inferred boolean not null default false;
+create index if not exists item_stock_price_batches_supplier_purchase_idx
+  on public.item_stock_price_batches(supplier_purchase_item_id)
+  where supplier_purchase_item_id is not null;
 create index if not exists item_stock_price_batches_fifo_idx
   on public.item_stock_price_batches(item_id, received_at, id)
   where remaining_quantity > 0;

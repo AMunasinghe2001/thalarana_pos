@@ -1,4 +1,5 @@
--- Apply after supplier_purchase_stock_conversion.sql and stock_adjustments.sql.
+-- Apply after stock_price_batches.sql, supplier_purchase_stock_conversion.sql
+-- and stock_adjustments.sql.
 -- Supplier returns, invoice credits and stock deductions are committed in one
 -- transaction. A client return id makes repeated RPC submissions idempotent.
 begin;
@@ -52,6 +53,31 @@ create table if not exists public.supplier_return_credit_applications (
   created_at timestamptz not null default now(),
   unique (return_id, purchase_id)
 );
+alter table public.supplier_return_credit_applications
+  add column if not exists return_item_id uuid
+    references public.supplier_return_items(id) on delete restrict;
+alter table public.supplier_return_credit_applications
+  drop constraint if exists supplier_return_credit_applications_return_id_purchase_id_key;
+create unique index if not exists supplier_return_credit_item_purchase_idx
+  on public.supplier_return_credit_applications(return_item_id, purchase_id)
+  where return_item_id is not null;
+create unique index if not exists supplier_return_credit_legacy_purchase_idx
+  on public.supplier_return_credit_applications(return_id, purchase_id)
+  where return_item_id is null;
+
+-- Preserve already-applied demo/legacy credits when a return contained one
+-- item. Those applications predate item-level matching.
+with single_item_return as (
+  select return_id, min(id::text)::uuid as return_item_id
+  from public.supplier_return_items
+  group by return_id
+  having count(*) = 1
+)
+update public.supplier_return_credit_applications application
+set return_item_id = single_item_return.return_item_id
+from single_item_return
+where application.return_id = single_item_return.return_id
+  and application.return_item_id is null;
 
 -- A returned product reminder is shown on the next purchase form for the same
 -- supplier and item. Saving that purchase acknowledges the reminder once; it
@@ -76,6 +102,9 @@ alter table public.supplier_return_items
   add column if not exists stock_before integer;
 alter table public.supplier_return_items
   add column if not exists stock_after integer;
+alter table public.supplier_return_items
+  add column if not exists stock_price_batch_id uuid
+    references public.item_stock_price_batches(id) on delete restrict;
 alter table public.supplier_return_items
   drop constraint if exists supplier_return_items_stock_movement_check;
 alter table public.supplier_return_items
@@ -201,11 +230,71 @@ begin
   return new;
 end $$;
 
+-- Credits from new batch-specific returns wait for the next receipt of the
+-- same inventory item. The older purchase-level trigger ran before purchase
+-- lines existed, so it could not enforce that rule.
 drop trigger if exists supplier_purchase_apply_return_credit
   on public.supplier_purchases;
-create trigger supplier_purchase_apply_return_credit
-after insert on public.supplier_purchases
-for each row execute function public.apply_supplier_return_credit_to_purchase();
+
+create or replace function public.apply_supplier_return_item_credit_to_purchase()
+returns trigger language plpgsql security invoker set search_path = public as $$
+declare
+  v_supplier uuid;
+  v_purchase_remaining numeric(12,2);
+  v_credit record;
+  v_apply numeric(12,2);
+begin
+  select supplier_id into v_supplier
+  from public.supplier_purchases where id = new.purchase_id;
+  perform pg_advisory_xact_lock(
+    hashtextextended(v_supplier::text || ':' || new.item_id::text, 0)
+  );
+
+  select greatest(purchase.total_amount
+      - coalesce((select sum(payment.amount) from public.supplier_payments payment
+          where payment.purchase_id = purchase.id),0)
+      - coalesce((select sum(application.amount)
+          from public.supplier_return_credit_applications application
+          where application.purchase_id = purchase.id),0), 0)
+    into v_purchase_remaining
+  from public.supplier_purchases purchase
+  where purchase.id = new.purchase_id
+  for update of purchase;
+
+  for v_credit in
+    select return_line.id as return_item_id, supplier_return.id as return_id,
+      return_line.subtotal - coalesce((select sum(application.amount)
+        from public.supplier_return_credit_applications application
+        where application.return_item_id = return_line.id),0) as available
+    from public.supplier_return_items return_line
+    join public.supplier_returns supplier_return
+      on supplier_return.id = return_line.return_id
+    where supplier_return.supplier_id = v_supplier
+      and supplier_return.purchase_id is null
+      and return_line.item_id = new.item_id
+      and return_line.subtotal > coalesce((select sum(application.amount)
+        from public.supplier_return_credit_applications application
+        where application.return_item_id = return_line.id),0)
+    order by supplier_return.return_date, supplier_return.return_number,
+      return_line.id
+  loop
+    exit when v_purchase_remaining <= 0;
+    v_apply := least(v_purchase_remaining, v_credit.available);
+    insert into public.supplier_return_credit_applications
+      (return_id, return_item_id, purchase_id, amount)
+    values (v_credit.return_id, v_credit.return_item_id, new.purchase_id, v_apply)
+    on conflict (return_item_id, purchase_id) where return_item_id is not null
+      do nothing;
+    if found then v_purchase_remaining := v_purchase_remaining - v_apply; end if;
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists supplier_purchase_item_apply_return_credit
+  on public.supplier_purchase_items;
+create trigger supplier_purchase_item_apply_return_credit
+after insert on public.supplier_purchase_items
+for each row execute function public.apply_supplier_return_item_credit_to_purchase();
 
 create or replace function public.apply_supplier_return_credit_to_outstanding(
   p_return_id uuid
@@ -294,23 +383,27 @@ returns table(
   item_id uuid,
   item_name text,
   pending_stock_units bigint,
+  pending_credit_cents bigint,
   last_return_date date
 )
 language sql stable security invoker set search_path = public as $$
   select return_line.item_id,
     max(return_line.item_name) as item_name,
     sum(return_line.stock_units)::bigint as pending_stock_units,
+    round(sum(return_line.subtotal - coalesce(applied.amount,0)) * 100)::bigint
+      as pending_credit_cents,
     max(supplier_return.return_date) as last_return_date
   from public.supplier_return_items return_line
   join public.supplier_returns supplier_return
     on supplier_return.id = return_line.return_id
+  left join lateral (
+    select sum(application.amount) as amount
+    from public.supplier_return_credit_applications application
+    where application.return_item_id = return_line.id
+  ) applied on true
   where supplier_return.supplier_id = p_supplier_id
     and supplier_return.purchase_id is null
-    and not exists (
-      select 1
-      from public.supplier_return_item_acknowledgements acknowledged
-      where acknowledged.return_item_id = return_line.id
-    )
+    and return_line.subtotal > coalesce(applied.amount,0)
   group by return_line.item_id
   order by max(supplier_return.return_date), max(return_line.item_name);
 $$;
@@ -320,29 +413,39 @@ create function public.get_supplier_returnable_stock(
   p_supplier_id uuid
 )
 returns table(
+  purchase_item_id uuid, stock_price_batch_id uuid,
   item_id uuid, item_name text, stock_quantity integer,
+  batch_stock_quantity integer, purchase_number bigint, purchase_date date,
+  supplier_invoice text, supplier_source_inferred boolean,
   purchase_unit text, units_per_purchase_unit integer,
   inner_unit text, inner_units_per_purchase_unit integer,
   base_units_per_inner_unit integer,
-  unit_credit_cents bigint
+  unit_credit_cents bigint, selling_price_cents bigint
 )
 language sql stable security invoker set search_path = public as $$
-  select distinct on (line.item_id)
+  select line.id, batch.id,
     line.item_id, inventory.name, inventory.stock_quantity,
+    batch.remaining_quantity, purchase.purchase_number,
+    purchase.purchase_date, purchase.supplier_invoice,
+    batch.supplier_source_inferred,
     coalesce(line.purchase_unit, 'unit'),
     greatest(coalesce(line.units_per_purchase_unit,1),1),
     line.inner_unit, line.inner_units_per_purchase_unit,
     line.base_units_per_inner_unit,
-    round(line.unit_cost * 100)::bigint
+    round(line.unit_cost * 100)::bigint,
+    round(batch.selling_price * 100)::bigint
   from public.supplier_purchase_items line
   join public.supplier_purchases purchase on purchase.id = line.purchase_id
   join public.items inventory on inventory.id = line.item_id
+  join public.item_stock_price_batches batch
+    on batch.supplier_purchase_item_id = line.id
   where purchase.supplier_id = p_supplier_id
     and line.item_id is not null
     and inventory.stock_quantity is not null
     and inventory.stock_quantity > 0
-  order by line.item_id, purchase.purchase_date desc,
-    purchase.created_at desc, line.id desc;
+    and batch.remaining_quantity > 0
+  order by inventory.name, purchase.purchase_date, purchase.created_at,
+    line.id, batch.id;
 $$;
 
 create or replace function public.record_supplier_stock_return(
@@ -356,15 +459,20 @@ declare
   v_return uuid;
   v_return_number bigint;
   v_line jsonb;
+  v_purchase_item uuid;
+  v_price_batch uuid;
   v_item uuid;
   v_item_name text;
   v_quantity integer;
   v_purchase_unit text;
   v_units_per_purchase integer;
+  v_source_units integer;
   v_stock_units integer;
   v_credit_cents bigint;
   v_unit_credit numeric(12,2);
+  v_source_cost numeric(12,2);
   v_stock integer;
+  v_batch_stock integer;
   v_total numeric(12,2) := 0;
 begin
   if p_client_return_id is null or p_supplier_id is null
@@ -382,24 +490,35 @@ begin
   if v_return is not null then return v_return; end if;
 
   for v_line in select value from jsonb_array_elements(p_lines) loop
-    v_item := (v_line->>'item_id')::uuid;
+    v_purchase_item := (v_line->>'purchase_item_id')::uuid;
+    v_price_batch := (v_line->>'stock_price_batch_id')::uuid;
     v_quantity := (v_line->>'quantity')::integer;
     v_purchase_unit := lower(btrim(coalesce(v_line->>'purchase_unit','')));
     v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
     v_stock_units := (v_line->>'stock_units')::integer;
-    v_credit_cents := (v_line->>'unit_credit_cents')::bigint;
-    if v_item is null or v_quantity <= 0 or v_quantity > 1000000
+    select supplied.item_id, supplied.unit_cost,
+      greatest(coalesce(supplied.units_per_purchase_unit,1),1),
+      batch.remaining_quantity
+      into v_item, v_source_cost, v_source_units, v_batch_stock
+    from public.supplier_purchase_items supplied
+    join public.supplier_purchases purchase on purchase.id = supplied.purchase_id
+    join public.item_stock_price_batches batch
+      on batch.id = v_price_batch
+      and batch.supplier_purchase_item_id = supplied.id
+    where supplied.id = v_purchase_item
+      and purchase.supplier_id = p_supplier_id;
+    if not found or v_item is null or v_quantity <= 0 or v_quantity > 1000000
       or v_purchase_unit not in ('unit','pack','case','carton','crate')
       or v_units_per_purchase <= 0 or v_units_per_purchase > 1000000
       or v_stock_units <> v_quantity * v_units_per_purchase
-      or v_credit_cents <= 0 or v_credit_cents > 999999999999
-      or not exists (
-        select 1 from public.supplier_purchase_items supplied
-        join public.supplier_purchases purchase on purchase.id = supplied.purchase_id
-        where supplied.item_id = v_item
-          and purchase.supplier_id = p_supplier_id
-      ) then
-      raise exception 'Check each supplier return item, quantity and credit';
+      or v_stock_units > v_batch_stock then
+      raise exception 'Check the selected purchase batch and return quantity';
+    end if;
+    v_credit_cents := round(
+      v_source_cost * v_units_per_purchase / v_source_units * 100
+    )::bigint;
+    if v_credit_cents <= 0 or v_credit_cents > 999999999999 then
+      raise exception 'The selected purchase batch has an invalid unit cost';
     end if;
     v_total := v_total + round(v_quantity * v_credit_cents::numeric / 100, 2);
   end loop;
@@ -422,12 +541,34 @@ begin
   end if;
 
   for v_line in select value from jsonb_array_elements(p_lines) loop
-    v_item := (v_line->>'item_id')::uuid;
+    v_purchase_item := (v_line->>'purchase_item_id')::uuid;
+    v_price_batch := (v_line->>'stock_price_batch_id')::uuid;
     v_quantity := (v_line->>'quantity')::integer;
     v_purchase_unit := lower(btrim(v_line->>'purchase_unit'));
     v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
     v_stock_units := (v_line->>'stock_units')::integer;
-    v_credit_cents := (v_line->>'unit_credit_cents')::bigint;
+    select supplied.item_id, supplied.description, supplied.unit_cost,
+      greatest(coalesce(supplied.units_per_purchase_unit,1),1),
+      batch.remaining_quantity
+      into v_item, v_item_name, v_source_cost, v_source_units, v_batch_stock
+    from public.supplier_purchase_items supplied
+    join public.supplier_purchases purchase on purchase.id = supplied.purchase_id
+    join public.item_stock_price_batches batch
+      on batch.id = v_price_batch
+      and batch.supplier_purchase_item_id = supplied.id
+    where supplied.id = v_purchase_item
+      and purchase.supplier_id = p_supplier_id
+    for update of supplied, batch;
+    if not found then
+      raise exception 'The selected supplier purchase batch is unavailable';
+    end if;
+    if v_stock_units > v_batch_stock then
+      raise exception 'Only % units remain in the selected price batch',
+        v_batch_stock;
+    end if;
+    v_credit_cents := round(
+      v_source_cost * v_units_per_purchase / v_source_units * 100
+    )::bigint;
     v_unit_credit := v_credit_cents::numeric / 100;
 
     select name, stock_quantity into v_item_name, v_stock
@@ -441,11 +582,13 @@ begin
     end if;
 
     insert into public.supplier_return_items
-      (return_id, purchase_item_id, item_id, item_name, quantity,
+      (return_id, purchase_item_id, stock_price_batch_id,
+       item_id, item_name, quantity,
        purchase_unit, units_per_purchase_unit, stock_units,
        unit_credit, subtotal, stock_before, stock_after)
     values
-      (v_return, null, v_item, v_item_name, v_quantity,
+      (v_return, v_purchase_item, v_price_batch,
+       v_item, v_item_name, v_quantity,
        v_purchase_unit, v_units_per_purchase, v_stock_units, v_unit_credit,
        round(v_quantity * v_unit_credit, 2),
        v_stock, v_stock - v_stock_units);
@@ -454,18 +597,26 @@ begin
       where id = v_item and stock_quantity = v_stock;
     if not found then raise exception 'Stock changed; refresh and retry'; end if;
 
+    update public.item_stock_price_batches
+      set remaining_quantity = remaining_quantity - v_stock_units
+      where id = v_price_batch and remaining_quantity = v_batch_stock;
+    if not found then
+      raise exception 'Price-batch stock changed; refresh and retry';
+    end if;
+    perform public.refresh_item_fifo_price(v_item);
+
     insert into public.stock_adjustments
       (item_id, item_name, quantity, reason, note, stock_before, stock_after)
     values
       (v_item, v_item_name, v_stock_units, 'supplier_return',
        concat('Supplier return #', v_return_number,
-         ' · deducted from current total stock',
+         ' · selected purchase price batch returned',
          case when btrim(coalesce(p_note,'')) = '' then ''
               else ' · ' || btrim(p_note) end),
        v_stock, v_stock - v_stock_units);
   end loop;
 
-  perform public.apply_supplier_return_credit_to_outstanding(v_return);
+  -- Credit remains pending for the next purchase line of the same item.
   return v_return;
 end $$;
 
@@ -819,12 +970,23 @@ begin
         'stock_units', line.stock_units,
         'stock_before', line.stock_before,
         'stock_after', line.stock_after,
-        'stock_source', case when line.purchase_item_id is null
-          then 'pooled' else 'purchase' end,
+        'stock_source', case when line.stock_price_batch_id is null
+          then 'legacy pooled' else 'selected purchase batch' end,
+        'source_purchase_number', source_purchase.purchase_number,
+        'source_purchase_date', source_purchase.purchase_date,
+        'source_supplier_invoice', source_purchase.supplier_invoice,
+        'source_selling_price_cents',
+          round(source_batch.selling_price * 100)::bigint,
         'unit_credit_cents', round(line.unit_credit * 100)::bigint,
         'subtotal_cents', round(line.subtotal * 100)::bigint
       ) order by line.id)
       from public.supplier_return_items line
+      left join public.supplier_purchase_items source_line
+        on source_line.id = line.purchase_item_id
+      left join public.supplier_purchases source_purchase
+        on source_purchase.id = source_line.purchase_id
+      left join public.item_stock_price_batches source_batch
+        on source_batch.id = line.stock_price_batch_id
       where line.return_id = ret.id
     ), '[]'::jsonb),
     coalesce((select jsonb_agg(jsonb_build_object(
@@ -908,6 +1070,8 @@ grant execute on function public.record_supplier_stock_return(
   uuid,uuid,date,text,jsonb
 ) to anon, authenticated;
 grant execute on function public.apply_supplier_return_credit_to_purchase()
+  to anon, authenticated;
+grant execute on function public.apply_supplier_return_item_credit_to_purchase()
   to anon, authenticated;
 grant execute on function public.apply_supplier_return_credit_to_outstanding(uuid)
   to anon, authenticated;

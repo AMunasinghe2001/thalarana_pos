@@ -48,6 +48,7 @@ void main() {
                           'item_id': 'water',
                           'item_name': 'Bottled Water 1L',
                           'pending_stock_units': 24,
+                          'pending_credit_cents': 380000,
                         },
                       ],
                     ),
@@ -113,7 +114,7 @@ void main() {
       expect(find.text('Stock to add · 600 individual items'), findsOneWidget);
       expect(
         find.textContaining(
-          'Previous return awaiting this purchase · 24 individual items',
+          'Previous return awaiting this item · 24 individual items · Credit Rs. 3800.00',
         ),
         findsOneWidget,
       );
@@ -183,18 +184,40 @@ void main() {
     expect(find.textContaining('Return goods · Purchase'), findsNothing);
   });
 
-  testWidgets('supplier stock return deducts from current pooled stock', (
+  testWidgets('supplier stock return uses the selected purchase price batch', (
     tester,
   ) async {
     Object? saved;
     final items = <Map<String, dynamic>>[
       {
+        'purchase_item_id': 'purchase-line-cola-old',
+        'stock_price_batch_id': 'price-batch-cola-old',
         'item_id': 'cola',
         'item_name': 'Cola 400ml',
         'stock_quantity': 48,
+        'batch_stock_quantity': 24,
+        'purchase_number': 7,
+        'purchase_date': '2026-11-20',
+        'supplier_invoice': 'COLA-OLD-7',
         'purchase_unit': 'case',
         'units_per_purchase_unit': 24,
         'unit_credit_cents': 380000,
+        'selling_price_cents': 20000,
+      },
+      {
+        'purchase_item_id': 'purchase-line-cola-new',
+        'stock_price_batch_id': 'price-batch-cola-new',
+        'item_id': 'cola',
+        'item_name': 'Cola 400ml',
+        'stock_quantity': 48,
+        'batch_stock_quantity': 24,
+        'purchase_number': 9,
+        'purchase_date': '2026-11-27',
+        'supplier_invoice': 'COLA-NEW-9',
+        'purchase_unit': 'case',
+        'units_per_purchase_unit': 24,
+        'unit_credit_cents': 420000,
+        'selling_price_cents': 22000,
       },
     ];
 
@@ -220,8 +243,7 @@ void main() {
     await tester.tap(find.text('Return goods'));
     await tester.pumpAndSettle();
     expect(find.text('Return goods from current stock'), findsOneWidget);
-    expect(find.textContaining('This uses pooled stock'), findsOneWidget);
-    expect(find.textContaining('Purchase #'), findsNothing);
+    expect(find.textContaining('exact purchase batch'), findsOneWidget);
 
     final returnItemField = find.widgetWithText(
       TextField,
@@ -233,7 +255,14 @@ void main() {
     await tester.tap(find.text('Cola 400ml'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Current stock · 48'), findsOneWidget);
+    expect(find.text('Purchase batch (old / new stock)'), findsOneWidget);
+    await tester.tap(find.text('Purchase batch (old / new stock)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Purchase #7').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Purchase #7'), findsOneWidget);
+    expect(find.textContaining('Current total stock · 48'), findsOneWidget);
     expect(find.text('Case'), findsOneWidget);
     expect(
       (tester
@@ -248,12 +277,15 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Return qty'), '1');
     await tester.pump();
     expect(find.text('Stock to remove · 24 individual items'), findsOneWidget);
-    expect(find.text('After return · 24 in pooled stock'), findsOneWidget);
+    expect(find.text('Selected batch after return · 0 items'), findsOneWidget);
     expect(find.text('Stock decrease · 24 items'), findsOneWidget);
     expect(find.text('Supplier credit · Rs. 3800.00'), findsOneWidget);
 
     await tester.tap(find.text('Save return'));
     await tester.pumpAndSettle();
     expect(saved, isNotNull);
+    final draft = saved as dynamic;
+    expect(draft.lines.single['purchase_item_id'], 'purchase-line-cola-old');
+    expect(draft.lines.single['stock_price_batch_id'], 'price-batch-cola-old');
   });
 }

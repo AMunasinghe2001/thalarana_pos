@@ -375,7 +375,7 @@ class SuppliersPageState extends State<SuppliersPage> {
         await _load(keepSelection: true);
         setState(() => _historyView = _SupplierHistoryView.returns);
         _message(
-          'Supplier return saved and deducted from current total stock.',
+          'Supplier return saved, deducted from the selected price batch, and held as credit for the next matching-item purchase.',
         );
       }
     } catch (error) {
@@ -852,7 +852,7 @@ class SuppliersPageState extends State<SuppliersPage> {
           child: Text(
             _historyView == _SupplierHistoryView.purchases
                 ? 'Purchased stock, invoices, payments and outstanding balances.'
-                : 'Returns use the current pooled stock total. They are not guessed as old or new delivery stock.',
+                : 'Returns are linked to the selected old/new purchase batch. Credit waits for the next purchase of the same item.',
             style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
           ),
         ),
@@ -1046,7 +1046,7 @@ class SuppliersPageState extends State<SuppliersPage> {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         subtitle: Text(
-          '${_date(supplierReturn['return_date'])}${supplierReturn['purchase_number'] == null ? ' · Current stock return' : ' · Purchase #${supplierReturn['purchase_number']}'}',
+          '${_date(supplierReturn['return_date'])}${supplierReturn['purchase_number'] == null ? ' · Price-batch stock return' : ' · Purchase #${supplierReturn['purchase_number']}'}',
         ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1087,7 +1087,16 @@ class SuppliersPageState extends State<SuppliersPage> {
                             fontSize: 11,
                           ),
                         ),
-                        if (line['stock_source'] == 'pooled')
+                        if (line['stock_source'] == 'selected purchase batch')
+                          Text(
+                            'From purchase #${line['source_purchase_number']} · ${_date(line['source_purchase_date'])} · Selling price ${_money(line['source_selling_price_cents'])}',
+                            style: const TextStyle(
+                              color: AppTheme.posGreen,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        else if (line['stock_source'] == 'legacy pooled')
                           Text(
                             line['stock_before'] != null &&
                                     line['stock_after'] != null
@@ -1490,6 +1499,11 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     return null;
   }
 
+  String _returnCredit(Map<String, dynamic> pending) {
+    final cents = (pending['pending_credit_cents'] as num? ?? 0).toInt();
+    return 'Rs. ${cents ~/ 100}.${cents.remainder(100).abs().toString().padLeft(2, '0')}';
+  }
+
   int? _stockUnits(_PurchaseLineControllers line) {
     final quantity = double.tryParse(line.quantity.text.trim());
     final packages = int.tryParse(line.unitsPerPurchase.text.trim());
@@ -1520,6 +1534,13 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
       return null;
     }
     return packages * unitsPerPackage;
+  }
+
+  double? _baseUnitCost(_PurchaseLineControllers line) {
+    final cost = double.tryParse(line.unitCost.text.trim());
+    final units = _unitsPerPurchase(line);
+    if (cost == null || cost <= 0 || units == null || units <= 0) return null;
+    return cost / units;
   }
 
   Future<void> _chooseDate() async {
@@ -1846,6 +1867,15 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                         fontSize: 11,
                       ),
                     ),
+                    if (_baseUnitCost(_lines[i]) case final baseCost?)
+                      Text(
+                        'Supplier cost per individual item · Rs. ${baseCost.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: AppTheme.posGreen,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     if (_pendingReturnFor(_lines[i].item) case final pending?)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -1862,7 +1892,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                             ),
                           ),
                           child: Text(
-                            'Previous return awaiting this purchase · ${pending['pending_stock_units']} individual items. This reminder is cleared when this purchase is saved.',
+                            'Previous return awaiting this item · ${pending['pending_stock_units']} individual items · Credit ${_returnCredit(pending)}. The available credit is automatically deducted when this purchase is saved.',
                             style: const TextStyle(
                               color: Colors.orangeAccent,
                               fontSize: 11,
@@ -1979,10 +2009,24 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
       .where((item) => (item['stock_quantity'] as num? ?? 0) > 0)
       .map(_SupplierReturnLineControllers.new)
       .toList(growable: false);
+  String? _selectedItemId;
   int? _selectedIndex;
   final _note = TextEditingController();
   DateTime _date = DateTime.now();
   String? _error;
+
+  List<_SupplierReturnLineControllers> get _itemOptions {
+    final seen = <String>{};
+    return _items
+        .where((item) => seen.add(item.source['item_id'] as String))
+        .toList(growable: false);
+  }
+
+  List<MapEntry<int, _SupplierReturnLineControllers>> get _selectedBatches =>
+      _items.indexed
+          .where((entry) => entry.$2.source['item_id'] == _selectedItemId)
+          .map((entry) => MapEntry(entry.$1, entry.$2))
+          .toList(growable: false);
 
   @override
   void dispose() {
@@ -2035,6 +2079,21 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
     _ => 'Single units',
   };
 
+  String _batchLabel(Map<String, dynamic> source) {
+    final purchase = source['purchase_number'];
+    final date = source['purchase_date'] ?? '';
+    final invoice = (source['supplier_invoice'] as String? ?? '').trim();
+    final cost = _money((source['unit_credit_cents'] as num? ?? 0).toInt());
+    final selling = _money(
+      (source['selling_price_cents'] as num? ?? 0).toInt(),
+    );
+    final remaining = source['batch_stock_quantity'] ?? 0;
+    final inferred = source['supplier_source_inferred'] == true
+        ? ' · Legacy link'
+        : '';
+    return 'Purchase #$purchase · $date${invoice.isEmpty ? '' : ' · $invoice'}$inferred · Cost $cost · Sell $selling · $remaining items left';
+  }
+
   void _changeReturnUnit(_SupplierReturnLineControllers item, String value) {
     final sourceUnit = item.source['purchase_unit'] as String? ?? 'unit';
     final sourceUnits =
@@ -2071,13 +2130,17 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
 
   void _submit() {
     if (_selectedIndex == null) {
-      setState(() => _error = 'Select an item supplied by this supplier.');
+      setState(
+        () => _error =
+            'Select an item and the exact old/new purchase batch being returned.',
+      );
       return;
     }
     final lines = <Map<String, dynamic>>[];
     final item = _items[_selectedIndex!];
     final quantity = int.tryParse(item.quantity.text.trim());
-    final available = (item.source['stock_quantity'] as num?)?.toInt() ?? 0;
+    final available =
+        (item.source['batch_stock_quantity'] as num?)?.toInt() ?? 0;
     final unitsInside = int.tryParse(item.unitsInside.text.trim()) ?? 0;
     final stockUnits = (quantity ?? 0) * unitsInside;
     final credit = _parseCredit(item.credit.text) ?? 0;
@@ -2093,12 +2156,13 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
       return;
     }
     lines.add({
+      'purchase_item_id': item.source['purchase_item_id'],
+      'stock_price_batch_id': item.source['stock_price_batch_id'],
       'item_id': item.source['item_id'],
       'quantity': quantity,
       'purchase_unit': item.purchaseUnit,
       'units_per_purchase_unit': unitsInside,
       'stock_units': stockUnits,
-      'unit_credit_cents': credit,
     });
     Navigator.pop(
       context,
@@ -2117,7 +2181,7 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'This uses pooled stock: old and new units of the same item are one total. The return reduces that total and is not guessed as a specific delivery.',
+              'Select the exact purchase batch being returned. Its supplier cost calculates the credit automatically, and stock is removed from that old/new price batch.',
               style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
             ),
             const SizedBox(height: 10),
@@ -2134,15 +2198,19 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                   item.source['item_name'] as String,
               optionsBuilder: (value) {
                 final query = value.text.trim().toLowerCase();
-                if (query.isEmpty) return _items;
-                return _items.where(
+                if (query.isEmpty) return _itemOptions;
+                return _itemOptions.where(
                   (item) => (item.source['item_name'] as String)
                       .toLowerCase()
                       .contains(query),
                 );
               },
               onSelected: (item) => setState(() {
-                _selectedIndex = _items.indexOf(item);
+                _selectedItemId = item.source['item_id'] as String;
+                final batches = _selectedBatches;
+                _selectedIndex = batches.length == 1
+                    ? batches.single.key
+                    : null;
                 _error = null;
               }),
               fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
@@ -2150,10 +2218,16 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                     controller: controller,
                     focusNode: focusNode,
                     onChanged: (value) => setState(() {
-                      final selected = _selectedIndex == null
+                      final selectedName = _selectedItemId == null
                           ? null
-                          : _items[_selectedIndex!];
-                      if (selected?.source['item_name'] != value) {
+                          : _items
+                                .firstWhere(
+                                  (item) =>
+                                      item.source['item_id'] == _selectedItemId,
+                                )
+                                .source['item_name'];
+                      if (selectedName != value) {
+                        _selectedItemId = null;
                         _selectedIndex = null;
                       }
                       _error = null;
@@ -2168,6 +2242,31 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                   ),
             ),
             const SizedBox(height: 10),
+            if (_selectedItemId != null) ...[
+              DropdownButtonFormField<int>(
+                initialValue: _selectedIndex,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Purchase batch (old / new stock)',
+                ),
+                items: _selectedBatches
+                    .map(
+                      (entry) => DropdownMenuItem<int>(
+                        value: entry.key,
+                        child: Text(
+                          _batchLabel(entry.value.source),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(growable: false),
+                onChanged: (value) => setState(() {
+                  _selectedIndex = value;
+                  _error = null;
+                }),
+              ),
+              const SizedBox(height: 10),
+            ],
             for (final item in _items.where(
               (item) =>
                   _selectedIndex != null &&
@@ -2188,7 +2287,7 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      'Current stock · ${item.source['stock_quantity']} individual items',
+                      'Current total stock · ${item.source['stock_quantity']} · Selected batch remaining · ${item.source['batch_stock_quantity']} items',
                       style: const TextStyle(
                         color: Color(0xFF99A69B),
                         fontSize: 11,
@@ -2253,13 +2352,14 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                           flex: 3,
                           child: TextField(
                             controller: item.credit,
-                            onChanged: (_) => setState(() => _error = null),
+                            readOnly: true,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
                             decoration: InputDecoration(
                               labelText:
                                   'Credit per ${_unitName(item.purchaseUnit)} Rs.',
+                              helperText: 'Calculated from supplier cost',
                             ),
                           ),
                         ),
@@ -2274,7 +2374,7 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                       ),
                     ),
                     Text(
-                      'After return · ${((item.source['stock_quantity'] as num?)?.toInt() ?? 0) - ((int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0))} in pooled stock',
+                      'Selected batch after return · ${((item.source['batch_stock_quantity'] as num?)?.toInt() ?? 0) - ((int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0))} items',
                       style: const TextStyle(
                         color: AppTheme.posGreen,
                         fontSize: 11,

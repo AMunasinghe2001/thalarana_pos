@@ -159,6 +159,14 @@ new printed price for the received case/carton quantity. Apply the latest
 `supabase/supplier_returns.sql` after `supabase/stock_price_batches.sql` so
 supplier receipts also create price batches.
 
+Supplier returns are batch-specific. Choose the item and then the old/new
+purchase batch; its recorded supplier cost calculates the return credit and
+the returned quantity is removed from that exact selling-price batch. The
+credit stays pending until the same supplier next supplies the same inventory
+item, then it is deducted automatically from that purchase invoice. Legacy
+pooled stock is shown as an inferred legacy link when an exact historical
+supplier batch was not recorded.
+
 For tracked beverages/cigarettes, use the orange loss icon beside **Add stock**
 to record damaged, expired, lost/missing, or other stock. Enter a positive
 quantity and optionally add a note. Untracked items do not show this control,
