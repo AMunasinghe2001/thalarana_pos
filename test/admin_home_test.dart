@@ -178,6 +178,51 @@ void main() {
     expect(find.text('Rs. 1250.00'), findsNothing);
   });
 
+  testWidgets('daily report is directly accessible and stays on one day', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ranges = <ReportRange>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminHomePage(
+          reportLoader: (range) async {
+            ranges.add(range);
+            return sample();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Daily report'));
+    await tester.pumpAndSettle();
+    final today = BusinessDate.today();
+    expect(find.text('ADMIN · DAILY REPORT'), findsOneWidget);
+    expect(find.text('Daily business report'), findsOneWidget);
+    expect(find.text('Report business day'), findsOneWidget);
+    expect(find.text('This week'), findsNothing);
+    expect(ranges.last.start, today);
+    expect(ranges.last.end, today);
+
+    await tester.tap(find.byTooltip('Previous day'));
+    await tester.pumpAndSettle();
+    final yesterday = today.subtract(const Duration(days: 1));
+    expect(ranges.last.start, yesterday);
+    expect(ranges.last.end, yesterday);
+    expect(find.text(BusinessDate.iso(yesterday)), findsOneWidget);
+    expect(find.textContaining(BusinessDate.iso(yesterday)), findsNWidgets(2));
+
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(ranges.last.start, today);
+    expect(ranges.last.end, today);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in [
     const Size(1280, 800),
     const Size(800, 1280),

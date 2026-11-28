@@ -13,8 +13,6 @@ class DailyEmailReportService {
   }) {
     final dateStr = BusinessDate.iso(date);
     final totalSales = money(report.sales);
-    final otherIncome = money(report.income);
-    final totalIncome = money(report.sales + report.income);
     final totalExpenses = money(report.expense);
     final netBalance = money(report.net);
     final isNetPositive = report.net >= 0;

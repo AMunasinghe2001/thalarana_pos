@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/data/app_data_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_date_picker.dart';
 import '../../../core/widgets/restaurant_logo.dart';
 import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/data/business_report.dart';
@@ -20,7 +21,6 @@ import '../../suppliers/presentation/suppliers_page.dart';
 import '../../accounts/presentation/cash_drawer_page.dart';
 import '../../printer/presentation/receipt_design_page.dart';
 import 'admin_profile_page.dart';
-import '../data/admin_profile_repository.dart';
 
 /// Opened through the POS PIN gate; leaving for POS ends the admin visit.
 class AdminHomePage extends StatefulWidget {
@@ -62,6 +62,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   int _request = 0;
   late ReportRange _range;
   bool _finance = false;
+  bool _dailyReport = false;
   bool _financeCategories = false;
   bool _history = false, _historyOpened = false;
   bool _inventory = false, _inventoryOpened = false;
@@ -190,6 +191,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   void _showAuditLog({bool stockOnly = false}) {
     final wasOpened = _auditOpened;
     setState(() {
+      _dailyReport = false;
       _finance = false;
       _financeCategories = false;
       _history = false;
@@ -221,6 +223,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Receipt design'
       : _profile
       ? label == 'Business Profile & Reports'
+      : _dailyReport
+      ? label == 'Daily report'
       : _finance
       ? label == 'Income & Expenses' ||
             (_financeCategories && label == 'Manage categories')
@@ -229,6 +233,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   Widget _navigation({required bool compact}) {
     final entries = [
       ('Dashboard', Icons.space_dashboard_outlined, null),
+      ('Daily report', Icons.today_outlined, null),
       (
         'Income & Expenses',
         Icons.account_balance_wallet_outlined,
@@ -276,6 +281,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 FocusManager.instance.primaryFocus?.unfocus();
                 if (entry.$1 == 'Dashboard') {
                   final wasElsewhere =
+                      _dailyReport ||
                       _history ||
                       _inventory ||
                       _finance ||
@@ -286,6 +292,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _receiptDesign ||
                       _profile;
                   setState(() {
+                    _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
                     _history = false;
@@ -297,6 +304,28 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _profile = false;
                   });
                   if (wasElsewhere) _load();
+                } else if (entry.$1 == 'Daily report') {
+                  final today = BusinessDate.today();
+                  final nextRange = ReportRange(today, today);
+                  final needsLoad =
+                      !_dailyReport ||
+                      _range.start != nextRange.start ||
+                      _range.end != nextRange.end;
+                  setState(() {
+                    _dailyReport = true;
+                    _finance = false;
+                    _financeCategories = false;
+                    _history = false;
+                    _inventory = false;
+                    _suppliers = false;
+                    _audit = false;
+                    _cashDrawer = false;
+                    _receiptDesign = false;
+                    _profile = false;
+                    _period = ReportPeriod.day;
+                    _range = nextRange;
+                  });
+                  if (needsLoad) _load();
                 } else if (entry.$1 == 'Income & Expenses' &&
                     entry.$3 == null) {
                   final wasElsewhere =
@@ -310,6 +339,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _receiptDesign ||
                       _profile;
                   setState(() {
+                    _dailyReport = false;
                     _finance = true;
                     _financeCategories = false;
                     _history = false;
@@ -324,6 +354,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
                   final wasOpened = _historyOpened;
                   setState(() {
+                    _dailyReport = false;
                     _financeCategories = false;
                     _inventory = false;
                     _suppliers = false;
@@ -338,6 +369,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Inventory & Menu' && entry.$3 == null) {
                   final wasOpened = _inventoryOpened;
                   setState(() {
+                    _dailyReport = false;
                     _financeCategories = false;
                     _history = false;
                     _suppliers = false;
@@ -352,6 +384,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Suppliers' && entry.$3 == null) {
                   final wasOpened = _suppliersOpened;
                   setState(() {
+                    _dailyReport = false;
                     _financeCategories = false;
                     _history = false;
                     _inventory = false;
@@ -365,6 +398,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   if (wasOpened) _suppliersKey.currentState?.refresh();
                 } else if (entry.$1 == 'Manage categories') {
                   setState(() {
+                    _dailyReport = false;
                     _finance = true;
                     _financeCategories = true;
                     _history = false;
@@ -380,6 +414,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   _showAuditLog();
                 } else if (entry.$1 == 'Cash drawer') {
                   setState(() {
+                    _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
                     _history = false;
@@ -392,6 +427,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   });
                 } else if (entry.$1 == 'Receipt design') {
                   setState(() {
+                    _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
                     _history = false;
@@ -405,6 +441,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   });
                 } else if (entry.$1 == 'Business Profile & Reports') {
                   setState(() {
+                    _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
                     _history = false;
@@ -465,6 +502,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     child: Text(
                       _profile
                           ? 'ADMIN · PROFILE & REPORTS'
+                          : _dailyReport
+                          ? 'ADMIN · DAILY REPORT'
                           : _receiptDesign
                           ? 'ADMIN · RECEIPT DESIGN'
                           : _suppliers
@@ -494,6 +533,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 IconButton(
                   tooltip: _profile
                       ? 'Reload profile'
+                      : _dailyReport
+                      ? 'Refresh daily report'
                       : _cashDrawer
                       ? 'Refresh cash drawer'
                       : _receiptDesign
@@ -547,7 +588,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       color: AppTheme.posPanel,
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: ListView(
+                    child: Column(
                       children: [
                         const Padding(
                           padding: EdgeInsets.symmetric(
@@ -581,7 +622,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        _navigation(compact: false),
+                        Expanded(
+                          child: ListView(
+                            padding: EdgeInsets.zero,
+                            children: [_navigation(compact: false)],
+                          ),
+                        ),
                         const Divider(height: 32),
                         TextButton.icon(
                           onPressed: () => Navigator.pop(context),
@@ -614,14 +660,20 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     children: [
                       SingleChildScrollView(
                         key: PageStorageKey(
-                          _finance ? 'admin-ledger' : 'admin-dashboard',
+                          _dailyReport
+                              ? 'admin-daily-report'
+                              : _finance
+                              ? 'admin-ledger'
+                              : 'admin-dashboard',
                         ),
                         padding: EdgeInsets.all(wide ? 24 : 16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              _finance
+                              _dailyReport
+                                  ? 'Daily business report'
+                                  : _finance
                                   ? 'Income & Expenses'
                                   : 'Your restaurant, at a glance.',
                               style: const TextStyle(
@@ -631,7 +683,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Thalarana Rice & Koththu  •  ${BusinessDate.iso(BusinessDate.today())}',
+                              'Thalarana Rice & Koththu  •  ${BusinessDate.iso(_dailyReport ? _range.start : BusinessDate.today())}',
                               style: const TextStyle(
                                 color: Color(0xFF99A69B),
                                 fontSize: 12,
@@ -642,17 +694,29 @@ class _AdminHomePageState extends State<AdminHomePage> {
                               _navigation(compact: true),
                             ],
                             const SizedBox(height: 24),
-                            BusinessDateControls(
-                              period: _period,
-                              range: _range,
-                              onChanged: (period, range) {
-                                setState(() {
-                                  _period = period;
-                                  _range = range;
-                                });
-                                _load();
-                              },
-                            ),
+                            if (_dailyReport)
+                              _DailyReportDateControls(
+                                date: _range.start,
+                                onChanged: (date) {
+                                  setState(() {
+                                    _period = ReportPeriod.day;
+                                    _range = ReportRange(date, date);
+                                  });
+                                  _load();
+                                },
+                              )
+                            else
+                              BusinessDateControls(
+                                period: _period,
+                                range: _range,
+                                onChanged: (period, range) {
+                                  setState(() {
+                                    _period = period;
+                                    _range = range;
+                                  });
+                                  _load();
+                                },
+                              ),
                             const SizedBox(height: 20),
                             if (_loading && _report == null)
                               const Padding(
@@ -781,4 +845,85 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ),
     ),
   );
+}
+
+class _DailyReportDateControls extends StatelessWidget {
+  const _DailyReportDateControls({required this.date, required this.onChanged});
+
+  final DateTime date;
+  final ValueChanged<DateTime> onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    final selected = await showPosDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime(2000),
+      lastDate: BusinessDate.today(),
+      helpText: 'Choose a daily report',
+    );
+    if (context.mounted && selected != null) {
+      onChanged(BusinessDate.date(selected));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final today = BusinessDate.today();
+    return DashboardPanel(
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Report business day',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Sales, income and expenses recorded for one day',
+                style: TextStyle(fontSize: 11, color: Color(0xFF99A69B)),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Previous day',
+                onPressed: date.isAfter(DateTime.utc(2000))
+                    ? () => onChanged(date.subtract(const Duration(days: 1)))
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _pick(context),
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: Text(BusinessDate.iso(date)),
+              ),
+              IconButton(
+                tooltip: 'Next day',
+                onPressed: date.isBefore(today)
+                    ? () => onChanged(date.add(const Duration(days: 1)))
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: date == today ? null : () => onChanged(today),
+                icon: const Icon(Icons.today_outlined),
+                label: const Text('Today'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

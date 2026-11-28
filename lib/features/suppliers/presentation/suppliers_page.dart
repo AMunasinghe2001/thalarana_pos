@@ -9,6 +9,7 @@ import '../../accounts/presentation/business_date_controls.dart';
 import '../../inventory/data/inventory_repository.dart';
 import '../../pos/data/models/menu_models.dart';
 import '../data/supplier_repository.dart';
+import 'supplier_activity_analysis.dart';
 
 enum _SupplierHistoryView { purchases, returns }
 
@@ -826,6 +827,21 @@ class SuppliersPageState extends State<SuppliersPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: _loadingPurchases
+                        ? null
+                        : () => showDialog<void>(
+                            context: context,
+                            builder: (_) => SupplierActivityAnalysisDialog(
+                              supplierName: supplier['name'] as String,
+                              range: _purchaseRange,
+                              purchases: _purchases,
+                              returns: _returns,
+                            ),
+                          ),
+                    icon: const Icon(Icons.analytics_outlined, size: 18),
+                    label: const Text('View analysis'),
+                  ),
                   if (_historyView == _SupplierHistoryView.returns)
                     FilledButton.icon(
                       onPressed: supplier['is_active'] == true

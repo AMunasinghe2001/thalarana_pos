@@ -235,6 +235,13 @@ expense ledger remain consistent. Inspect delivered goods and receive tracked
 sale items separately through Inventory. No remote migration has been applied by
 the agent.
 
+Each supplier profile has a **View analysis** action for the active date range.
+It compares stock ordered, payments and returned value in one daily/monthly
+timeline, summarizes outstanding shown invoices and split-payment behavior, and
+lists the exact purchase/payment/return dates below the chart. The analysis is
+calculated from the supplier history already returned by the server and does not
+create or alter accounting records.
+
 For a visual preview, apply `supabase/sample_suppliers_data.sql` after both
 supplier setup scripts. It adds three illustrative suppliers with itemized
 invoices, partial/full payments and sample payable balances; fixed IDs make
@@ -382,6 +389,14 @@ arrows move between periods, and Custom range accepts an inclusive start/end.
 Weeks run Monday–Sunday. Reporting uses Asia/Colombo regardless of device timezone.
 Long ranges use monthly buckets; shorter ranges use daily buckets.
 
+Open **Admin → Daily report** for the one-click end-of-day view. It is always
+restricted to one Sri Lankan business day and includes sales, other income,
+expenses, net balance, completed orders, discounts, average bill, payment and
+service breakdowns, best-selling items, and highest expense categories. Use the
+previous/next buttons or calendar to inspect another day, and **Today** to return
+to the current business day. This view reuses the business report data and does
+not create a second set of totals.
+
 Net sales sums completed orders' already-discounted total_amount. Cancelled or
 other statuses are excluded. Discounts are displayed separately and never
 subtracted twice. Total income = net sales + manually recorded other income.
@@ -485,8 +500,9 @@ record an expense, income or supplier payment already entered elsewhere.
 Supplier payments and ordinary cash expenses affect the drawer automatically.
 Linked account entries cannot be voided on their own while their physical drawer
 movement remains recorded.
-The Admin Dashboard's Today filter shows daily sales; the separate Daily sales
-page is no longer in navigation.
+The Admin Dashboard's Today filter and the Admin **Daily report** use the same
+report source. The older sales-only cashier summary remains outside navigation;
+the Daily report is the complete admin end-of-day view.
 Cash expenses now ask for a payment method; only cash expenses affect the drawer.
 Supplier payments are already classified by payment method. Older manual expenses
 with no payment method are intentionally excluded from drawer reconciliation.
@@ -583,8 +599,8 @@ category breakdowns and the full hourly Today timeline.
 The POS Admin navbar action requires a four-digit PIN via the
 reusable `showAdminPasscodeDialog(context)`. Billing and Cash Drawer stay open without a PIN.
 Each fresh entry from POS prompts again; there is no permanently unlocked admin
-flag. Admin Home is the protected entry. Dashboard, Income & Expenses, Order History
-and Inventory & Menu switch inside the same admin shell. The sidebar stays on the
+flag. Admin Home is the protected entry. Dashboard, Daily report, Income & Expenses,
+Order History and Inventory & Menu switch inside the same admin shell. The sidebar stays on the
 left on wide screens; narrower tablets show wrapping navigation above the page.
 Inventory categories appear in a right panel when space permits, or horizontal
 filter chips on narrow screens. History and inventory load on first opening and
