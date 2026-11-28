@@ -110,6 +110,21 @@ begin
         from sales group by payment_method order by payment_method
       ) x
     ),
+    'incomes', (
+      select coalesce(
+        jsonb_agg(to_jsonb(x) order by x.amount_cents desc, x.label),
+        '[]'::jsonb
+      ) from (
+        select coalesce(nullif(btrim(category),''),'Other income') as label,
+          count(*)::bigint as count,
+          round(sum(amount)*100)::bigint as amount_cents
+        from entries
+        where entry_type='income' and voided_at is null
+        group by coalesce(nullif(btrim(category),''),'Other income')
+        order by amount_cents desc, label
+        limit 8
+      ) x
+    ),
     'expenses', (
       select coalesce(
         jsonb_agg(to_jsonb(x) order by x.amount_cents desc, x.label),

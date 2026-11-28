@@ -645,6 +645,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                   report: _report!,
                                   repository: widget.repository,
                                   onChanged: _load,
+                                  hourly: _range.bucket == 'hour',
+                                  monthly: _range.bucket == 'month',
                                   onManageCategories: () {
                                     setState(() => _financeCategories = true);
                                   },

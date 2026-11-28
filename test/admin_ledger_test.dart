@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:thalarana_pos/features/accounts/data/accounts_repository.dart';
 import 'package:thalarana_pos/features/accounts/data/business_report.dart';
+import 'package:thalarana_pos/features/admin/presentation/admin_dashboard.dart';
 import 'package:thalarana_pos/features/admin/presentation/admin_home_page.dart';
 
 class LedgerRepository extends AccountsRepository {
@@ -46,6 +47,18 @@ class LedgerRepository extends AccountsRepository {
       ],
       'payments': [
         {'label': 'cash', 'count': 2, 'amount_cents': 100000},
+      ],
+      'incomes': [
+        if (sum('income') > 0)
+          {
+            'label': 'Delivery rebate',
+            'count': 1,
+            'amount_cents': sum('income'),
+          },
+      ],
+      'expenses': [
+        if (sum('expense') > 0)
+          {'label': 'Utilities', 'count': 1, 'amount_cents': sum('expense')},
       ],
       'trend': [
         {
@@ -161,6 +174,15 @@ void main() {
       expect(find.text('ADMIN WORKSPACE'), findsOneWidget);
       expect(find.text('Net sales'), findsNothing);
       expect(find.text('Income & expense history'), findsOneWidget);
+      expect(find.text('Income & expense analysis'), findsOneWidget);
+      expect(find.text('Movement over time'), findsOneWidget);
+      expect(find.text('Expenses by category'), findsOneWidget);
+      final historyPanel = find
+          .ancestor(
+            of: find.text('Income & expense history'),
+            matching: find.byType(DashboardPanel),
+          )
+          .first;
       await tester.ensureVisible(
         find.widgetWithText(FilledButton, 'Other income'),
       );
@@ -177,8 +199,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(search, 'Delivery');
       await tester.pumpAndSettle();
-      expect(find.text('Utilities'), findsNothing);
-      expect(find.text('Delivery rebate'), findsOneWidget);
+      expect(
+        find.descendant(of: historyPanel, matching: find.text('Utilities')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: historyPanel,
+          matching: find.text('Delivery rebate'),
+        ),
+        findsOneWidget,
+      );
       final reads = repository.reads;
       tester.view.physicalSize = const Size(800, 1280);
       await tester.pumpAndSettle();
@@ -191,8 +222,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(expenses);
       await tester.pumpAndSettle();
-      expect(find.text('Delivery rebate'), findsNothing);
-      expect(find.text('Utilities'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: historyPanel,
+          matching: find.text('Delivery rebate'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: historyPanel, matching: find.text('Utilities')),
+        findsOneWidget,
+      );
       await tester.tap(find.widgetWithText(ChoiceChip, 'All entries'));
       await tester.pumpAndSettle();
       await navigate(tester, 'Dashboard');
@@ -202,7 +242,10 @@ void main() {
       await navigate(tester, 'Income & Expenses');
       final row = find
           .ancestor(
-            of: find.text('Delivery rebate'),
+            of: find.descendant(
+              of: historyPanel,
+              matching: find.text('Delivery rebate'),
+            ),
             matching: find.byType(Row),
           )
           .first;

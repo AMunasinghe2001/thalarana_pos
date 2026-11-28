@@ -571,6 +571,13 @@ zero data. Empty reports show genuine zero/empty states, and stale responses
 cannot overwrite a newly selected period. Refresh and returning from an admin
 section reload the selected period; rotation preserves it.
 
+Income & Expenses includes a finance-only analysis for the selected report
+period. It compares other income and recorded expenses in a grouped timeline,
+shows their finance balance, and ranks income and expense categories by amount,
+entry count, and percentage. Completed sales are intentionally excluded from
+this panel. Apply `supabase/business_report_hourly_trend.sql` last to return both
+category breakdowns and the full hourly Today timeline.
+
 ## Admin PIN navigation gate
 
 The POS Admin navbar action requires a four-digit PIN via the

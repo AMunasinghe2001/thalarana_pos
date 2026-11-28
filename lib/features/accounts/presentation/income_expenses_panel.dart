@@ -5,6 +5,7 @@ import '../../admin/presentation/admin_dashboard.dart';
 import '../data/accounts_repository.dart';
 import '../data/business_report.dart';
 import 'finance_entry_dialog.dart';
+import 'finance_analysis.dart';
 
 class IncomeExpensesPanel extends StatefulWidget {
   const IncomeExpensesPanel({
@@ -12,11 +13,14 @@ class IncomeExpensesPanel extends StatefulWidget {
     required this.report,
     required this.onChanged,
     required this.onManageCategories,
+    required this.hourly,
+    required this.monthly,
     this.repository,
   });
   final BusinessReport report;
   final VoidCallback onChanged;
   final VoidCallback onManageCategories;
+  final bool hourly, monthly;
   final AccountsRepository? repository;
   @override
   State<IncomeExpensesPanel> createState() => _IncomeExpensesPanelState();
@@ -158,19 +162,10 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
           },
         ),
         const SizedBox(height: 18),
-        DashboardPanel(
-          child: Wrap(
-            spacing: 40,
-            runSpacing: 16,
-            children: [
-              _total('Other income', report.income, AppTheme.posGreen),
-              _total(
-                'Recorded expenses',
-                report.expense,
-                const Color(0xFFEAA263),
-              ),
-            ],
-          ),
+        FinanceAnalysis(
+          report: report,
+          hourly: widget.hourly,
+          monthly: widget.monthly,
         ),
         const SizedBox(height: 18),
         DashboardPanel(
@@ -312,23 +307,4 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
       ],
     );
   }
-
-  Widget _total(String label, int cents, Color color) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
-      ),
-      const SizedBox(height: 8),
-      Text(
-        money(cents),
-        style: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w800,
-          color: color,
-        ),
-      ),
-    ],
-  );
 }

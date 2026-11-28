@@ -88,11 +88,16 @@ void main() {
   );
   test('expense ranking parses category totals in database order', () {
     final data = fixture()
+      ..['incomes'] = [
+        {'label': 'Delivery rebate', 'count': 2, 'amount_cents': 10000},
+      ]
       ..['expenses'] = [
         {'label': 'Supplier payment', 'count': 3, 'amount_cents': 30000},
         {'label': 'Electricity', 'count': 1, 'amount_cents': 10000},
       ];
     final report = BusinessReport.fromJson(data);
+    expect(report.incomes.single.label, 'Delivery rebate');
+    expect(report.incomes.single.count, 2);
     expect(report.expenses.map((row) => row.label), [
       'Supplier payment',
       'Electricity',
