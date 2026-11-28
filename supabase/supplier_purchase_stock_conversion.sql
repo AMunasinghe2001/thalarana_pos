@@ -44,6 +44,13 @@ alter table public.supplier_purchase_items
   add column if not exists base_units_per_inner_unit integer;
 alter table public.supplier_purchase_items
   add column if not exists selling_price numeric(10,2);
+alter table public.supplier_purchase_items
+  add column if not exists free_stock_units integer not null default 0;
+alter table public.supplier_purchase_items
+  drop constraint if exists supplier_purchase_items_free_stock_units_check;
+alter table public.supplier_purchase_items
+  add constraint supplier_purchase_items_free_stock_units_check
+    check (free_stock_units between 0 and 1000000);
 alter table public.stock_adjustments
   add column if not exists source_purchase_item_id uuid
     references public.supplier_purchase_items(id) on delete restrict;
@@ -109,6 +116,8 @@ declare
   v_purchase_unit text;
   v_units_per_purchase integer;
   v_stock_units integer;
+  v_paid_stock_units integer;
+  v_free_stock_units integer;
   v_inner_unit text;
   v_inner_units integer;
   v_base_units_per_inner integer;
@@ -145,6 +154,10 @@ begin
     v_purchase_unit := lower(btrim(coalesce(v_line->>'purchase_unit','')));
     v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
     v_stock_units := (v_line->>'stock_units')::integer;
+    v_free_stock_units := coalesce(
+      nullif(v_line->>'free_stock_units','')::integer, 0
+    );
+    v_paid_stock_units := v_quantity::integer * v_units_per_purchase;
     v_selling_price := case
       when nullif(v_line->>'selling_price_cents','') is null then null
       else ((v_line->>'selling_price_cents')::bigint)::numeric / 100
@@ -156,11 +169,12 @@ begin
       or v_quantity > 1000000 or v_unit_cost <= 0 or v_unit_cost > 9999999999
       or v_purchase_unit not in ('unit','pack','case','carton','crate')
       or v_units_per_purchase <= 0 or v_units_per_purchase > 1000000
+      or v_free_stock_units < 0 or v_free_stock_units > 1000000
       or v_stock_units <= 0
       or (v_selling_price is not null and (
         v_selling_price < 0 or v_selling_price > 99999999.99
       ))
-      or v_stock_units::numeric <> v_quantity * v_units_per_purchase then
+      or v_stock_units <> v_paid_stock_units + v_free_stock_units then
       raise exception 'Check each item, package conversion, quantity and cost';
     end if;
     if v_inner_unit is not null and (
@@ -205,6 +219,9 @@ begin
     v_purchase_unit := lower(btrim(v_line->>'purchase_unit'));
     v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
     v_stock_units := (v_line->>'stock_units')::integer;
+    v_free_stock_units := coalesce(
+      nullif(v_line->>'free_stock_units','')::integer, 0
+    );
     v_inner_unit := nullif(lower(btrim(coalesce(v_line->>'inner_unit',''))),'');
     v_inner_units := nullif(v_line->>'inner_units_per_purchase_unit','')::integer;
     v_base_units_per_inner := nullif(v_line->>'base_units_per_inner_unit','')::integer;
@@ -227,12 +244,13 @@ begin
 
     insert into public.supplier_purchase_items
       (purchase_id, item_id, description, quantity, purchase_unit,
-       units_per_purchase_unit, stock_units, unit_cost, subtotal,
+       units_per_purchase_unit, stock_units, free_stock_units,
+       unit_cost, subtotal,
        inner_unit, inner_units_per_purchase_unit, base_units_per_inner_unit,
        selling_price)
     values
       (v_purchase, v_item_id, v_item_name, v_quantity, v_purchase_unit,
-       v_units_per_purchase, v_stock_units, v_unit_cost,
+       v_units_per_purchase, v_stock_units, v_free_stock_units, v_unit_cost,
        round(v_quantity * v_unit_cost, 2), v_inner_unit, v_inner_units,
        v_base_units_per_inner, v_selling_price)
     returning id into v_purchase_item;
@@ -254,6 +272,8 @@ begin
          ' · ', v_quantity, ' ', v_purchase_unit,
          case when v_quantity = 1 then '' else 's' end,
          ' × ', v_units_per_purchase,
+         case when v_free_stock_units = 0 then ''
+           else ' · +' || v_free_stock_units || ' free' end,
          case when btrim(coalesce(p_supplier_invoice, '')) = '' then ''
            else ' · Invoice ' || btrim(p_supplier_invoice) end
        ),
@@ -313,6 +333,7 @@ begin
       'purchase_unit', coalesce(line.purchase_unit, 'unit'),
       'units_per_purchase_unit', coalesce(line.units_per_purchase_unit, 1),
       'stock_units', line.stock_units,
+      'free_stock_units', coalesce(line.free_stock_units, 0),
       'inner_unit', line.inner_unit,
       'inner_units_per_purchase_unit', line.inner_units_per_purchase_unit,
       'base_units_per_inner_unit', line.base_units_per_inner_unit,

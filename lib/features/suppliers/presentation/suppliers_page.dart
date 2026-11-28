@@ -1162,11 +1162,15 @@ class SuppliersPageState extends State<SuppliersPage> {
     final innerPackages = (line['inner_units_per_purchase_unit'] as num?)
         ?.toInt();
     final basePerInner = (line['base_units_per_inner_unit'] as num?)?.toInt();
+    final freeStockUnits = (line['free_stock_units'] as num?)?.toInt() ?? 0;
+    final paidStockUnits = stockUnits == null
+        ? null
+        : stockUnits - freeStockUnits;
     final conversion = stockUnits == null || unitsInside == null
         ? null
         : innerPackages != null && basePerInner != null
-        ? '${line['quantity']} ${_purchaseUnitLabel(unit)} × $innerPackages packs × $basePerInner = +$stockUnits stock'
-        : '${line['quantity']} ${_purchaseUnitLabel(unit)} × $unitsInside = +$stockUnits stock';
+        ? '${line['quantity']} ${_purchaseUnitLabel(unit)} × $innerPackages packs × $basePerInner = +$paidStockUnits paid${freeStockUnits > 0 ? ' + $freeStockUnits free' : ''} = +$stockUnits stock'
+        : '${line['quantity']} ${_purchaseUnitLabel(unit)} × $unitsInside = +$paidStockUnits paid${freeStockUnits > 0 ? ' + $freeStockUnits free' : ''} = +$stockUnits stock';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -1426,6 +1430,7 @@ class _PurchaseDraft {
 class _PurchaseLineControllers {
   final key = UniqueKey();
   final quantity = TextEditingController(text: '1');
+  final freeStockUnits = TextEditingController(text: '0');
   final unitCost = TextEditingController();
   final newSellingPrice = TextEditingController();
   final unitsPerPurchase = TextEditingController(text: '1');
@@ -1436,6 +1441,7 @@ class _PurchaseLineControllers {
 
   void dispose() {
     quantity.dispose();
+    freeStockUnits.dispose();
     unitCost.dispose();
     newSellingPrice.dispose();
     unitsPerPurchase.dispose();
@@ -1504,7 +1510,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     return 'Rs. ${cents ~/ 100}.${cents.remainder(100).abs().toString().padLeft(2, '0')}';
   }
 
-  int? _stockUnits(_PurchaseLineControllers line) {
+  int? _paidStockUnits(_PurchaseLineControllers line) {
     final quantity = double.tryParse(line.quantity.text.trim());
     final packages = int.tryParse(line.unitsPerPurchase.text.trim());
     final unitsPerPackage = line.nestedPackaging
@@ -1520,6 +1526,19 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
       return null;
     }
     return quantity.toInt() * packages * unitsPerPackage;
+  }
+
+  int? _freeStockUnits(_PurchaseLineControllers line) {
+    final free = int.tryParse(line.freeStockUnits.text.trim());
+    if (free == null || free < 0 || free > 1000000) return null;
+    return free;
+  }
+
+  int? _stockUnits(_PurchaseLineControllers line) {
+    final paid = _paidStockUnits(line);
+    final free = _freeStockUnits(line);
+    if (paid == null || free == null) return null;
+    return paid + free;
   }
 
   int? _unitsPerPurchase(_PurchaseLineControllers line) {
@@ -1538,9 +1557,17 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
 
   double? _baseUnitCost(_PurchaseLineControllers line) {
     final cost = double.tryParse(line.unitCost.text.trim());
-    final units = _unitsPerPurchase(line);
-    if (cost == null || cost <= 0 || units == null || units <= 0) return null;
-    return cost / units;
+    final quantity = int.tryParse(line.quantity.text.trim());
+    final stockUnits = _stockUnits(line);
+    if (cost == null ||
+        cost <= 0 ||
+        quantity == null ||
+        quantity <= 0 ||
+        stockUnits == null ||
+        stockUnits <= 0) {
+      return null;
+    }
+    return cost * quantity / stockUnits;
   }
 
   Future<void> _chooseDate() async {
@@ -1567,6 +1594,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
           enteredSellingPrice.isEmpty ||
           RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(enteredSellingPrice);
       final unitsPerPurchase = _unitsPerPurchase(line);
+      final freeStockUnits = _freeStockUnits(line);
       final stockUnits = _stockUnits(line);
       if (item == null ||
           quantity == null ||
@@ -1574,6 +1602,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
           quantity != quantity.roundToDouble() ||
           unitsPerPurchase == null ||
           unitsPerPurchase <= 0 ||
+          freeStockUnits == null ||
           stockUnits == null ||
           unitCost == null ||
           unitCost <= 0 ||
@@ -1602,6 +1631,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
             ? int.parse(line.unitsPerInnerPackage.text.trim())
             : null,
         'stock_units': stockUnits,
+        'free_stock_units': freeStockUnits,
         'unit_cost_cents': (unitCost * 100).round(),
         // Always send the effective printed selling price. This lets the
         // database create a deterministic FIFO price batch even when the
@@ -1857,11 +1887,22 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 7),
+                    TextField(
+                      controller: _lines[i].freeStockUnits,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Free individual items',
+                        helperText:
+                            'Enter free bottles/singles added to stock. Use 0 if none.',
+                      ),
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       _stockUnits(_lines[i]) == null
                           ? 'Enter the pack conversion to calculate stock.'
-                          : 'Stock to add · ${_stockUnits(_lines[i])} individual items',
+                          : 'Stock to add · ${_paidStockUnits(_lines[i])} paid + ${_freeStockUnits(_lines[i])} free = ${_stockUnits(_lines[i])} individual items',
                       style: const TextStyle(
                         color: Color(0xFF99A69B),
                         fontSize: 11,
@@ -1869,7 +1910,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                     ),
                     if (_baseUnitCost(_lines[i]) case final baseCost?)
                       Text(
-                        'Supplier cost per individual item · Rs. ${baseCost.toStringAsFixed(2)}',
+                        'Effective supplier cost per stocked item · Rs. ${baseCost.toStringAsFixed(2)}',
                         style: const TextStyle(
                           color: AppTheme.posGreen,
                           fontSize: 11,

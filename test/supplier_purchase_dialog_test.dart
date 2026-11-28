@@ -110,8 +110,16 @@ void main() {
         find.widgetWithText(TextField, 'New selling price Rs. (optional)'),
         '220',
       );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Free individual items'),
+        '5',
+      );
       await tester.pump();
-      expect(find.text('Stock to add · 600 individual items'), findsOneWidget);
+      expect(
+        find.text('Stock to add · 600 paid + 5 free = 605 individual items'),
+        findsOneWidget,
+      );
+      expect(find.text('Purchase total · Rs. 12600.00'), findsOneWidget);
       expect(
         find.textContaining(
           'Previous return awaiting this item · 24 individual items · Credit Rs. 3800.00',
@@ -126,6 +134,8 @@ void main() {
       expect(saved, isNotNull);
       final draft = saved as dynamic;
       expect(draft.lines.single['selling_price_cents'], 22000);
+      expect(draft.lines.single['free_stock_units'], 5);
+      expect(draft.lines.single['stock_units'], 605);
       expect(find.text('Record supplier purchase'), findsNothing);
     },
   );

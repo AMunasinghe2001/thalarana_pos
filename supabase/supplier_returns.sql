@@ -15,6 +15,8 @@ alter table public.supplier_purchase_items
 alter table public.supplier_purchase_items
   add column if not exists base_units_per_inner_unit integer;
 alter table public.supplier_purchase_items
+  add column if not exists free_stock_units integer not null default 0;
+alter table public.supplier_purchase_items
   add column if not exists selling_price numeric(10,2);
 
 create table if not exists public.supplier_returns (
@@ -903,6 +905,7 @@ begin
       'purchase_unit', coalesce(line.purchase_unit, 'unit'),
       'units_per_purchase_unit', coalesce(line.units_per_purchase_unit, 1),
       'stock_units', line.stock_units,
+      'free_stock_units', coalesce(line.free_stock_units, 0),
       'inner_unit', line.inner_unit,
       'inner_units_per_purchase_unit', line.inner_units_per_purchase_unit,
       'base_units_per_inner_unit', line.base_units_per_inner_unit,
