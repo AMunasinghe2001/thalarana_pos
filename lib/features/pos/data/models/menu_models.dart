@@ -22,6 +22,7 @@ class MenuItem {
     this.stockSourceName,
     this.stockUnitsPerSale = 1,
     this.sourceStockQuantity,
+    this.stockPriceBatches = const [],
     this.isAvailable = true,
     this.modifiers = const [],
   });
@@ -38,6 +39,7 @@ class MenuItem {
   final String? stockSourceName;
   final int stockUnitsPerSale;
   final int? sourceStockQuantity;
+  final List<StockPriceBatch> stockPriceBatches;
   final List<ItemModifier> modifiers;
   bool get usesSharedStock => stockSourceItemId != null;
   bool get tracksStockDirectly => !usesSharedStock && stockQuantity != null;
@@ -70,6 +72,13 @@ class MenuItem {
       stockSourceName: stockSource?['name'] as String?,
       stockUnitsPerSale: stockUnitsPerSale,
       sourceStockQuantity: sourceStock,
+      stockPriceBatches: (json['stock_price_batches'] as List? ?? const [])
+          .map(
+            (batch) => StockPriceBatch.fromJson(
+              Map<String, dynamic>.from(batch as Map),
+            ),
+          )
+          .toList(growable: false),
       stockQuantity: json['stock_source_item_id'] != null
           ? (sourceStock ?? 0) ~/ stockUnitsPerSale
           : (json['stock_quantity'] as num?)?.toInt(),
@@ -84,6 +93,25 @@ class MenuItem {
     }
     return null;
   }
+}
+
+class StockPriceBatch {
+  const StockPriceBatch({
+    required this.id,
+    required this.sellingPrice,
+    required this.remainingQuantity,
+  });
+
+  final String id;
+  final double sellingPrice;
+  final int remainingQuantity;
+
+  factory StockPriceBatch.fromJson(Map<String, dynamic> json) =>
+      StockPriceBatch(
+        id: json['id'] as String,
+        sellingPrice: (json['selling_price'] as num).toDouble(),
+        remainingQuantity: (json['remaining_quantity'] as num).toInt(),
+      );
 }
 
 /// An optional priced extra configured by an administrator for a menu item.

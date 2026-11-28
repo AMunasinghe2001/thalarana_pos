@@ -8,11 +8,15 @@ class CartLine {
     required this.item,
     required this.quantity,
     this.modifiers = const [],
+    this.stockBatchId,
+    this.baseUnitCents,
   });
   final MenuItem item;
   final int quantity;
   final List<SelectedModifier> modifiers;
-  int get unitCents => (item.price * 100).round();
+  final String? stockBatchId;
+  final int? baseUnitCents;
+  int get unitCents => baseUnitCents ?? (item.price * 100).round();
   int unitCentsFor(OrderType type) =>
       unitCents +
       (type == OrderType.party ? (item.partySurcharge * 100).round() : 0);
@@ -107,10 +111,16 @@ class CartCubit extends Cubit<CartState> {
             ),
           )
           .toList();
-      updatedLines[_lineKey(item.id, modifiers)] = CartLine(
+      updatedLines[_lineKey(
+        item.id,
+        modifiers,
+        stockBatchId: entry.value.stockBatchId,
+      )] = CartLine(
         item: item,
         quantity: entry.value.quantity,
         modifiers: modifiers,
+        stockBatchId: entry.value.stockBatchId,
+        baseUnitCents: entry.value.baseUnitCents,
       );
     }
     _update({...updatedLines});
@@ -170,7 +180,26 @@ class CartCubit extends Cubit<CartState> {
 
   /// Returns false when cached stock prevents an increase. The server is authoritative.
   bool add(MenuItem item, {List<SelectedModifier> modifiers = const []}) {
-    final key = _lineKey(item.id, modifiers);
+    StockPriceBatch? selectedBatch;
+    if (item.stockPriceBatches.isNotEmpty) {
+      final usedByBatch = <String, int>{};
+      for (final line in state.lines.values) {
+        if (line.item.id != item.id || line.stockBatchId == null) continue;
+        usedByBatch.update(
+          line.stockBatchId!,
+          (value) => value + line.quantity,
+          ifAbsent: () => line.quantity,
+        );
+      }
+      for (final batch in item.stockPriceBatches) {
+        if ((usedByBatch[batch.id] ?? 0) < batch.remainingQuantity) {
+          selectedBatch = batch;
+          break;
+        }
+      }
+      if (selectedBatch == null) return false;
+    }
+    final key = _lineKey(item.id, modifiers, stockBatchId: selectedBatch?.id);
     final quantity = (state.lines[key]?.quantity ?? 0) + 1;
     final sourceId = item.effectiveStockSourceId;
     if (sourceId != null) {
@@ -183,18 +212,34 @@ class CartCubit extends Cubit<CartState> {
     }
     _update({
       ...state.lines,
-      key: CartLine(item: item, quantity: quantity, modifiers: modifiers),
+      key: CartLine(
+        item: item,
+        quantity: quantity,
+        modifiers: modifiers,
+        stockBatchId: selectedBatch?.id,
+        baseUnitCents: selectedBatch == null
+            ? null
+            : (selectedBatch.sellingPrice * 100).round(),
+      ),
     });
     return true;
   }
 
-  static String lineKey(String itemId, List<SelectedModifier> modifiers) =>
-      _lineKey(itemId, modifiers);
-  static String _lineKey(String itemId, List<SelectedModifier> modifiers) {
-    if (modifiers.isEmpty) return itemId;
+  static String lineKey(
+    String itemId,
+    List<SelectedModifier> modifiers, {
+    String? stockBatchId,
+  }) => _lineKey(itemId, modifiers, stockBatchId: stockBatchId);
+  static String _lineKey(
+    String itemId,
+    List<SelectedModifier> modifiers, {
+    String? stockBatchId,
+  }) {
+    final itemKey = stockBatchId == null ? itemId : '$itemId@$stockBatchId';
+    if (modifiers.isEmpty) return itemKey;
     final sorted = [...modifiers]
       ..sort((a, b) => a.modifier.id.compareTo(b.modifier.id));
-    return '$itemId|${sorted.map((m) => '${m.modifier.id}:${m.quantity}').join(',')}';
+    return '$itemKey|${sorted.map((m) => '${m.modifier.id}:${m.quantity}').join(',')}';
   }
 
   void decrease(String id) {
@@ -210,6 +255,8 @@ class CartCubit extends Cubit<CartState> {
         item: current.item,
         quantity: current.quantity - 1,
         modifiers: current.modifiers,
+        stockBatchId: current.stockBatchId,
+        baseUnitCents: current.baseUnitCents,
       ),
     });
   }
@@ -241,7 +288,11 @@ class CartCubit extends Cubit<CartState> {
     final lines = {...state.lines}..remove(lineId);
     var mergedQuantity = current.quantity;
     var mergedModifiers = modifiers;
-    var nextKey = _lineKey(current.item.id, mergedModifiers);
+    var nextKey = _lineKey(
+      current.item.id,
+      mergedModifiers,
+      stockBatchId: current.stockBatchId,
+    );
     while (lines.containsKey(nextKey)) {
       final collision = lines.remove(nextKey)!;
       mergedQuantity += collision.quantity;
@@ -267,12 +318,18 @@ class CartCubit extends Cubit<CartState> {
             quantity: entry.value,
           ),
       ];
-      nextKey = _lineKey(current.item.id, mergedModifiers);
+      nextKey = _lineKey(
+        current.item.id,
+        mergedModifiers,
+        stockBatchId: current.stockBatchId,
+      );
     }
     lines[nextKey] = CartLine(
       item: current.item,
       quantity: mergedQuantity,
       modifiers: mergedModifiers,
+      stockBatchId: current.stockBatchId,
+      baseUnitCents: current.baseUnitCents,
     );
     _update(lines);
     return true;

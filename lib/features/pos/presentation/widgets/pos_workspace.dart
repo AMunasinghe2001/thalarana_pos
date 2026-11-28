@@ -651,7 +651,9 @@ class PosWorkspace extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    item.modifiers.isNotEmpty
+                                    item.stockPriceBatches.length > 1
+                                        ? '${item.stockPriceBatches.first.remainingQuantity} left at this price · Next Rs. ${item.stockPriceBatches[1].sellingPrice.toStringAsFixed(2)}'
+                                        : item.modifiers.isNotEmpty
                                         ? '${item.isSoldOut
                                               ? 'Sold out'
                                               : item.stockQuantity == null
@@ -862,6 +864,7 @@ class PosWorkspace extends StatelessWidget {
                                           final lineId = CartCubit.lineKey(
                                             line.item.id,
                                             line.modifiers,
+                                            stockBatchId: line.stockBatchId,
                                           );
                                           return Padding(
                                             padding: const EdgeInsets.only(
@@ -955,6 +958,8 @@ class PosWorkspace extends StatelessWidget {
                                                 CartCubit.lineKey(
                                                   line.item.id,
                                                   line.modifiers,
+                                                  stockBatchId:
+                                                      line.stockBatchId,
                                                 ),
                                               ),
                                         icon: const Icon(
@@ -998,6 +1003,8 @@ class PosWorkspace extends StatelessWidget {
                                                 CartCubit.lineKey(
                                                   line.item.id,
                                                   line.modifiers,
+                                                  stockBatchId:
+                                                      line.stockBatchId,
                                                 ),
                                               ),
                                         icon: const Icon(

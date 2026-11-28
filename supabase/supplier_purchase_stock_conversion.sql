@@ -23,6 +23,8 @@ alter table public.supplier_purchase_items
   add column if not exists inner_units_per_purchase_unit integer;
 alter table public.supplier_purchase_items
   add column if not exists base_units_per_inner_unit integer;
+alter table public.supplier_purchase_items
+  add column if not exists selling_price numeric(10,2);
 
 create index if not exists supplier_purchase_items_item_idx
   on public.supplier_purchase_items(item_id);
@@ -49,6 +51,7 @@ declare
   v_inner_units integer;
   v_base_units_per_inner integer;
   v_stock integer;
+  v_selling_price numeric(10,2);
   v_total numeric(12,2) := 0;
   v_supplier uuid;
 begin
@@ -78,6 +81,10 @@ begin
     v_purchase_unit := lower(btrim(coalesce(v_line->>'purchase_unit','')));
     v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
     v_stock_units := (v_line->>'stock_units')::integer;
+    v_selling_price := case
+      when nullif(v_line->>'selling_price_cents','') is null then null
+      else ((v_line->>'selling_price_cents')::bigint)::numeric / 100
+    end;
     v_inner_unit := nullif(lower(btrim(coalesce(v_line->>'inner_unit',''))),'');
     v_inner_units := nullif(v_line->>'inner_units_per_purchase_unit','')::integer;
     v_base_units_per_inner := nullif(v_line->>'base_units_per_inner_unit','')::integer;
@@ -86,6 +93,9 @@ begin
       or v_purchase_unit not in ('unit','pack','case','carton','crate')
       or v_units_per_purchase <= 0 or v_units_per_purchase > 1000000
       or v_stock_units <= 0
+      or (v_selling_price is not null and (
+        v_selling_price < 0 or v_selling_price > 99999999.99
+      ))
       or v_stock_units::numeric <> v_quantity * v_units_per_purchase then
       raise exception 'Check each item, package conversion, quantity and cost';
     end if;
@@ -132,7 +142,7 @@ begin
     v_inner_units := nullif(v_line->>'inner_units_per_purchase_unit','')::integer;
     v_base_units_per_inner := nullif(v_line->>'base_units_per_inner_unit','')::integer;
 
-    select name, stock_quantity into v_item_name, v_stock
+    select name, stock_quantity, price into v_item_name, v_stock, v_selling_price
       from public.items where id = v_item_id for update;
     if not found then
       raise exception 'Inventory item not found or access denied';
@@ -140,21 +150,42 @@ begin
     if v_stock is null then
       raise exception 'Stock is not tracked for %', v_item_name;
     end if;
+    v_selling_price := coalesce(
+      case
+        when nullif(v_line->>'selling_price_cents','') is null then null
+        else ((v_line->>'selling_price_cents')::bigint)::numeric / 100
+      end,
+      v_selling_price
+    );
 
     insert into public.supplier_purchase_items
       (purchase_id, item_id, description, quantity, purchase_unit,
        units_per_purchase_unit, stock_units, unit_cost, subtotal,
-       inner_unit, inner_units_per_purchase_unit, base_units_per_inner_unit)
+       inner_unit, inner_units_per_purchase_unit, base_units_per_inner_unit,
+       selling_price)
     values
       (v_purchase, v_item_id, v_item_name, v_quantity, v_purchase_unit,
        v_units_per_purchase, v_stock_units, v_unit_cost,
        round(v_quantity * v_unit_cost, 2), v_inner_unit, v_inner_units,
-       v_base_units_per_inner);
+       v_base_units_per_inner, v_selling_price);
 
     update public.items
-      set stock_quantity = stock_quantity + v_stock_units
+      set stock_quantity = stock_quantity + v_stock_units,
+          price = case when stock_quantity = 0 then v_selling_price else price end
       where id = v_item_id and stock_quantity is not null;
     if not found then raise exception 'Stock update was denied'; end if;
+
+    -- The price-batch migration may be installed after this supplier
+    -- migration, so use a guarded dynamic insert. Once installed, every
+    -- received supplier quantity becomes its own printed-price FIFO batch.
+    if to_regclass('public.item_stock_price_batches') is not null then
+      execute $batch$
+        insert into public.item_stock_price_batches(
+          item_id, received_quantity, remaining_quantity, selling_price
+        ) values ($1, $2, $2, $3)
+      $batch$ using v_item_id, v_stock_units, v_selling_price;
+      perform public.refresh_item_fifo_price(v_item_id);
+    end if;
   end loop;
 
   return v_purchase;
@@ -200,6 +231,7 @@ begin
       'inner_unit', line.inner_unit,
       'inner_units_per_purchase_unit', line.inner_units_per_purchase_unit,
       'base_units_per_inner_unit', line.base_units_per_inner_unit,
+      'selling_price_cents', round(coalesce(line.selling_price, 0) * 100)::bigint,
       'unit_cost_cents', round(line.unit_cost * 100)::bigint,
       'subtotal_cents', round(line.subtotal * 100)::bigint
     ) order by line.id) from public.supplier_purchase_items line

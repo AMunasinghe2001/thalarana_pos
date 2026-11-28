@@ -239,6 +239,10 @@ void main() {
         await tester.tap(find.text(form));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        if (form == 'Add stock') {
+          expect(find.textContaining('Current selling price:'), findsOneWidget);
+          expect(find.text('New selling price (optional)'), findsOneWidget);
+        }
         final field = find
             .descendant(
               of: find.byType(AlertDialog),

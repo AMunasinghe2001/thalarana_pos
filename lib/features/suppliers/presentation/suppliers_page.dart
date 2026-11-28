@@ -1418,6 +1418,7 @@ class _PurchaseLineControllers {
   final key = UniqueKey();
   final quantity = TextEditingController(text: '1');
   final unitCost = TextEditingController();
+  final newSellingPrice = TextEditingController();
   final unitsPerPurchase = TextEditingController(text: '1');
   final unitsPerInnerPackage = TextEditingController(text: '1');
   MenuItem? item;
@@ -1427,6 +1428,7 @@ class _PurchaseLineControllers {
   void dispose() {
     quantity.dispose();
     unitCost.dispose();
+    newSellingPrice.dispose();
     unitsPerPurchase.dispose();
     unitsPerInnerPackage.dispose();
   }
@@ -1536,6 +1538,13 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
       final item = line.item;
       final quantity = double.tryParse(line.quantity.text.trim());
       final unitCost = double.tryParse(line.unitCost.text.trim());
+      final enteredSellingPrice = line.newSellingPrice.text.trim();
+      final sellingPrice = enteredSellingPrice.isEmpty
+          ? item?.price
+          : double.tryParse(enteredSellingPrice);
+      final validSellingPriceText =
+          enteredSellingPrice.isEmpty ||
+          RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(enteredSellingPrice);
       final unitsPerPurchase = _unitsPerPurchase(line);
       final stockUnits = _stockUnits(line);
       if (item == null ||
@@ -1546,10 +1555,15 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
           unitsPerPurchase <= 0 ||
           stockUnits == null ||
           unitCost == null ||
-          unitCost <= 0) {
+          unitCost <= 0 ||
+          sellingPrice == null ||
+          !sellingPrice.isFinite ||
+          sellingPrice < 0 ||
+          sellingPrice > 99999999.99 ||
+          !validSellingPriceText) {
         setState(
           () => _error =
-              'Select a tracked item and enter whole purchase quantities, units inside each purchase unit, and its cost.',
+              'Select a tracked item and enter valid quantities, cost, and a selling price with up to 2 decimals.',
         );
         return;
       }
@@ -1568,6 +1582,10 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
             : null,
         'stock_units': stockUnits,
         'unit_cost_cents': (unitCost * 100).round(),
+        // Always send the effective printed selling price. This lets the
+        // database create a deterministic FIFO price batch even when the
+        // optional field is left blank.
+        'selling_price_cents': (sellingPrice * 100).round(),
       });
     }
     if (_total <= 0) {
@@ -1639,6 +1657,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                             },
                             onSelected: (item) => setState(() {
                               _lines[i].item = item;
+                              _lines[i].newSellingPrice.clear();
                               _error = null;
                             }),
                             fieldViewBuilder:
@@ -1649,6 +1668,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                                       onChanged: (value) => setState(() {
                                         if (_lines[i].item?.name != value) {
                                           _lines[i].item = null;
+                                          _lines[i].newSellingPrice.clear();
                                         }
                                       }),
                                       onSubmitted: (_) => onSubmitted(),
@@ -1678,6 +1698,39 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                         ),
                       ],
                     ),
+                    if (_lines[i].item case final item?) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'Current selling price',
+                              ),
+                              child: Text(
+                                'Rs. ${item.price.toStringAsFixed(2)}',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: TextField(
+                              controller: _lines[i].newSellingPrice,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'New selling price Rs. (optional)',
+                                helperText:
+                                    'Leave blank to keep the current price for this stock.',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,

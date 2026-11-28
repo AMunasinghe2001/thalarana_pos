@@ -218,6 +218,7 @@ class InventoryPageState extends State<InventoryPage> {
     error: _error,
     onRefresh: _load,
     onNewItem: () => _open(_FormMode.item),
+    onEditItem: (item) => _open(_FormMode.item, item: item),
     onNewCategory: () => _open(_FormMode.category),
     onAddStock: (item) => _open(_FormMode.stock, item: item),
     onAdjustStock: _adjustStock,
@@ -522,7 +523,19 @@ class _InventoryFormState extends State<_InventoryForm> {
   @override
   void initState() {
     super.initState();
-    _name.text = widget.editingCategory?.name ?? '';
+    final existingItem = widget.mode == _FormMode.item ? widget.item : null;
+    _name.text = widget.editingCategory?.name ?? existingItem?.name ?? '';
+    if (existingItem != null) {
+      _price.text = existingItem.price.toStringAsFixed(2);
+      _partySurcharge.text = existingItem.partySurcharge.toStringAsFixed(2);
+      _category = existingItem.categoryId;
+      _trackStock =
+          existingItem.tracksStockDirectly || existingItem.usesSharedStock;
+      _useSharedStock = existingItem.usesSharedStock;
+      _stockSourceItemId = existingItem.stockSourceItemId;
+      _stockUnitsPerSale.text = existingItem.stockUnitsPerSale.toString();
+      if (!existingItem.tracksStockDirectly) _quantity.text = '0';
+    }
     _iconKey = CategoryIcons.resolve(widget.editingCategory?.iconKey).key;
   }
 
@@ -557,23 +570,50 @@ class _InventoryFormState extends State<_InventoryForm> {
             );
           }
         case _FormMode.item:
-          await widget.repository.createItem(
-            name: _name.text,
-            categoryId: _category!,
-            price: double.parse(_price.text.trim()),
-            partySurcharge: double.parse(_partySurcharge.text.trim()),
-            stock: _trackStock && !_useSharedStock
-                ? int.parse(_quantity.text.trim())
-                : null,
-            stockSourceItemId: _useSharedStock ? _stockSourceItemId : null,
-            stockUnitsPerSale: _useSharedStock
-                ? int.parse(_stockUnitsPerSale.text.trim())
-                : 1,
-          );
+          final existingItem = widget.item;
+          final stock = _useSharedStock || !_trackStock
+              ? null
+              : existingItem?.tracksStockDirectly == true
+              ? existingItem!.stockQuantity
+              : int.parse(_quantity.text.trim());
+          if (existingItem == null) {
+            await widget.repository.createItem(
+              name: _name.text,
+              categoryId: _category!,
+              price: double.parse(_price.text.trim()),
+              partySurcharge: double.parse(_partySurcharge.text.trim()),
+              stock: stock,
+              stockSourceItemId: _useSharedStock ? _stockSourceItemId : null,
+              stockUnitsPerSale: _useSharedStock
+                  ? int.parse(_stockUnitsPerSale.text.trim())
+                  : 1,
+            );
+          } else {
+            await widget.repository.updateItem(
+              itemId: existingItem.id,
+              name: _name.text,
+              categoryId: _category!,
+              price: double.parse(_price.text.trim()),
+              partySurcharge: double.parse(_partySurcharge.text.trim()),
+              stock: stock,
+              stockSourceItemId: _useSharedStock ? _stockSourceItemId : null,
+              stockUnitsPerSale: _useSharedStock
+                  ? int.parse(_stockUnitsPerSale.text.trim())
+                  : 1,
+            );
+          }
         case _FormMode.stock:
+          final enteredPrice = _price.text.trim();
+          final parsedPrice = enteredPrice.isEmpty
+              ? null
+              : double.parse(enteredPrice);
           await widget.repository.addStock(
             widget.item!.id,
             int.parse(_quantity.text.trim()),
+            newSellingPrice:
+                parsedPrice != null && parsedPrice != widget.item!.price
+                ? parsedPrice
+                : null,
           );
       }
       widget.onSaved();
@@ -608,6 +648,12 @@ class _InventoryFormState extends State<_InventoryForm> {
   Widget build(BuildContext context) {
     final stock = widget.mode == _FormMode.stock;
     final item = widget.mode == _FormMode.item;
+    final editingItem = item && widget.item != null;
+    final needsOpeningStock =
+        item &&
+        _trackStock &&
+        !_useSharedStock &&
+        (!editingItem || widget.item?.tracksStockDirectly != true);
     return PopScope(
       canPop: true,
       child: AlertDialog(
@@ -615,7 +661,9 @@ class _InventoryFormState extends State<_InventoryForm> {
           stock
               ? 'Add stock · ${widget.item!.name}'
               : item
-              ? 'New menu item'
+              ? editingItem
+                    ? 'Edit item · ${widget.item!.name}'
+                    : 'New menu item'
               : widget.editingCategory != null
               ? 'Edit category icon'
               : 'New category',
@@ -839,7 +887,11 @@ class _InventoryFormState extends State<_InventoryForm> {
                         label: 'Base stock item',
                         hint: 'Select the single-unit inventory item',
                         options: widget.inventoryItems
-                            .where((candidate) => candidate.tracksStockDirectly)
+                            .where(
+                              (candidate) =>
+                                  candidate.tracksStockDirectly &&
+                                  candidate.id != widget.item?.id,
+                            )
                             .map(
                               (candidate) => PosSelectOption(
                                 candidate.id,
@@ -882,13 +934,53 @@ class _InventoryFormState extends State<_InventoryForm> {
                     Text(
                       'Current stock: ${widget.item!.stockQuantity ?? 'Not tracked'}',
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Current selling price: Rs. ${widget.item!.price.toStringAsFixed(2)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                     const SizedBox(height: 12),
                     Text(
-                      'This quantity is added to the current stock. Sales deduct from this tracked quantity.',
+                      'This quantity is added to the current stock. Enter a new selling price only when it must change.',
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _price,
+                      enabled: !_saving,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'New selling price (optional)',
+                        helperText: 'Leave blank to keep the current price.',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) return null;
+                        final amount = double.tryParse(text);
+                        return amount == null ||
+                                !amount.isFinite ||
+                                amount < 0 ||
+                                amount > 99999999.99 ||
+                                !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
+                            ? 'Enter a valid price with up to 2 decimals'
+                            : null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
                   ],
-                  if (stock || (item && _trackStock && !_useSharedStock))
+                  if (editingItem && widget.item!.tracksStockDirectly) ...[
+                    Text(
+                      'Current stock: ${widget.item!.stockQuantity}. Use Add stock or Adjust to change this quantity.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF99A69B),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (stock || needsOpeningStock)
                     TextFormField(
                       controller: _quantity,
                       enabled: !_saving,

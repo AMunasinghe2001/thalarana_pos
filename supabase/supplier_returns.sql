@@ -13,6 +13,8 @@ alter table public.supplier_purchase_items
   add column if not exists inner_units_per_purchase_unit integer;
 alter table public.supplier_purchase_items
   add column if not exists base_units_per_inner_unit integer;
+alter table public.supplier_purchase_items
+  add column if not exists selling_price numeric(10,2);
 
 create table if not exists public.supplier_returns (
   id uuid primary key default gen_random_uuid(),
@@ -741,6 +743,7 @@ begin
       'inner_unit', line.inner_unit,
       'inner_units_per_purchase_unit', line.inner_units_per_purchase_unit,
       'base_units_per_inner_unit', line.base_units_per_inner_unit,
+      'selling_price_cents', round(coalesce(line.selling_price, 0) * 100)::bigint,
       'returned_quantity', coalesce(returned.quantity,0),
       'returnable_quantity', greatest(line.quantity - coalesce(returned.quantity,0),0),
       'returned_stock_units', coalesce(returned.stock_units,0),

@@ -147,4 +147,31 @@ void main() {
     expect(cart.add(packet), isFalse);
     await cart.close();
   });
+
+  test('FIFO printed-price batches split one item into cart lines', () async {
+    const drink = MenuItem(
+      id: 'cola',
+      categoryId: 'drinks',
+      name: 'Cola',
+      price: 200,
+      stockQuantity: 5,
+      stockPriceBatches: [
+        StockPriceBatch(id: 'old', sellingPrice: 200, remainingQuantity: 2),
+        StockPriceBatch(id: 'new', sellingPrice: 220, remainingQuantity: 3),
+      ],
+    );
+    final cart = CartCubit();
+
+    expect(cart.add(drink), isTrue);
+    expect(cart.add(drink), isTrue);
+    expect(cart.add(drink), isTrue);
+
+    expect(cart.state.lines.length, 2);
+    expect(cart.state.lines['cola@old']?.quantity, 2);
+    expect(cart.state.lines['cola@old']?.unitCents, 20000);
+    expect(cart.state.lines['cola@new']?.quantity, 1);
+    expect(cart.state.lines['cola@new']?.unitCents, 22000);
+    expect(cart.state.totalCents, 62000);
+    await cart.close();
+  });
 }

@@ -81,6 +81,11 @@ void main() {
 
       await tester.tap(find.text('Bottled Water 1L'));
       await tester.pumpAndSettle();
+      expect(find.text('Rs. 200.00'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'New selling price Rs. (optional)'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Single units'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Case').last);
@@ -100,6 +105,10 @@ void main() {
         find.widgetWithText(TextField, 'Cost per purchase unit Rs.'),
         '4200',
       );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'New selling price Rs. (optional)'),
+        '220',
+      );
       await tester.pump();
       expect(find.text('Stock to add · 600 individual items'), findsOneWidget);
       expect(
@@ -114,6 +123,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saved, isNotNull);
+      final draft = saved as dynamic;
+      expect(draft.lines.single['selling_price_cents'], 22000);
       expect(find.text('Record supplier purchase'), findsNothing);
     },
   );

@@ -54,6 +54,7 @@ class MenuRepository {
           .eq('is_available', true)
           .order('sort_order')
           .order('name'),
+      _fetchPriceBatches(),
     ]);
     final categoryRows = (values[0] as List)
         .map((row) => Map<String, dynamic>.from(row as Map))
@@ -64,15 +65,23 @@ class MenuRepository {
     final modifierRows = (values[2] as List)
         .map((row) => Map<String, dynamic>.from(row as Map))
         .toList(growable: false);
+    final batchRows = (values[3] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList(growable: false);
     final modifiersByItem = <String, List<Map<String, dynamic>>>{};
     for (final row in modifierRows) {
       modifiersByItem.putIfAbsent(row['item_id'] as String, () => []).add(row);
+    }
+    final batchesByItem = <String, List<Map<String, dynamic>>>{};
+    for (final row in batchRows) {
+      batchesByItem.putIfAbsent(row['item_id'] as String, () => []).add(row);
     }
     final serializedItems = itemRows
         .map(
           (row) => {
             ...row,
             'modifiers': modifiersByItem[row['id']] ?? const [],
+            'stock_price_batches': batchesByItem[row['id']] ?? const [],
           },
         )
         .toList(growable: false);
@@ -120,23 +129,34 @@ class MenuRepository {
           )
           .eq('is_available', true)
           .order('name');
-      final modifierRows = await _client
-          .from('item_modifiers')
-          .select('id,item_id,name,price,is_available')
-          .eq('is_available', true)
-          .order('sort_order')
-          .order('name');
+      final related = await Future.wait<dynamic>([
+        _client
+            .from('item_modifiers')
+            .select('id,item_id,name,price,is_available')
+            .eq('is_available', true)
+            .order('sort_order')
+            .order('name'),
+        _fetchPriceBatches(),
+      ]);
+      final modifierRows = related[0] as List;
+      final batchRows = related[1] as List;
       final modifiersByItem = <String, List<Map<String, dynamic>>>{};
       for (final row in modifierRows) {
         modifiersByItem
             .putIfAbsent(row['item_id'] as String, () => [])
             .add(Map<String, dynamic>.from(row));
       }
+      final batchesByItem = <String, List<Map<String, dynamic>>>{};
+      for (final raw in batchRows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        batchesByItem.putIfAbsent(row['item_id'] as String, () => []).add(row);
+      }
       final serialized = rows
           .map(
             (row) => {
               ...Map<String, dynamic>.from(row),
               'modifiers': modifiersByItem[row['id']] ?? const [],
+              'stock_price_batches': batchesByItem[row['id']] ?? const [],
             },
           )
           .toList(growable: false);
@@ -174,9 +194,24 @@ class MenuRepository {
           stockSourceName: item.stockSourceName,
           stockUnitsPerSale: item.stockUnitsPerSale,
           sourceStockQuantity: item.sourceStockQuantity,
+          stockPriceBatches: item.stockPriceBatches,
           isAvailable: item.isAvailable,
           modifiers: List.unmodifiable(modifiers),
         );
       })
       .toList(growable: false);
+
+  Future<List<dynamic>> _fetchPriceBatches() async {
+    try {
+      return await _client
+          .from('item_stock_price_batches')
+          .select('id,item_id,selling_price,remaining_quantity,received_at')
+          .gt('remaining_quantity', 0)
+          .order('received_at')
+          .order('id');
+    } on PostgrestException catch (error) {
+      if (error.code == '42P01' || error.code == 'PGRST205') return const [];
+      rethrow;
+    }
+  }
 }

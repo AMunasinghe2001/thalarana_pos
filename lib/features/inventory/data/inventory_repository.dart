@@ -95,6 +95,39 @@ class InventoryRepository {
     AppDataSync.changed({AppDataArea.menu});
   }
 
+  Future<void> updateItem({
+    required String itemId,
+    required String name,
+    required String categoryId,
+    required double price,
+    required double partySurcharge,
+    required int? stock,
+    required String? stockSourceItemId,
+    required int stockUnitsPerSale,
+  }) async {
+    final rows = await client
+        .from('items')
+        .update({
+          'name': name.trim(),
+          'category_id': categoryId,
+          'price': price,
+          'party_surcharge': partySurcharge,
+          'stock_quantity': stock,
+          'stock_source_item_id': stockSourceItemId,
+          'stock_units_per_sale': stockUnitsPerSale,
+        })
+        .eq('id', itemId)
+        .select('id');
+    if (rows.length != 1) {
+      throw const PostgrestException(
+        message:
+            'Item was not updated. It may no longer exist or UPDATE access is denied.',
+        code: 'POS_ITEM_NOT_UPDATED',
+      );
+    }
+    AppDataSync.changed({AppDataArea.menu});
+  }
+
   Future<void> setPartySurcharge(String itemId, double amount) async {
     try {
       await client.rpc(
@@ -120,11 +153,24 @@ class InventoryRepository {
     AppDataSync.changed({AppDataArea.menu});
   }
 
-  Future<int> addStock(String itemId, int quantity) async {
-    final result = await client.rpc(
-      'add_item_stock',
-      params: {'p_item_id': itemId, 'p_quantity': quantity},
-    );
+  Future<int> addStock(
+    String itemId,
+    int quantity, {
+    double? newSellingPrice,
+  }) async {
+    final result = newSellingPrice == null
+        ? await client.rpc(
+            'add_item_stock',
+            params: {'p_item_id': itemId, 'p_quantity': quantity},
+          )
+        : await client.rpc(
+            'add_item_stock_with_price',
+            params: {
+              'p_item_id': itemId,
+              'p_quantity': quantity,
+              'p_new_price': newSellingPrice,
+            },
+          );
     AppDataSync.changed({AppDataArea.menu});
     return (result as num).toInt();
   }

@@ -28,6 +28,7 @@ class PastOrder {
 class PastOrderLine {
   PastOrderLine.fromJson(Map<String, dynamic> row)
     : itemId = row['item_id'] as String?,
+      stockBatchId = row['stock_batch_id'] as String?,
       name = row['name'] as String,
       quantity = (row['quantity'] as num).toInt(),
       unitCents = (row['unit_price_cents'] as num).toInt(),
@@ -40,6 +41,7 @@ class PastOrderLine {
       );
   final String name;
   final String? itemId;
+  final String? stockBatchId;
   final int quantity, unitCents, subtotalCents;
   final bool nameIsSnapshot;
   final List<ReceiptModifier> modifiers;

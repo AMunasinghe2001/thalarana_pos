@@ -160,6 +160,8 @@ class PendingOfflineOrder {
         .map(
           (line) => {
             'item_id': line['item_id'],
+            if (line['stock_batch_id'] != null)
+              'stock_batch_id': line['stock_batch_id'],
             'quantity': line['quantity'],
             'unit_price':
                 ((line['base_unit_price_cents'] ?? line['unit_price_cents'])

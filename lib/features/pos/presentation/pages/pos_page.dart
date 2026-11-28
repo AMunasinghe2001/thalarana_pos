@@ -180,10 +180,20 @@ class _PosPageState extends State<PosPage> {
   ) {
     final byId = {for (final item in source) item.id: item};
     final deductions = <String, int>{};
+    final batchDeductions = <String, int>{};
     for (final order in queued) {
       for (final line in order.items) {
         final id = line['item_id'] as String;
         final item = byId[id];
+        final stockBatchId = line['stock_batch_id'] as String?;
+        if (stockBatchId != null) {
+          final quantity = (line['quantity'] as num).toInt();
+          batchDeductions.update(
+            stockBatchId,
+            (value) => value + quantity,
+            ifAbsent: () => quantity,
+          );
+        }
         final sourceId = item?.effectiveStockSourceId;
         if (item == null || sourceId == null) continue;
         final required =
@@ -205,6 +215,20 @@ class _PosPageState extends State<PosPage> {
               ((item.availableBaseStock ?? 0) - deductions[sourceId]!)
                   .clamp(0, 1 << 30)
                   .toInt();
+          final remainingBatches = item.stockPriceBatches
+              .map(
+                (batch) => StockPriceBatch(
+                  id: batch.id,
+                  sellingPrice: batch.sellingPrice,
+                  remainingQuantity:
+                      (batch.remainingQuantity -
+                              (batchDeductions[batch.id] ?? 0))
+                          .clamp(0, 1 << 30)
+                          .toInt(),
+                ),
+              )
+              .where((batch) => batch.remainingQuantity > 0)
+              .toList(growable: false);
           return MenuItem(
             id: item.id,
             categoryId: item.categoryId,
@@ -216,6 +240,7 @@ class _PosPageState extends State<PosPage> {
             stockSourceName: item.stockSourceName,
             stockUnitsPerSale: item.stockUnitsPerSale,
             sourceStockQuantity: item.usesSharedStock ? remainingBase : null,
+            stockPriceBatches: remainingBatches,
             isAvailable: item.isAvailable,
             modifiers: item.modifiers,
           );
@@ -291,7 +316,8 @@ class _PosPageState extends State<PosPage> {
               (line) => CheckoutLine(
                 itemId: line.item.id,
                 quantity: line.quantity,
-                unitPrice: line.item.price,
+                unitPrice: line.unitCents / 100,
+                stockBatchId: line.stockBatchId,
                 partySurcharge: line.item.partySurcharge,
                 modifiers: line.modifiers,
               ).toJson(),
@@ -623,10 +649,20 @@ class _PosPageState extends State<PosPage> {
           ),
         );
       }
-      lines[CartCubit.lineKey(item.id, modifiers)] = CartLine(
+      final stockBatchId = saved['stock_batch_id'] as String?;
+      final savedUnitPrice = (saved['unit_price'] as num?)?.toDouble();
+      lines[CartCubit.lineKey(
+        item.id,
+        modifiers,
+        stockBatchId: stockBatchId,
+      )] = CartLine(
         item: item,
         quantity: (saved['quantity'] as num).toInt(),
         modifiers: modifiers,
+        stockBatchId: stockBatchId,
+        baseUnitCents: savedUnitPrice == null
+            ? null
+            : (savedUnitPrice * 100).round(),
       );
     }
     _cartCubit.loadUnpaid(
@@ -761,7 +797,8 @@ class _PosPageState extends State<PosPage> {
             (v) => CheckoutLine(
               itemId: v.item.id,
               quantity: v.quantity,
-              unitPrice: v.item.price,
+              unitPrice: v.unitCents / 100,
+              stockBatchId: v.stockBatchId,
               partySurcharge: v.item.partySurcharge,
               modifiers: v.modifiers,
             ),
@@ -806,6 +843,8 @@ class _PosPageState extends State<PosPage> {
                 .map(
                   (line) => {
                     'item_id': line.item.id,
+                    if (line.stockBatchId != null)
+                      'stock_batch_id': line.stockBatchId,
                     'name': line.item.name,
                     'quantity': line.quantity,
                     'unit_price_cents': line.unitCentsFor(orderType),

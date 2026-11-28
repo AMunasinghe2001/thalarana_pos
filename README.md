@@ -142,6 +142,23 @@ check order history after a network timeout before retrying a sale.
    subsequent stock receipts must be positive whole numbers.
 5. Return to POS; categories/menu/stock refresh automatically.
 
+For packaged goods with a printed selling price, apply
+`supabase/stock_price_batches.sql` after the checkout, modifiers, party-price,
+cash-tender, correction/void, and shared-stock migrations. Existing tracked
+stock is retained as the oldest price batch. Each later **Add stock** receipt
+can carry a new printed selling price. POS sells the oldest batch first and
+automatically splits a bill into separate old-price and new-price lines when a
+quantity crosses the batch boundary. Voids and receipt corrections restore the
+original price-batch quantities.
+
+Supplier purchases use the same FIFO pricing. In **Record supplier purchase**,
+selecting a tracked item shows its current selling price. Leave **New selling
+price** blank to receive that stock at the current printed price, or enter the
+new printed price for the received case/carton quantity. Apply the latest
+`supabase/supplier_purchase_stock_conversion.sql` and then
+`supabase/supplier_returns.sql` after `supabase/stock_price_batches.sql` so
+supplier receipts also create price batches.
+
 For tracked beverages/cigarettes, use the orange loss icon beside **Add stock**
 to record damaged, expired, lost/missing, or other stock. Enter a positive
 quantity and optionally add a note. Untracked items do not show this control,

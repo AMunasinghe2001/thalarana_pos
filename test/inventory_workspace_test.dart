@@ -17,6 +17,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         MenuItem? selected;
+        MenuItem? edited;
         await tester.pumpWidget(
           MaterialApp(
             home: InventoryWorkspace(
@@ -51,6 +52,7 @@ void main() {
               onNewItem: () {},
               onNewCategory: () {},
               onAddStock: (item) => selected = item,
+              onEditItem: (item) => edited = item,
             ),
           ),
         );
@@ -67,6 +69,8 @@ void main() {
           matching: find.byType(FilledButton),
         );
         expect(tester.widget<FilledButton>(riceButton).onPressed, isNull);
+        await tester.tap(find.byTooltip('Edit item').first);
+        expect(edited?.id, 'rice');
         expect(tester.takeException(), isNull);
         final filter = find.widgetWithText(ChoiceChip, 'Low stock');
         await tester.ensureVisible(filter);

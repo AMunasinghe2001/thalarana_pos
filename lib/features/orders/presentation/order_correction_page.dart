@@ -95,6 +95,11 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
       } else {
         final byId = {for (final item in items) item.id: item};
         final lines = <String, CartLine>{};
+        final type =
+            OrderType.values
+                .where((value) => value.name == widget.receipt.order.type)
+                .firstOrNull ??
+            OrderType.takeaway;
         for (final line in widget.receipt.lines) {
           final id = line.itemId;
           if (id == null) continue;
@@ -124,17 +129,23 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
               quantity: line.effectiveModifierQuantity(m),
             );
           }).toList();
-          lines[CartCubit.lineKey(id, modifiers)] = CartLine(
+          final baseUnitCents =
+              line.unitCents -
+              (type == OrderType.party
+                  ? (item.partySurcharge * 100).round()
+                  : 0);
+          lines[CartCubit.lineKey(
+            id,
+            modifiers,
+            stockBatchId: line.stockBatchId,
+          )] = CartLine(
             item: item,
             quantity: line.quantity,
             modifiers: modifiers,
+            stockBatchId: line.stockBatchId,
+            baseUnitCents: baseUnitCents,
           );
         }
-        final type =
-            OrderType.values
-                .where((value) => value.name == widget.receipt.order.type)
-                .firstOrNull ??
-            OrderType.takeaway;
         _cart.loadCorrection(
           lines,
           orderType: type,
@@ -295,11 +306,23 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
   ) {
     final expected = {
       for (final line in cart.lines.values)
-        CartCubit.lineKey(line.item.id, line.modifiers): cart.lines.values
+        CartCubit.lineKey(
+          line.item.id,
+          line.modifiers,
+          stockBatchId: line.stockBatchId,
+        ): cart.lines.values
             .where(
               (other) =>
-                  CartCubit.lineKey(other.item.id, other.modifiers) ==
-                  CartCubit.lineKey(line.item.id, line.modifiers),
+                  CartCubit.lineKey(
+                    other.item.id,
+                    other.modifiers,
+                    stockBatchId: other.stockBatchId,
+                  ) ==
+                  CartCubit.lineKey(
+                    line.item.id,
+                    line.modifiers,
+                    stockBatchId: line.stockBatchId,
+                  ),
             )
             .fold<int>(0, (sum, other) => sum + other.quantity),
     };
@@ -312,9 +335,12 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
               .map((modifier) => '${modifier.id}:${modifier.quantity}')
               .toList()
             ..sort();
-      final key = modifierKey.isEmpty
+      final itemKey = line.stockBatchId == null
           ? line.itemId!
-          : '${line.itemId}|${modifierKey.join(',')}';
+          : '${line.itemId}@${line.stockBatchId}';
+      final key = modifierKey.isEmpty
+          ? itemKey
+          : '$itemKey|${modifierKey.join(',')}';
       actual.update(
         key,
         (quantity) => quantity + line.quantity,
@@ -425,7 +451,8 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
               (line) => CheckoutLine(
                 itemId: line.item.id,
                 quantity: line.quantity,
-                unitPrice: line.item.price,
+                unitPrice: line.unitCents / 100,
+                stockBatchId: line.stockBatchId,
                 partySurcharge: line.item.partySurcharge,
                 modifiers: line.modifiers,
               ),
