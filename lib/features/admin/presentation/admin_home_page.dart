@@ -19,6 +19,8 @@ import '../../suppliers/data/supplier_repository.dart';
 import '../../suppliers/presentation/suppliers_page.dart';
 import '../../accounts/presentation/cash_drawer_page.dart';
 import '../../printer/presentation/receipt_design_page.dart';
+import 'admin_profile_page.dart';
+import '../data/admin_profile_repository.dart';
 
 /// Opened through the POS PIN gate; leaving for POS ends the admin visit.
 class AdminHomePage extends StatefulWidget {
@@ -67,6 +69,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _audit = false, _auditOpened = false;
   bool _cashDrawer = false, _cashDrawerOpened = false;
   bool _receiptDesign = false, _receiptDesignOpened = false;
+  bool _profile = false, _profileOpened = false;
   bool _auditStockOnly = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
   final _historyKey = GlobalKey<OrderHistoryPageState>();
@@ -74,6 +77,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   final _auditKey = GlobalKey<AuditLogPageState>();
   final _cashDrawerKey = GlobalKey<CashDrawerPageState>();
   final _receiptDesignKey = GlobalKey<ReceiptDesignPageState>();
+  final _profileKey = GlobalKey<AdminProfilePageState>();
   final _financeCategoriesKey = GlobalKey<FinanceCategoriesPageState>();
   @override
   void initState() {
@@ -89,6 +93,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_audit &&
           !_cashDrawer &&
           !_receiptDesign &&
+          !_profile &&
           !_financeCategories,
       canPoll: () =>
           mounted &&
@@ -100,6 +105,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_audit &&
           !_cashDrawer &&
           !_receiptDesign &&
+          !_profile &&
           !_financeCategories,
     );
     _finance = widget.initialFinance;
@@ -192,6 +198,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _audit = true;
       _cashDrawer = false;
       _receiptDesign = false;
+      _profile = false;
       _auditOpened = true;
       _auditStockOnly = stockOnly;
     });
@@ -212,6 +219,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Cash drawer'
       : _receiptDesign
       ? label == 'Receipt design'
+      : _profile
+      ? label == 'Business Profile & Reports'
       : _finance
       ? label == 'Income & Expenses' ||
             (_financeCategories && label == 'Manage categories')
@@ -233,6 +242,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ('Audit log', Icons.fact_check_outlined, null),
       ('Cash drawer', Icons.point_of_sale_outlined, null),
       ('Receipt design', Icons.receipt_long_outlined, null),
+      ('Business Profile & Reports', Icons.manage_accounts_outlined, null),
     ];
     final buttons = entries
         .map(
@@ -273,7 +283,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _suppliers ||
                       _audit ||
                       _cashDrawer ||
-                      _receiptDesign;
+                      _receiptDesign ||
+                      _profile;
                   setState(() {
                     _finance = false;
                     _financeCategories = false;
@@ -283,6 +294,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _profile = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Income & Expenses' &&
@@ -295,7 +307,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       _suppliers ||
                       _audit ||
                       _cashDrawer ||
-                      _receiptDesign;
+                      _receiptDesign ||
+                      _profile;
                   setState(() {
                     _finance = true;
                     _financeCategories = false;
@@ -305,6 +318,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _profile = false;
                   });
                   if (wasElsewhere) _load();
                 } else if (entry.$1 == 'Order History' && entry.$3 == null) {
@@ -316,6 +330,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _profile = false;
                     _history = true;
                     _historyOpened = true;
                   });
@@ -329,6 +344,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _profile = false;
                     _inventory = true;
                     _inventoryOpened = true;
                   });
@@ -342,6 +358,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _profile = false;
                     _suppliers = true;
                     _suppliersOpened = true;
                   });
@@ -356,6 +373,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _profile = false;
                   });
                   _financeCategoriesKey.currentState?.refresh();
                 } else if (entry.$1 == 'Audit log') {
@@ -382,8 +400,23 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = true;
+                    _profile = false;
                     _receiptDesignOpened = true;
                   });
+                } else if (entry.$1 == 'Business Profile & Reports') {
+                  setState(() {
+                    _finance = false;
+                    _financeCategories = false;
+                    _history = false;
+                    _inventory = false;
+                    _suppliers = false;
+                    _audit = false;
+                    _cashDrawer = false;
+                    _receiptDesign = false;
+                    _profile = true;
+                    _profileOpened = true;
+                  });
+                  _profileKey.currentState?.refresh();
                 } else {
                   _open(entry.$3!);
                 }
@@ -430,7 +463,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   ],
                   Expanded(
                     child: Text(
-                      _receiptDesign
+                      _profile
+                          ? 'ADMIN · PROFILE & REPORTS'
+                          : _receiptDesign
                           ? 'ADMIN · RECEIPT DESIGN'
                           : _suppliers
                           ? 'ADMIN · SUPPLIERS'
@@ -457,7 +492,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ),
               actions: [
                 IconButton(
-                  tooltip: _cashDrawer
+                  tooltip: _profile
+                      ? 'Reload profile'
+                      : _cashDrawer
                       ? 'Refresh cash drawer'
                       : _receiptDesign
                       ? 'Reload receipt design'
@@ -474,7 +511,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       : _finance
                       ? 'Refresh entries'
                       : 'Refresh dashboard',
-                  onPressed: _cashDrawer
+                  onPressed: _profile
+                      ? () => _profileKey.currentState?.refresh()
+                      : _cashDrawer
                       ? () => _cashDrawerKey.currentState?.refresh()
                       : _receiptDesign
                       ? () => _receiptDesignKey.currentState?.refresh()
@@ -556,6 +595,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   child: IndexedStack(
                     index: _financeCategories
                         ? 4
+                        : _profile
+                        ? 8
                         : _receiptDesign
                         ? 7
                         : _inventory
@@ -719,6 +760,13 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       if (_receiptDesignOpened)
                         ReceiptDesignPage(
                           key: _receiptDesignKey,
+                          navigation: wide ? null : _navigation(compact: true),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      if (_profileOpened)
+                        AdminProfilePage(
+                          key: _profileKey,
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else
