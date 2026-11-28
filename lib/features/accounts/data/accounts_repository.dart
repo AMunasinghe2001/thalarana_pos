@@ -67,16 +67,29 @@ class AccountsRepository {
   }
 
   Future<BusinessReport> fetch(ReportRange range) async {
-    final data = await client.rpc(
-      'get_business_report',
-      params: {
-        'p_start': BusinessDate.iso(range.start),
-        'p_end': BusinessDate.iso(range.end),
-        'p_bucket': range.bucket,
-      },
-    );
+    dynamic data;
+    try {
+      data = await _fetchReport(range, range.bucket);
+    } on PostgrestException catch (error) {
+      // Older installations only accepted day/month. Keep Today's dashboard
+      // usable until the hourly report migration has been applied.
+      if (range.bucket != 'hour' ||
+          !error.message.contains('Choose a valid report period')) {
+        rethrow;
+      }
+      data = await _fetchReport(range, 'day');
+    }
     return BusinessReport.fromJson(data as Map<String, dynamic>);
   }
+
+  Future<dynamic> _fetchReport(ReportRange range, String bucket) => client.rpc(
+    'get_business_report',
+    params: {
+      'p_start': BusinessDate.iso(range.start),
+      'p_end': BusinessDate.iso(range.end),
+      'p_bucket': bucket,
+    },
+  );
 
   Future<List<ProductSales>> fetchTopProducts(ReportRange range) async {
     final rows = await client.rpc(

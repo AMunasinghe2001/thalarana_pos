@@ -27,6 +27,12 @@ BusinessReport sample({int sales = 125000, bool empty = false}) =>
               {'label': 'cash', 'count': 5, 'amount_cents': 75000},
               {'label': 'card', 'count': 3, 'amount_cents': 50000},
             ],
+      'expenses': empty
+          ? []
+          : [
+              {'label': 'Rent', 'count': 1, 'amount_cents': 30000},
+              {'label': 'Electricity', 'count': 2, 'amount_cents': 10000},
+            ],
       'trend': empty
           ? []
           : [
@@ -76,13 +82,25 @@ void main() {
     expect(find.text('Rs. 1250.00'), findsNWidgets(2));
     expect(find.text('Rs. 900.00'), findsOneWidget);
     expect(find.text('Sales & orders overview'), findsOneWidget);
+    await tester.ensureVisible(find.text('Highest expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rent'), findsOneWidget);
+    expect(find.text('Electricity'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Rent')).dy,
+      lessThan(tester.getTopLeft(find.text('Electricity')).dy),
+    );
     expect(ranges.last.start, BusinessDate.today());
+    await tester.ensureVisible(find.text('This month'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('This month'));
     await tester.pumpAndSettle();
     expect(
       ranges.last.start,
       DateTime.utc(BusinessDate.today().year, BusinessDate.today().month),
     );
+    await tester.ensureVisible(find.text('Today'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
     expect(ranges.last.start, BusinessDate.today());

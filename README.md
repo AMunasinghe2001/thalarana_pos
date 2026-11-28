@@ -547,11 +547,16 @@ hover to inspect an actual bucket, use previous/next point buttons for precise
 selection, or open View full details for a larger scrollable view. Monthly
 buckets display month/year rather than presenting monthly totals as one day's sales.
 
-Existing installations must run `supabase/business_report_order_trend.sql` in
-Supabase SQL Editor once to add per-bucket `order_count` to get_business_report.
-Fresh installations of `business_accounts.sql` already include the update.
-The upgrade only replaces the report function, preserves SECURITY INVOKER/RLS
-and existing data, and can be rerun. Until the RPC supplies counts, the UI marks
+Existing and fresh installations must run
+`supabase/business_report_hourly_trend.sql` in Supabase SQL Editor **after**
+`business_accounts.sql` and `business_report_order_trend.sql`. This final
+migration adds per-bucket `order_count` and enables the `hour` bucket used by
+Today. Running either older report script afterwards overwrites the RPC with a
+day/month-only definition, so rerun the hourly migration last. The upgrade only
+replaces the report function, preserves SECURITY INVOKER/RLS and existing data,
+and can be rerun. The app retries Today using a daily bucket for compatibility
+with an older RPC, but the hourly migration is required for the full intraday
+chart. Until the RPC supplies counts, the UI marks
 order timeline values unavailable; it never invents zero counts or derives
 daily counts from the overall total. No remote migration was run by the agent.
 Shared Today/week/month/year, previous/next period, Choose day/week/month/year and

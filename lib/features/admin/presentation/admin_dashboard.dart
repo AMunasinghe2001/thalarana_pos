@@ -94,6 +94,8 @@ class AdminDashboard extends StatelessWidget {
           const SizedBox(height: 18),
           _topProducts(),
           const SizedBox(height: 18),
+          _topExpenses(),
+          const SizedBox(height: 18),
           Wrap(
             spacing: 14,
             runSpacing: 14,
@@ -234,6 +236,37 @@ class AdminDashboard extends StatelessWidget {
       Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
     ],
   );
+
+  Widget _topExpenses() => DashboardPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Highest expenses',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'Expense categories ranked by total spent in the selected period',
+          style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+        ),
+        const SizedBox(height: 18),
+        if (report.expenses.isEmpty)
+          const Text(
+            'No recorded expenses in this period.',
+            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          )
+        else
+          for (var i = 0; i < report.expenses.length; i++)
+            _ExpenseRankRow(
+              rank: i + 1,
+              expense: report.expenses[i],
+              total: report.expense,
+            ),
+      ],
+    ),
+  );
+
   Widget _payments() => DashboardPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -403,6 +436,94 @@ class AdminDashboard extends StatelessWidget {
     'party' => 'Party',
     _ => 'Other',
   };
+}
+
+class _ExpenseRankRow extends StatelessWidget {
+  const _ExpenseRankRow({
+    required this.rank,
+    required this.expense,
+    required this.total,
+  });
+
+  final int rank, total;
+  final ReportBreakdown expense;
+
+  @override
+  Widget build(BuildContext context) {
+    final share = total <= 0
+        ? 0.0
+        : (expense.amountCents / total).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28,
+            child: Text(
+              rank.toString().padLeft(2, '0'),
+              style: TextStyle(
+                color: rank == 1
+                    ? AdminDashboard.orange
+                    : const Color(0xFF99A69B),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 5,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        expense.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${expense.count} ${expense.count == 1 ? 'entry' : 'entries'} · ${(share * 100).toStringAsFixed(1)}%',
+                      style: const TextStyle(
+                        color: Color(0xFF99A69B),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                LinearProgressIndicator(
+                  value: share,
+                  minHeight: 7,
+                  borderRadius: BorderRadius.circular(8),
+                  backgroundColor: Colors.white.withValues(alpha: .06),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    rank == 1 ? AdminDashboard.orange : const Color(0xFFD7864C),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 18),
+          SizedBox(
+            width: 112,
+            child: Text(
+              money(expense.amountCents),
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: AdminDashboard.orange,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ProductSalesRow extends StatelessWidget {

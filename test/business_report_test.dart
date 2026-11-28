@@ -86,6 +86,20 @@ void main() {
       expect(BusinessReport.fromJson(fixture(expense: 200000)).net, -90000);
     },
   );
+  test('expense ranking parses category totals in database order', () {
+    final data = fixture()
+      ..['expenses'] = [
+        {'label': 'Supplier payment', 'count': 3, 'amount_cents': 30000},
+        {'label': 'Electricity', 'count': 1, 'amount_cents': 10000},
+      ];
+    final report = BusinessReport.fromJson(data);
+    expect(report.expenses.map((row) => row.label), [
+      'Supplier payment',
+      'Electricity',
+    ]);
+    expect(report.expenses.first.count, 3);
+    expect(report.expenses.first.amountCents, 30000);
+  });
   test('stale responses cannot replace a newer date range', () async {
     final client = SupabaseClient(
       'https://example.supabase.co',

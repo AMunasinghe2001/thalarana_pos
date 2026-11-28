@@ -137,6 +137,9 @@ class BusinessReport {
       payments = (row['payments'] as List)
           .map((e) => ReportBreakdown.fromJson(e as Map<String, dynamic>))
           .toList(),
+      expenses = ((row['expenses'] as List?) ?? const [])
+          .map((e) => ReportBreakdown.fromJson(e as Map<String, dynamic>))
+          .toList(),
       trend = (row['trend'] as List)
           .map((e) => TrendPoint.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -144,6 +147,6 @@ class BusinessReport {
   int get net => sales + income - expense;
   int get averageBill => orderCount == 0 ? 0 : (sales / orderCount).round();
   final List<FinanceEntry> entries;
-  final List<ReportBreakdown> orderTypes, payments;
+  final List<ReportBreakdown> orderTypes, payments, expenses;
   final List<TrendPoint> trend;
 }

@@ -6,6 +6,19 @@ import 'package:thalarana_pos/features/accounts/data/accounts_repository.dart';
 import 'package:thalarana_pos/features/accounts/data/business_report.dart';
 
 void main() {
+  Map<String, dynamic> emptyReport() => {
+    'sales_cents': 0,
+    'discount_cents': 0,
+    'income_cents': 0,
+    'expense_cents': 0,
+    'order_count': 0,
+    'entry_count': 0,
+    'entries': [],
+    'trend': [],
+    'order_types': [],
+    'payments': [],
+  };
+
   test(
     'report and ledger RPCs send inclusive dates and integer cents without monetary rounding',
     () async {
@@ -23,18 +36,7 @@ void main() {
         request.response.write(
           jsonEncode(
             request.uri.path.endsWith('get_business_report')
-                ? {
-                    'sales_cents': 0,
-                    'discount_cents': 0,
-                    'income_cents': 0,
-                    'expense_cents': 0,
-                    'order_count': 0,
-                    'entry_count': 0,
-                    'entries': [],
-                    'trend': [],
-                    'order_types': [],
-                    'payments': [],
-                  }
+                ? emptyReport()
                 : request.uri.path.endsWith('add_finance_entry')
                 ? 'entry-id'
                 : null,
@@ -74,6 +76,50 @@ void main() {
         expect(requests['/rest/v1/rpc/void_finance_entry'], {
           'p_id': 'entry-id',
         });
+      } finally {
+        await client.dispose();
+        await server.close(force: true);
+      }
+    },
+  );
+
+  test(
+    'Today retries with a daily bucket against an older report RPC',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final client = SupabaseClient(
+        'http://127.0.0.1:${server.port}',
+        'test-public-key',
+      );
+      final buckets = <String>[];
+      server.listen((request) async {
+        final body =
+            jsonDecode(await utf8.decoder.bind(request).join())
+                as Map<String, dynamic>;
+        buckets.add(body['p_bucket'] as String);
+        request.response.headers.contentType = ContentType.json;
+        if (buckets.length == 1) {
+          request.response.statusCode = HttpStatus.badRequest;
+          request.response.write(
+            jsonEncode({
+              'code': 'P0001',
+              'details': null,
+              'hint': null,
+              'message': 'Choose a valid report period (maximum 10 years)',
+            }),
+          );
+        } else {
+          request.response.write(jsonEncode(emptyReport()));
+        }
+        await request.response.close();
+      });
+      try {
+        final repository = AccountsRepository(client);
+        final report = await repository.fetch(
+          ReportRange.forPeriod(ReportPeriod.day, DateTime.utc(2026, 11, 29)),
+        );
+        expect(report.orderCount, 0);
+        expect(buckets, ['hour', 'day']);
       } finally {
         await client.dispose();
         await server.close(force: true);
