@@ -28,9 +28,23 @@ class IncomeExpensesPanel extends StatefulWidget {
 
 class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
   String _type = 'all', _search = '';
+  String? _selectedCategory;
+  late final TextEditingController _searchController;
   bool _voiding = false;
   AccountsRepository get _repository =>
       widget.repository ?? AccountsRepository(Supabase.instance.client);
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(text: _search);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   Future<void> _add(String type) async {
     try {
@@ -166,6 +180,14 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
           report: report,
           hourly: widget.hourly,
           monthly: widget.monthly,
+          selectedCategory: _selectedCategory,
+          onSelectCategory: (cat) {
+            setState(() {
+              _selectedCategory = cat;
+              _search = cat ?? '';
+              _searchController.text = _search;
+            });
+          },
         ),
         const SizedBox(height: 18),
         DashboardPanel(
@@ -183,10 +205,30 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
               ),
               const SizedBox(height: 16),
               TextFormField(
-                initialValue: _search,
-                onChanged: (value) => setState(() => _search = value),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
+                controller: _searchController,
+                onChanged: (value) => setState(() {
+                  _search = value;
+                  if (_selectedCategory != null &&
+                      value.toLowerCase() !=
+                          _selectedCategory!.toLowerCase()) {
+                    _selectedCategory = null;
+                  }
+                }),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _search.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            setState(() {
+                              _search = '';
+                              _selectedCategory = null;
+                              _searchController.clear();
+                            });
+                          },
+                        )
+                      : null,
                   hintText: 'Search loaded entries by category or note',
                 ),
               ),

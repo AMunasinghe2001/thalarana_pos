@@ -12,10 +12,14 @@ class FinanceAnalysis extends StatelessWidget {
     required this.report,
     required this.hourly,
     required this.monthly,
+    this.selectedCategory,
+    this.onSelectCategory,
   });
 
   final BusinessReport report;
   final bool hourly, monthly;
+  final String? selectedCategory;
+  final ValueChanged<String?>? onSelectCategory;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +77,8 @@ class FinanceAnalysis extends StatelessWidget {
                 rows: report.incomes,
                 total: report.income,
                 color: Colors.lightBlueAccent,
+                selectedCategory: selectedCategory,
+                onSelectCategory: onSelectCategory,
               );
               final expense = _CategoryRanking(
                 title: 'Expenses by category',
@@ -80,6 +86,8 @@ class FinanceAnalysis extends StatelessWidget {
                 rows: report.expenses,
                 total: report.expense,
                 color: const Color(0xFFEAA263),
+                selectedCategory: selectedCategory,
+                onSelectCategory: onSelectCategory,
               );
               if (box.maxWidth < 760) {
                 return Column(
@@ -301,12 +309,16 @@ class _CategoryRanking extends StatelessWidget {
     required this.rows,
     required this.total,
     required this.color,
+    this.selectedCategory,
+    this.onSelectCategory,
   });
 
   final String title, emptyLabel;
   final List<ReportBreakdown> rows;
   final int total;
   final Color color;
+  final String? selectedCategory;
+  final ValueChanged<String?>? onSelectCategory;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -333,60 +345,100 @@ class _CategoryRanking extends StatelessWidget {
             ),
           ),
         for (var i = 0; i < rows.length; i++) ...[
-          Row(
-            children: [
-              SizedBox(
-                width: 24,
-                child: Text(
-                  '${i + 1}'.padLeft(2, '0'),
-                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: onSelectCategory == null
+                ? null
+                : () {
+                    final isCurrent = selectedCategory?.toLowerCase() ==
+                        rows[i].label.toLowerCase();
+                    onSelectCategory!(isCurrent ? null : rows[i].label);
+                  },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: selectedCategory?.toLowerCase() ==
+                        rows[i].label.toLowerCase()
+                    ? color.withValues(alpha: .15)
+                    : Colors.transparent,
+                border: Border.all(
+                  color: selectedCategory?.toLowerCase() ==
+                          rows[i].label.toLowerCase()
+                      ? color.withValues(alpha: .4)
+                      : Colors.transparent,
                 ),
               ),
-              Expanded(
-                child: Text(
-                  rows[i].label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                money(rows[i].amountCents),
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Row(
-            children: [
-              const SizedBox(width: 24),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    minHeight: 6,
-                    value: total == 0 ? 0 : rows[i].amountCents / total,
-                    color: color,
-                    backgroundColor: Colors.white.withValues(alpha: .06),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        child: Text(
+                          '${i + 1}'.padLeft(2, '0'),
+                          style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          rows[i].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: selectedCategory?.toLowerCase() ==
+                                    rows[i].label.toLowerCase()
+                                ? Colors.white
+                                : null,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        money(rows[i].amountCents),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: selectedCategory?.toLowerCase() ==
+                                  rows[i].label.toLowerCase()
+                              ? color
+                              : null,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            minHeight: 6,
+                            value: total == 0 ? 0 : rows[i].amountCents / total,
+                            color: color,
+                            backgroundColor: Colors.white.withValues(alpha: .06),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 78,
+                        child: Text(
+                          '${rows[i].count} entries · ${total == 0 ? '0.0' : (rows[i].amountCents * 100 / total).toStringAsFixed(1)}%',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(color: Color(0xFF99A69B), fontSize: 9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 78,
-                child: Text(
-                  '${rows[i].count} entries · ${total == 0 ? '0.0' : (rows[i].amountCents * 100 / total).toStringAsFixed(1)}%',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(color: Color(0xFF99A69B), fontSize: 9),
-                ),
-              ),
-            ],
+            ),
           ),
-          if (i != rows.length - 1) const SizedBox(height: 14),
+          if (i != rows.length - 1) const SizedBox(height: 8),
         ],
       ],
     ),
