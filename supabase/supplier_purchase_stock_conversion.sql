@@ -3,6 +3,25 @@
 -- tracked stock in the same transaction. The client id makes RPC retries safe.
 begin;
 
+-- A supplier receipt increases stock. Upgrade the shared audit ledger before
+-- the RPC starts writing receipt movements into it.
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_reason_check;
+alter table public.stock_adjustments
+  add constraint stock_adjustments_reason_check check (reason in (
+    'damaged','expired','lost','other','supplier_return','supplier_purchase'
+  ));
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_check;
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_movement_check;
+alter table public.stock_adjustments
+  add constraint stock_adjustments_movement_check check (
+    (reason = 'supplier_purchase' and stock_before + quantity = stock_after)
+    or
+    (reason <> 'supplier_purchase' and stock_before - quantity = stock_after)
+  );
+
 alter table public.supplier_purchases
   add column if not exists client_purchase_id uuid;
 create unique index if not exists supplier_purchases_client_purchase_idx
@@ -25,6 +44,12 @@ alter table public.supplier_purchase_items
   add column if not exists base_units_per_inner_unit integer;
 alter table public.supplier_purchase_items
   add column if not exists selling_price numeric(10,2);
+alter table public.stock_adjustments
+  add column if not exists source_purchase_item_id uuid
+    references public.supplier_purchase_items(id) on delete restrict;
+create unique index if not exists stock_adjustments_supplier_purchase_item_idx
+  on public.stock_adjustments(source_purchase_item_id)
+  where source_purchase_item_id is not null;
 update public.supplier_purchase_items line
 set selling_price = inventory.price
 from public.items inventory
@@ -91,6 +116,8 @@ declare
   v_selling_price numeric(10,2);
   v_total numeric(12,2) := 0;
   v_supplier uuid;
+  v_supplier_name text;
+  v_purchase_number bigint;
 begin
   if p_client_purchase_id is null or p_supplier_id is null
     or p_purchase_date is null
@@ -105,7 +132,7 @@ begin
     where client_purchase_id = p_client_purchase_id;
   if v_purchase is not null then return v_purchase; end if;
 
-  select id into v_supplier from public.suppliers
+  select id, name into v_supplier, v_supplier_name from public.suppliers
     where id = p_supplier_id and is_active;
   if v_supplier is null then
     raise exception 'Supplier is inactive, missing, or access denied';
@@ -168,6 +195,9 @@ begin
     return v_purchase;
   end if;
 
+  select purchase_number into v_purchase_number
+    from public.supplier_purchases where id = v_purchase;
+
   for v_line in select value from jsonb_array_elements(p_lines) loop
     v_item_id := (v_line->>'item_id')::uuid;
     v_quantity := (v_line->>'quantity')::numeric;
@@ -212,6 +242,22 @@ begin
           price = case when stock_quantity = 0 then v_selling_price else price end
       where id = v_item_id and stock_quantity is not null;
     if not found then raise exception 'Stock update was denied'; end if;
+
+    insert into public.stock_adjustments
+      (item_id, item_name, quantity, reason, note, stock_before, stock_after,
+       source_purchase_item_id)
+    values
+      (v_item_id, v_item_name, v_stock_units, 'supplier_purchase',
+       concat(
+         'Supplier purchase #', v_purchase_number,
+         ' · ', v_supplier_name,
+         ' · ', v_quantity, ' ', v_purchase_unit,
+         case when v_quantity = 1 then '' else 's' end,
+         ' × ', v_units_per_purchase,
+         case when btrim(coalesce(p_supplier_invoice, '')) = '' then ''
+           else ' · Invoice ' || btrim(p_supplier_invoice) end
+       ),
+       v_stock, v_stock + v_stock_units, v_purchase_item);
 
     -- The price-batch migration may be installed after this supplier
     -- migration, so use a guarded dynamic insert. Once installed, every
@@ -292,6 +338,68 @@ begin
           and matching_payment.payment_date between p_start and p_end))
   order by p.purchase_date desc, p.purchase_number desc;
 end $$;
+
+-- Conservatively repair a very recent receipt created before this audit
+-- support was installed. It is safe only when this is the latest receipt for
+-- the item and no sale or manual/return adjustment happened afterwards. This
+-- makes an immediately reported missing event (for example purchase #13)
+-- visible without inventing balances for older history.
+with safe_recent_receipt as (
+  select line.id as purchase_item_id, line.item_id, line.description,
+    line.stock_units, inventory.stock_quantity as stock_after,
+    purchase.purchase_number, purchase.supplier_invoice,
+    purchase.created_at, supplier.name as supplier_name,
+    line.quantity, line.purchase_unit, line.units_per_purchase_unit
+  from public.supplier_purchase_items line
+  join public.supplier_purchases purchase on purchase.id = line.purchase_id
+  join public.suppliers supplier on supplier.id = purchase.supplier_id
+  join public.items inventory on inventory.id = line.item_id
+  where line.item_id is not null and line.stock_units > 0
+    and purchase.created_at >= now() - interval '2 days'
+    and inventory.stock_quantity >= line.stock_units
+    and line.id = (
+      select newest.id
+      from public.supplier_purchase_items newest
+      join public.supplier_purchases newest_purchase
+        on newest_purchase.id = newest.purchase_id
+      where newest.item_id = line.item_id
+      order by newest_purchase.created_at desc, newest.id desc
+      limit 1
+    )
+    and not exists (
+      select 1 from public.stock_adjustments adjustment
+      where adjustment.source_purchase_item_id = line.id
+        or (adjustment.item_id = line.item_id
+          and adjustment.created_at > purchase.created_at)
+    )
+    and not exists (
+      select 1
+      from public.order_items order_line
+      join public.orders customer_order on customer_order.id = order_line.order_id
+      where order_line.item_id = line.item_id
+        and customer_order.created_at > purchase.created_at
+    )
+)
+insert into public.stock_adjustments
+  (item_id, item_name, quantity, reason, note, stock_before, stock_after,
+   source_purchase_item_id, created_at)
+select receipt.item_id, receipt.description, receipt.stock_units,
+  'supplier_purchase',
+  concat(
+    'Supplier purchase #', receipt.purchase_number,
+    ' · ', receipt.supplier_name,
+    ' · ', receipt.quantity, ' ', receipt.purchase_unit,
+    case when receipt.quantity = 1 then '' else 's' end,
+    ' × ', receipt.units_per_purchase_unit,
+    case when btrim(coalesce(receipt.supplier_invoice, '')) = '' then ''
+      else ' · Invoice ' || btrim(receipt.supplier_invoice) end,
+    ' · Recovered audit event'
+  ),
+  receipt.stock_after - receipt.stock_units, receipt.stock_after,
+  receipt.purchase_item_id, receipt.created_at
+from safe_recent_receipt receipt
+on conflict (source_purchase_item_id) where source_purchase_item_id is not null
+  do nothing;
 
 grant execute on function public.record_supplier_purchase(
   uuid,uuid,date,text,text,jsonb

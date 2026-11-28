@@ -67,7 +67,8 @@ create or replace function public.get_business_audit_log(
       from public.item_price_changes p
     union all
     select s.id, 'stock_adjusted', s.created_at,
-      s.item_name || ' stock adjusted',
+      s.item_name || case when s.reason = 'supplier_purchase'
+        then ' stock received' else ' stock adjusted' end,
       jsonb_build_object('reason',s.reason,'note',s.note,'quantity',s.quantity,
         'stock_before',s.stock_before,'stock_after',s.stock_after),s.adjusted_by
       from public.stock_adjustments s

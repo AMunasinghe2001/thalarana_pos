@@ -227,6 +227,12 @@ class AuditLogPageState extends State<AuditLogPage>
   Widget _eventCard(Map<String, dynamic> event) {
     final type = event['event_type'] as String? ?? 'event';
     final details = (event['details'] as Map?)?.cast<String, dynamic>() ?? {};
+    final stockReceived =
+        type == 'stock_adjusted' && details['reason'] == 'supplier_purchase';
+    final rawTitle = event['title'] as String? ?? 'Audit event';
+    final title = stockReceived
+        ? rawTitle.replaceFirst(' stock adjusted', ' stock received')
+        : rawTitle;
     final String subtitle = switch (type) {
       'bill_voided' => [
         'Reason: ${details['reason'] ?? 'Not provided'}',
@@ -238,7 +244,7 @@ class AuditLogPageState extends State<AuditLogPage>
       'price_changed' =>
         'Rs. ${details['old_price']} → Rs. ${details['new_price']}',
       'stock_adjusted' =>
-        '${details['reason'] == 'supplier_return' ? 'Supplier return' : details['reason'] ?? 'Stock adjustment'} · −${details['quantity'] ?? '?'} · ${details['stock_before']} → ${details['stock_after']}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
+        '${_stockReason(details['reason'])} · ${details['reason'] == 'supplier_purchase' ? '+' : '−'}${details['quantity'] ?? '?'} · ${details['stock_before']} → ${details['stock_after']}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
       'bill_corrected' => 'Previous receipt retained for review',
       'unpaid_bill_corrected' =>
         'Changed from Unpaid bills · Rs. ${details['old_total']} → Rs. ${details['new_total']}\nBefore: ${_unpaidItems(details['previous_state'])}\nAfter: ${_unpaidItems(details['updated_state'])}',
@@ -252,7 +258,9 @@ class AuditLogPageState extends State<AuditLogPage>
       'unpaid_bill_corrected' => Icons.edit_note_outlined,
       _ => Icons.history,
     };
-    final color = type == 'bill_voided' || type == 'stock_adjusted'
+    final color = stockReceived
+        ? AppTheme.posGreen
+        : type == 'bill_voided' || type == 'stock_adjusted'
         ? Colors.orangeAccent
         : AppTheme.posGreen;
     return Card(
@@ -270,7 +278,7 @@ class AuditLogPageState extends State<AuditLogPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    event['title'] as String? ?? 'Audit event',
+                    title,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   if (subtitle.isNotEmpty) ...[
@@ -298,6 +306,15 @@ class AuditLogPageState extends State<AuditLogPage>
       ),
     );
   }
+
+  String _stockReason(dynamic reason) => switch (reason) {
+    'supplier_purchase' => 'Supplier purchase',
+    'supplier_return' => 'Supplier return',
+    'damaged' => 'Damaged',
+    'expired' => 'Expired',
+    'lost' => 'Lost / missing',
+    _ => 'Stock adjustment',
+  };
 
   String _unpaidItems(Object? snapshot) {
     if (snapshot is! Map) return 'Unavailable';

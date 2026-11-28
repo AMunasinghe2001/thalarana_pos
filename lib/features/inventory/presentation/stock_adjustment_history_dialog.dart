@@ -122,6 +122,7 @@ class _StockAdjustmentHistoryDialogState
     'expired' => 'Expired',
     'lost' => 'Lost / missing',
     'supplier_return' => 'Supplier return',
+    'supplier_purchase' => 'Supplier purchase',
     _ => 'Other',
   };
 
@@ -130,6 +131,7 @@ class _StockAdjustmentHistoryDialogState
     'expired' => Icons.event_busy_outlined,
     'lost' => Icons.search_off_outlined,
     'supplier_return' => Icons.keyboard_return,
+    'supplier_purchase' => Icons.inventory_outlined,
     _ => Icons.more_horiz,
   };
 
@@ -187,7 +189,7 @@ class _StockAdjustmentHistoryDialogState
                 ),
                 const SizedBox(height: 5),
                 const Text(
-                  'Every recorded stock loss, including its reason and stock balance before and after.',
+                  'Every recorded stock movement, including its source and stock balance before and after.',
                   style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
                 ),
                 const SizedBox(height: 16),
@@ -241,7 +243,7 @@ class _StockAdjustmentHistoryDialogState
                   const Expanded(
                     child: Center(
                       child: Text(
-                        'No stock losses have been recorded.',
+                        'No stock movements have been recorded.',
                         style: TextStyle(color: Color(0xFF99A69B)),
                       ),
                     ),
@@ -286,6 +288,7 @@ class _StockAdjustmentHistoryDialogState
                         }
                         final row = _rows[index];
                         final reason = row['reason'] as String? ?? 'other';
+                        final received = reason == 'supplier_purchase';
                         return Card(
                           margin: EdgeInsets.zero,
                           color: const Color(0xFF19211C),
@@ -301,7 +304,7 @@ class _StockAdjustmentHistoryDialogState
                               ),
                             ),
                             subtitle: Text(
-                              '${_reason(reason)} · −${row['quantity']}  •  ${_date(row['created_at'])}',
+                              '${_reason(reason)} · ${received ? '+' : '−'}${row['quantity']}  •  ${_date(row['created_at'])}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12),
@@ -335,7 +338,7 @@ class _StockAdjustmentHistoryDialogState
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  'Removed ${row['quantity']} unit(s) · ${row['stock_before']} before → ${row['stock_after']} after',
+                                  '${received ? 'Received' : 'Removed'} ${row['quantity']} unit(s) · ${row['stock_before']} before → ${row['stock_after']} after',
                                   style: const TextStyle(
                                     color: Color(0xFF99A69B),
                                     fontSize: 12,

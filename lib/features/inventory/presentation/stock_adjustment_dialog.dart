@@ -94,6 +94,7 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
     'expired' => 'Expired',
     'lost' => 'Lost / missing',
     'supplier_return' => 'Supplier return',
+    'supplier_purchase' => 'Supplier purchase',
     _ => 'Other',
   };
 
@@ -182,45 +183,52 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
               )
             else
               for (final row in _history.take(5))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.remove_circle_outline,
-                        color: Colors.orangeAccent,
-                        size: 17,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${_reasonLabel(row['reason'] as String)} · −${row['quantity']}',
-                              style: const TextStyle(fontSize: 12),
+                Builder(
+                  builder: (context) {
+                    final received = row['reason'] == 'supplier_purchase';
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        children: [
+                          Icon(
+                            received
+                                ? Icons.add_circle_outline
+                                : Icons.remove_circle_outline,
+                            color: Colors.orangeAccent,
+                            size: 17,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${_reasonLabel(row['reason'] as String)} · ${received ? '+' : '−'}${row['quantity']}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                Text(
+                                  _historyDescription(row),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFF99A69B),
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              _historyDescription(row),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF99A69B),
-                                fontSize: 10,
-                              ),
+                          ),
+                          Text(
+                            '${row['stock_before']} → ${row['stock_after']}',
+                            style: const TextStyle(
+                              color: Color(0xFF99A69B),
+                              fontSize: 11,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '${row['stock_before']} → ${row['stock_after']}',
-                        style: const TextStyle(
-                          color: Color(0xFF99A69B),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
           ],
         ),

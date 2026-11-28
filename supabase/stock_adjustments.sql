@@ -7,13 +7,40 @@ create table if not exists public.stock_adjustments (
   id uuid primary key default gen_random_uuid(),
   item_id uuid not null references public.items(id) on delete restrict,
   quantity integer not null check (quantity > 0),
-  reason text not null check (reason in ('damaged', 'expired', 'lost', 'other')),
+  reason text not null check (reason in (
+    'damaged', 'expired', 'lost', 'other', 'supplier_return',
+    'supplier_purchase'
+  )),
   note text not null default '',
   stock_before integer not null check (stock_before >= 0),
   stock_after integer not null check (stock_after >= 0),
   created_at timestamptz not null default now(),
-  check (stock_before - quantity = stock_after)
+  check (
+    (reason = 'supplier_purchase' and stock_before + quantity = stock_after)
+    or
+    (reason <> 'supplier_purchase' and stock_before - quantity = stock_after)
+  )
 );
+
+-- Older databases only allowed stock decreases. Supplier receipts are stock
+-- increases, so upgrade both checks without weakening the loss/return rules.
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_reason_check;
+alter table public.stock_adjustments
+  add constraint stock_adjustments_reason_check check (reason in (
+    'damaged', 'expired', 'lost', 'other', 'supplier_return',
+    'supplier_purchase'
+  ));
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_check;
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_movement_check;
+alter table public.stock_adjustments
+  add constraint stock_adjustments_movement_check check (
+    (reason = 'supplier_purchase' and stock_before + quantity = stock_after)
+    or
+    (reason <> 'supplier_purchase' and stock_before - quantity = stock_after)
+  );
 
 create index if not exists stock_adjustments_item_created_idx
   on public.stock_adjustments(item_id, created_at desc);

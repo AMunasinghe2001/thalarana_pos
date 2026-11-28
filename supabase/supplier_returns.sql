@@ -190,7 +190,19 @@ alter table public.stock_adjustments
   drop constraint if exists stock_adjustments_reason_check;
 alter table public.stock_adjustments
   add constraint stock_adjustments_reason_check
-  check (reason in ('damaged','expired','lost','other','supplier_return'));
+  check (reason in (
+    'damaged','expired','lost','other','supplier_return','supplier_purchase'
+  ));
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_check;
+alter table public.stock_adjustments
+  drop constraint if exists stock_adjustments_movement_check;
+alter table public.stock_adjustments
+  add constraint stock_adjustments_movement_check check (
+    (reason = 'supplier_purchase' and stock_before + quantity = stock_after)
+    or
+    (reason <> 'supplier_purchase' and stock_before - quantity = stock_after)
+  );
 
 create or replace function public.apply_supplier_return_credit_to_purchase()
 returns trigger language plpgsql security invoker set search_path = public as $$
