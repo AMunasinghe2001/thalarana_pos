@@ -68,6 +68,24 @@ class SupplierRepository {
     }
   }
 
+  Future<List<Map<String, dynamic>>> fetchPendingReturnItems(
+    String supplierId,
+  ) async {
+    try {
+      final rows = await client.rpc(
+        'get_supplier_pending_return_items',
+        params: {'p_supplier_id': supplierId},
+      );
+      return (rows as List).cast<Map<String, dynamic>>();
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+      throw StateError(
+        'Supplier return-item setup is missing. Run the latest '
+        'supabase/supplier_returns.sql in Supabase SQL Editor.',
+      );
+    }
+  }
+
   Future<String> saveSupplier({
     String? id,
     required String name,

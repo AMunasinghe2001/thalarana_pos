@@ -778,7 +778,9 @@ Apply the database scripts in this order in Supabase SQL Editor:
 3. `supabase/order_history.sql`
 4. `supabase/correct_issued_order.sql`
 5. `supabase/offline_order_sync.sql`
-6. For the current login-bypassed development app only, apply
+6. `supabase/void_orders_audit.sql`
+7. `supabase/shared_item_stock.sql`
+8. For the current login-bypassed development app only, apply
    `supabase/item_modifiers_access_development.sql` and the existing
    `supabase/correct_issued_order_development.sql` grants/policies as needed.
 
@@ -798,6 +800,18 @@ The current app's Admin PIN is only a
 UI gate; anonymous development grants are unsafe for a public production app.
 Use authenticated staff authorization/RLS before deployment. These SQL files
 are local instructions; they have not been run against the live Supabase project.
+
+### Shared packet/box stock
+
+`supabase/shared_item_stock.sql` lets multiple sale products consume one base
+inventory balance. Keep `Cigarette - Single` as the directly tracked base item,
+then create `Cigarette - Packet` with **Sell from another item's stock** enabled,
+select the single item, and enter `20` base units per sale. One packet sale then
+deducts 20 singles while one single sale deducts 1. Supplier purchases can use
+the nested conversion `carton × packets inside × singles per packet`; only the
+final single quantity is added to stock. Corrections and explicitly restocked
+voids use the saved base-stock snapshot, so later conversion changes do not
+alter old receipts.
 
 ### Offline checkout and sync
 

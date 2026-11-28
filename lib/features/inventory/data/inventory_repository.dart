@@ -38,7 +38,7 @@ class InventoryRepository {
     final rows = await client
         .from('items')
         .select(
-          'id,category_id,name,price,party_surcharge,stock_quantity,is_available',
+          'id,category_id,name,price,party_surcharge,stock_quantity,is_available,stock_source_item_id,stock_units_per_sale,stock_source:items!stock_source_item_id(name,stock_quantity)',
         )
         .order('name');
     return rows.map(MenuItem.fromJson).toList();
@@ -75,6 +75,8 @@ class InventoryRepository {
     required double price,
     double partySurcharge = 0,
     int? stock,
+    String? stockSourceItemId,
+    int stockUnitsPerSale = 1,
   }) async {
     await client
         .from('items')
@@ -84,6 +86,8 @@ class InventoryRepository {
           'price': price,
           'party_surcharge': partySurcharge,
           'stock_quantity': stock,
+          'stock_source_item_id': stockSourceItemId,
+          'stock_units_per_sale': stockUnitsPerSale,
           'is_available': true,
         })
         .select('id')

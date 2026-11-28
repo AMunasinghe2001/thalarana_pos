@@ -178,31 +178,44 @@ class _PosPageState extends State<PosPage> {
     List<MenuItem> source,
     List<PendingOfflineOrder> queued,
   ) {
+    final byId = {for (final item in source) item.id: item};
     final deductions = <String, int>{};
     for (final order in queued) {
       for (final line in order.items) {
         final id = line['item_id'] as String;
+        final item = byId[id];
+        final sourceId = item?.effectiveStockSourceId;
+        if (item == null || sourceId == null) continue;
+        final required =
+            (line['quantity'] as num).toInt() * item.stockUnitsPerSale;
         deductions.update(
-          id,
-          (quantity) => quantity + (line['quantity'] as num).toInt(),
-          ifAbsent: () => (line['quantity'] as num).toInt(),
+          sourceId,
+          (quantity) => quantity + required,
+          ifAbsent: () => required,
         );
       }
     }
     return source
         .map((item) {
-          if (item.stockQuantity == null || !deductions.containsKey(item.id)) {
+          final sourceId = item.effectiveStockSourceId;
+          if (sourceId == null || !deductions.containsKey(sourceId)) {
             return item;
           }
+          final remainingBase =
+              ((item.availableBaseStock ?? 0) - deductions[sourceId]!)
+                  .clamp(0, 1 << 30)
+                  .toInt();
           return MenuItem(
             id: item.id,
             categoryId: item.categoryId,
             name: item.name,
             price: item.price,
             partySurcharge: item.partySurcharge,
-            stockQuantity: (item.stockQuantity! - deductions[item.id]!)
-                .clamp(0, 1 << 30)
-                .toInt(),
+            stockQuantity: remainingBase ~/ item.stockUnitsPerSale,
+            stockSourceItemId: item.stockSourceItemId,
+            stockSourceName: item.stockSourceName,
+            stockUnitsPerSale: item.stockUnitsPerSale,
+            sourceStockQuantity: item.usesSharedStock ? remainingBase : null,
             isAvailable: item.isAvailable,
             modifiers: item.modifiers,
           );

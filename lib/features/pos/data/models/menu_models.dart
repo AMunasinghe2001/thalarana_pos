@@ -18,6 +18,10 @@ class MenuItem {
     required this.price,
     this.partySurcharge = 0,
     this.stockQuantity,
+    this.stockSourceItemId,
+    this.stockSourceName,
+    this.stockUnitsPerSale = 1,
+    this.sourceStockQuantity,
     this.isAvailable = true,
     this.modifiers = const [],
   });
@@ -30,19 +34,56 @@ class MenuItem {
 
   /// Null means stock is not tracked; zero means sold out.
   final int? stockQuantity;
+  final String? stockSourceItemId;
+  final String? stockSourceName;
+  final int stockUnitsPerSale;
+  final int? sourceStockQuantity;
   final List<ItemModifier> modifiers;
+  bool get usesSharedStock => stockSourceItemId != null;
+  bool get tracksStockDirectly => !usesSharedStock && stockQuantity != null;
+  String? get effectiveStockSourceId => usesSharedStock
+      ? stockSourceItemId
+      : stockQuantity != null
+      ? id
+      : null;
+  int? get availableBaseStock =>
+      usesSharedStock ? sourceStockQuantity : stockQuantity;
   bool get isSoldOut => stockQuantity != null && stockQuantity! <= 0;
   bool get isLowStock =>
       stockQuantity != null && stockQuantity! > 0 && stockQuantity! <= 5;
-  factory MenuItem.fromJson(Map<String, dynamic> json) => MenuItem(
-    id: json['id'] as String,
-    categoryId: json['category_id'] as String,
-    name: json['name'] as String,
-    price: (json['price'] as num).toDouble(),
-    partySurcharge: (json['party_surcharge'] as num?)?.toDouble() ?? 0,
-    stockQuantity: (json['stock_quantity'] as num?)?.toInt(),
-    isAvailable: json['is_available'] as bool? ?? true,
-  );
+  factory MenuItem.fromJson(Map<String, dynamic> json) {
+    // Depending on the PostgREST relationship metadata/cache, a self-relation
+    // can be returned either as an object or as a single-row list.
+    final stockSource = _relationObject(json['stock_source']);
+    final configuredUnits =
+        (json['stock_units_per_sale'] as num?)?.toInt() ?? 1;
+    final stockUnitsPerSale = configuredUnits > 0 ? configuredUnits : 1;
+    final sourceStock = (stockSource?['stock_quantity'] as num?)?.toInt();
+
+    return MenuItem(
+      id: json['id'] as String,
+      categoryId: json['category_id'] as String,
+      name: json['name'] as String,
+      price: (json['price'] as num).toDouble(),
+      partySurcharge: (json['party_surcharge'] as num?)?.toDouble() ?? 0,
+      stockSourceItemId: json['stock_source_item_id'] as String?,
+      stockSourceName: stockSource?['name'] as String?,
+      stockUnitsPerSale: stockUnitsPerSale,
+      sourceStockQuantity: sourceStock,
+      stockQuantity: json['stock_source_item_id'] != null
+          ? (sourceStock ?? 0) ~/ stockUnitsPerSale
+          : (json['stock_quantity'] as num?)?.toInt(),
+      isAvailable: json['is_available'] as bool? ?? true,
+    );
+  }
+
+  static Map<dynamic, dynamic>? _relationObject(Object? value) {
+    if (value is Map) return value;
+    if (value is List && value.isNotEmpty && value.first is Map) {
+      return value.first as Map;
+    }
+    return null;
+  }
 }
 
 /// An optional priced extra configured by an administrator for a menu item.

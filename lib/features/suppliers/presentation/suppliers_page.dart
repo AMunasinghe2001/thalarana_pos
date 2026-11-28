@@ -233,19 +233,24 @@ class SuppliersPageState extends State<SuppliersPage> {
         sum + (supplierReturn['total_cents'] as num? ?? 0).toInt(),
   );
 
+  int get _appliedReturnCents => _returns.fold<int>(
+    0,
+    (sum, supplierReturn) =>
+        sum + (supplierReturn['applied_cents'] as num? ?? 0).toInt(),
+  );
+
+  int get _pendingReturnCents => _returns.fold<int>(
+    0,
+    (sum, supplierReturn) =>
+        sum + (supplierReturn['remaining_cents'] as num? ?? 0).toInt(),
+  );
+
   int get _outstandingOnShownInvoicesCents {
-    final invoiceBalance = _purchases.fold<int>(
+    final balance = _purchases.fold<int>(
       0,
       (sum, purchase) => sum + (purchase['balance_cents'] as num).toInt(),
     );
-    final unallocatedReturnCredit = _returns
-        .where((supplierReturn) => supplierReturn['purchase_id'] == null)
-        .fold<int>(
-          0,
-          (sum, supplierReturn) =>
-              sum + (supplierReturn['remaining_cents'] as num? ?? 0).toInt(),
-        );
-    return invoiceBalance - unallocatedReturnCredit;
+    return balance < 0 ? 0 : balance;
   }
 
   Future<void> _editSupplier([Map<String, dynamic>? supplier]) async {
@@ -263,16 +268,16 @@ class SuppliersPageState extends State<SuppliersPage> {
     final supplier = _selected;
     if (supplier == null || supplier['is_active'] != true) return;
     late final List<MenuItem> trackedItems;
-    late final int pendingReturnCredit;
+    late final List<Map<String, dynamic>> pendingReturnItems;
     try {
       final results = await Future.wait<Object>([
         _inventoryRepository.fetchItems(),
-        _repository.fetchPendingReturnCredit(supplier['id'] as String),
+        _repository.fetchPendingReturnItems(supplier['id'] as String),
       ]);
       trackedItems = (results[0] as List<MenuItem>)
-          .where((item) => item.stockQuantity != null)
+          .where((item) => item.tracksStockDirectly)
           .toList(growable: false);
-      pendingReturnCredit = results[1] as int;
+      pendingReturnItems = results[1] as List<Map<String, dynamic>>;
     } catch (error) {
       if (mounted) {
         _message(
@@ -287,7 +292,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       context: context,
       builder: (_) => SupplierPurchaseDialog(
         trackedItems: trackedItems,
-        pendingReturnCreditCents: pendingReturnCredit,
+        pendingReturnItems: pendingReturnItems,
       ),
     );
     if (purchase == null || !mounted) return;
@@ -303,9 +308,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       if (mounted) {
         await _load(keepSelection: true);
         _message(
-          pendingReturnCredit > 0
-              ? 'Purchase saved. Pending return credit was deducted automatically.'
-              : 'Purchase saved and verified quantities were added to tracked stock.',
+          'Purchase saved and verified quantities were added to tracked stock.',
         );
       }
     } catch (error) {
@@ -750,37 +753,46 @@ class SuppliersPageState extends State<SuppliersPage> {
               Wrap(
                 spacing: 9,
                 runSpacing: 9,
-                children: [
-                  _metric(
-                    'Purchases in period',
-                    '${_purchasesInRange.length}',
-                    AppTheme.posGreen,
-                  ),
-                  _metric(
-                    'Invoiced in period',
-                    _money(_purchasedInRangeCents),
-                    const Color(0xFF41C8FF),
-                  ),
-                  _metric(
-                    'Paid in period',
-                    _money(_paidInRangeCents),
-                    AppTheme.posGreen,
-                  ),
-                  _metric(
-                    'Returned in period',
-                    _money(_returnedInRangeCents),
-                    Colors.orangeAccent,
-                  ),
-                  _metric(
-                    _outstandingOnShownInvoicesCents < 0
-                        ? 'Supplier credit'
-                        : 'Still due (shown invoices)',
-                    _money(_outstandingOnShownInvoicesCents.abs()),
-                    _outstandingOnShownInvoicesCents < 0
-                        ? AppTheme.posGreen
-                        : Colors.orangeAccent,
-                  ),
-                ],
+                children: _historyView == _SupplierHistoryView.purchases
+                    ? [
+                        _metric(
+                          'Purchases in period',
+                          '${_purchasesInRange.length}',
+                          AppTheme.posGreen,
+                        ),
+                        _metric(
+                          'Invoiced in period',
+                          _money(_purchasedInRangeCents),
+                          const Color(0xFF41C8FF),
+                        ),
+                        _metric(
+                          'Paid in period',
+                          _money(_paidInRangeCents),
+                          AppTheme.posGreen,
+                        ),
+                        _metric(
+                          'Still due (shown invoices)',
+                          _money(_outstandingOnShownInvoicesCents.abs()),
+                          Colors.orangeAccent,
+                        ),
+                      ]
+                    : [
+                        _metric(
+                          'Returned in period',
+                          _money(_returnedInRangeCents),
+                          Colors.orangeAccent,
+                        ),
+                        _metric(
+                          'Applied to supplier bills',
+                          _money(_appliedReturnCents),
+                          AppTheme.posGreen,
+                        ),
+                        _metric(
+                          'Pending for next purchase',
+                          _money(_pendingReturnCents),
+                          Colors.orangeAccent,
+                        ),
+                      ],
               ),
             ],
           ),
@@ -814,20 +826,22 @@ class SuppliersPageState extends State<SuppliersPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: supplier['is_active'] == true
-                        ? _addReturn
-                        : null,
-                    icon: const Icon(Icons.keyboard_return, size: 18),
-                    label: const Text('Return goods'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: supplier['is_active'] == true
-                        ? _addPurchase
-                        : null,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Record purchase'),
-                  ),
+                  if (_historyView == _SupplierHistoryView.returns)
+                    FilledButton.icon(
+                      onPressed: supplier['is_active'] == true
+                          ? _addReturn
+                          : null,
+                      icon: const Icon(Icons.keyboard_return, size: 18),
+                      label: const Text('Return goods'),
+                    )
+                  else
+                    FilledButton.icon(
+                      onPressed: supplier['is_active'] == true
+                          ? _addPurchase
+                          : null,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Record purchase'),
+                    ),
                 ],
               ),
             ],
@@ -902,8 +916,6 @@ class SuppliersPageState extends State<SuppliersPage> {
     final payments = (purchase['payments'] as List? ?? [])
         .cast<Map<String, dynamic>>();
     final balance = (purchase['balance_cents'] as num).toInt();
-    final returnCredit =
-        (purchase['return_credit_cents'] as num?)?.toInt() ?? 0;
     return Card(
       margin: EdgeInsets.zero,
       color: const Color(0xFF19211C),
@@ -967,26 +979,11 @@ class SuppliersPageState extends State<SuppliersPage> {
             children: [
               Expanded(
                 child: Text(
-                  'Paid ${_money(purchase['paid_cents'])} · Return credit ${_money(returnCredit)} · Outstanding ${_money(balance)}',
+                  'Paid ${_money(purchase['paid_cents'])} · Outstanding ${_money(balance)}',
                 ),
               ),
             ],
           ),
-          if (returnCredit > 0)
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: EdgeInsets.only(top: 5),
-                child: Text(
-                  'Return credit was automatically deducted from this purchase.',
-                  style: TextStyle(
-                    color: AppTheme.posGreen,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
           if ((purchase['note'] as String? ?? '').trim().isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
@@ -1153,10 +1150,13 @@ class SuppliersPageState extends State<SuppliersPage> {
     final unit = line['purchase_unit'] as String?;
     final stockUnits = (line['stock_units'] as num?)?.toInt();
     final unitsInside = (line['units_per_purchase_unit'] as num?)?.toInt();
-    final returnedQuantity = (line['returned_quantity'] as num?)?.toInt() ?? 0;
-    final returnedStock = (line['returned_stock_units'] as num?)?.toInt() ?? 0;
+    final innerPackages = (line['inner_units_per_purchase_unit'] as num?)
+        ?.toInt();
+    final basePerInner = (line['base_units_per_inner_unit'] as num?)?.toInt();
     final conversion = stockUnits == null || unitsInside == null
         ? null
+        : innerPackages != null && basePerInner != null
+        ? '${line['quantity']} ${_purchaseUnitLabel(unit)} × $innerPackages packs × $basePerInner = +$stockUnits stock'
         : '${line['quantity']} ${_purchaseUnitLabel(unit)} × $unitsInside = +$stockUnits stock';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1172,14 +1172,6 @@ class SuppliersPageState extends State<SuppliersPage> {
                     conversion,
                     style: const TextStyle(
                       color: Color(0xFF99A69B),
-                      fontSize: 11,
-                    ),
-                  ),
-                if (returnedQuantity > 0)
-                  Text(
-                    'Returned · $returnedQuantity ${_purchaseUnitLabel(unit)} · −$returnedStock stock',
-                    style: const TextStyle(
-                      color: Colors.orangeAccent,
                       fontSize: 11,
                     ),
                   ),
@@ -1427,13 +1419,16 @@ class _PurchaseLineControllers {
   final quantity = TextEditingController(text: '1');
   final unitCost = TextEditingController();
   final unitsPerPurchase = TextEditingController(text: '1');
+  final unitsPerInnerPackage = TextEditingController(text: '1');
   MenuItem? item;
   String purchaseUnit = 'unit';
+  bool nestedPackaging = false;
 
   void dispose() {
     quantity.dispose();
     unitCost.dispose();
     unitsPerPurchase.dispose();
+    unitsPerInnerPackage.dispose();
   }
 }
 
@@ -1441,11 +1436,11 @@ class SupplierPurchaseDialog extends StatefulWidget {
   const SupplierPurchaseDialog({
     super.key,
     required this.trackedItems,
-    this.pendingReturnCreditCents = 0,
+    this.pendingReturnItems = const [],
   });
 
   final List<MenuItem> trackedItems;
-  final int pendingReturnCreditCents;
+  final List<Map<String, dynamic>> pendingReturnItems;
 
   @override
   State<SupplierPurchaseDialog> createState() => _SupplierPurchaseDialogState();
@@ -1466,7 +1461,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
   String? _error;
 
   List<MenuItem> get _trackedItems => widget.trackedItems
-      .where((item) => item.stockQuantity != null)
+      .where((item) => item.tracksStockDirectly)
       .toList(growable: false);
 
   @override
@@ -1485,26 +1480,44 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     return sum + quantity * cost;
   });
 
-  int get _totalCents => (_total * 100).round();
-  int get _creditAppliedCents => widget.pendingReturnCreditCents < _totalCents
-      ? widget.pendingReturnCreditCents
-      : _totalCents;
-  int get _netPayableCents => _totalCents - _creditAppliedCents;
-
-  String _money(int cents) =>
-      'Rs. ${cents ~/ 100}.${cents.remainder(100).abs().toString().padLeft(2, '0')}';
+  Map<String, dynamic>? _pendingReturnFor(MenuItem? item) {
+    if (item == null) return null;
+    for (final pending in widget.pendingReturnItems) {
+      if (pending['item_id'] == item.id) return pending;
+    }
+    return null;
+  }
 
   int? _stockUnits(_PurchaseLineControllers line) {
     final quantity = double.tryParse(line.quantity.text.trim());
-    final units = int.tryParse(line.unitsPerPurchase.text.trim());
+    final packages = int.tryParse(line.unitsPerPurchase.text.trim());
+    final unitsPerPackage = line.nestedPackaging
+        ? int.tryParse(line.unitsPerInnerPackage.text.trim())
+        : 1;
     if (quantity == null ||
         quantity <= 0 ||
         quantity != quantity.roundToDouble() ||
-        units == null ||
-        units <= 0) {
+        packages == null ||
+        packages <= 0 ||
+        unitsPerPackage == null ||
+        unitsPerPackage <= 0) {
       return null;
     }
-    return quantity.toInt() * units;
+    return quantity.toInt() * packages * unitsPerPackage;
+  }
+
+  int? _unitsPerPurchase(_PurchaseLineControllers line) {
+    final packages = int.tryParse(line.unitsPerPurchase.text.trim());
+    final unitsPerPackage = line.nestedPackaging
+        ? int.tryParse(line.unitsPerInnerPackage.text.trim())
+        : 1;
+    if (packages == null ||
+        packages <= 0 ||
+        unitsPerPackage == null ||
+        unitsPerPackage <= 0) {
+      return null;
+    }
+    return packages * unitsPerPackage;
   }
 
   Future<void> _chooseDate() async {
@@ -1523,7 +1536,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
       final item = line.item;
       final quantity = double.tryParse(line.quantity.text.trim());
       final unitCost = double.tryParse(line.unitCost.text.trim());
-      final unitsPerPurchase = int.tryParse(line.unitsPerPurchase.text.trim());
+      final unitsPerPurchase = _unitsPerPurchase(line);
       final stockUnits = _stockUnits(line);
       if (item == null ||
           quantity == null ||
@@ -1546,6 +1559,13 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
         'quantity': quantity,
         'purchase_unit': line.purchaseUnit,
         'units_per_purchase_unit': unitsPerPurchase,
+        'inner_unit': line.nestedPackaging ? 'pack' : null,
+        'inner_units_per_purchase_unit': line.nestedPackaging
+            ? int.parse(line.unitsPerPurchase.text.trim())
+            : null,
+        'base_units_per_inner_unit': line.nestedPackaging
+            ? int.parse(line.unitsPerInnerPackage.text.trim())
+            : null,
         'stock_units': stockUnits,
         'unit_cost_cents': (unitCost * 100).round(),
       });
@@ -1683,6 +1703,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                               _lines[i].purchaseUnit = value;
                               if (value == 'unit') {
                                 _lines[i].unitsPerPurchase.text = '1';
+                                _lines[i].nestedPackaging = false;
                               }
                             }),
                           ),
@@ -1705,8 +1726,10 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                             enabled: _lines[i].purchaseUnit != 'unit',
                             onChanged: (_) => setState(() {}),
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Items inside',
+                            decoration: InputDecoration(
+                              labelText: _lines[i].nestedPackaging
+                                  ? 'Packs inside'
+                                  : 'Items inside',
                             ),
                           ),
                         ),
@@ -1726,6 +1749,40 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                         ),
                       ],
                     ),
+                    if (const {
+                      'case',
+                      'carton',
+                      'crate',
+                    }.contains(_lines[i].purchaseUnit))
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text('Contains inner packs / boxes'),
+                        subtitle: const Text(
+                          'Enable for conversions such as carton → packets → singles.',
+                        ),
+                        value: _lines[i].nestedPackaging,
+                        onChanged: (value) => setState(() {
+                          _lines[i].nestedPackaging = value;
+                          if (value &&
+                              _lines[i].unitsPerPurchase.text.trim() == '1') {
+                            _lines[i].unitsPerPurchase.clear();
+                          }
+                        }),
+                      ),
+                    if (_lines[i].nestedPackaging) ...[
+                      const SizedBox(height: 7),
+                      TextField(
+                        controller: _lines[i].unitsPerInnerPackage,
+                        onChanged: (_) => setState(() {}),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Single items inside each pack / box',
+                          helperText:
+                              'Example: 20 cigarettes inside one packet.',
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Text(
                       _stockUnits(_lines[i]) == null
@@ -1736,6 +1793,31 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                         fontSize: 11,
                       ),
                     ),
+                    if (_pendingReturnFor(_lines[i].item) case final pending?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.orangeAccent.withValues(alpha: .10),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: Colors.orangeAccent.withValues(alpha: .35),
+                            ),
+                          ),
+                          child: Text(
+                            'Previous return awaiting this purchase · ${pending['pending_stock_units']} individual items. This reminder is cleared when this purchase is saved.',
+                            style: const TextStyle(
+                              color: Colors.orangeAccent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1763,27 +1845,6 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
               textAlign: TextAlign.end,
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
             ),
-            if (widget.pendingReturnCreditCents > 0) ...[
-              const SizedBox(height: 5),
-              Text(
-                'Available return credit · ${_money(widget.pendingReturnCreditCents)}',
-                textAlign: TextAlign.end,
-                style: const TextStyle(color: Colors.orangeAccent),
-              ),
-              Text(
-                'Credit applied · −${_money(_creditAppliedCents)}',
-                textAlign: TextAlign.end,
-                style: const TextStyle(color: AppTheme.posGreen),
-              ),
-              Text(
-                'Net payable · ${_money(_netPayableCents)}',
-                textAlign: TextAlign.end,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-              ),
-            ],
             const SizedBox(height: 4),
             const Text(
               'Saving records the invoice and adds the converted individual quantities to tracked stock.',
@@ -1865,6 +1926,7 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
       .where((item) => (item['stock_quantity'] as num? ?? 0) > 0)
       .map(_SupplierReturnLineControllers.new)
       .toList(growable: false);
+  int? _selectedIndex;
   final _note = TextEditingController();
   DateTime _date = DateTime.now();
   String? _error;
@@ -1888,19 +1950,20 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
     if (selected != null) setState(() => _date = selected);
   }
 
-  int get _stockUnits => _items.fold<int>(
-    0,
-    (sum, item) =>
-        sum +
-        (int.tryParse(item.quantity.text.trim()) ?? 0) *
-            (int.tryParse(item.unitsInside.text.trim()) ?? 0),
-  );
+  int get _stockUnits {
+    if (_selectedIndex == null) return 0;
+    final item = _items[_selectedIndex!];
+    return (int.tryParse(item.quantity.text.trim()) ?? 0) *
+        (int.tryParse(item.unitsInside.text.trim()) ?? 0);
+  }
 
-  int get _creditCents => _items.fold<int>(0, (sum, item) {
+  int get _creditCents {
+    if (_selectedIndex == null) return 0;
+    final item = _items[_selectedIndex!];
     final quantity = int.tryParse(item.quantity.text.trim()) ?? 0;
     final credit = _parseCredit(item.credit.text) ?? 0;
-    return sum + quantity * credit;
-  });
+    return quantity * credit;
+  }
 
   int? _parseCredit(String value) {
     final amount = double.tryParse(value.trim());
@@ -1925,9 +1988,21 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
         (item.source['units_per_purchase_unit'] as num?)?.toInt() ?? 1;
     final sourceCredit =
         (item.source['unit_credit_cents'] as num?)?.toInt() ?? 0;
+    final sourceInnerUnit = item.source['inner_unit'] as String?;
+    final innerPackages =
+        (item.source['inner_units_per_purchase_unit'] as num?)?.toInt() ?? 0;
+    final baseUnitsPerInner =
+        (item.source['base_units_per_inner_unit'] as num?)?.toInt() ?? 0;
     if (value == sourceUnit) {
       item.unitsInside.text = sourceUnits.toString();
       item.credit.text = (sourceCredit / 100).toStringAsFixed(2);
+    } else if (value == sourceInnerUnit &&
+        innerPackages > 0 &&
+        baseUnitsPerInner > 0) {
+      item.unitsInside.text = baseUnitsPerInner.toString();
+      item.credit.text = (sourceCredit / innerPackages / 100).toStringAsFixed(
+        2,
+      );
     } else if (value == 'unit') {
       final parsedUnits = int.tryParse(item.unitsInside.text.trim()) ?? 1;
       final currentUnits = parsedUnits > 0 ? parsedUnits : 1;
@@ -1942,39 +2017,36 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
   }
 
   void _submit() {
-    final lines = <Map<String, dynamic>>[];
-    for (final item in _items) {
-      final raw = item.quantity.text.trim();
-      if (raw.isEmpty) continue;
-      final quantity = int.tryParse(raw);
-      final available = (item.source['stock_quantity'] as num?)?.toInt() ?? 0;
-      final unitsInside = int.tryParse(item.unitsInside.text.trim()) ?? 0;
-      final stockUnits = (quantity ?? 0) * unitsInside;
-      final credit = _parseCredit(item.credit.text) ?? 0;
-      if (quantity == null ||
-          quantity <= 0 ||
-          unitsInside <= 0 ||
-          stockUnits > available ||
-          credit <= 0) {
-        setState(
-          () => _error =
-              'Check the package quantity and items inside. Converted stock cannot exceed current stock.',
-        );
-        return;
-      }
-      lines.add({
-        'item_id': item.source['item_id'],
-        'quantity': quantity,
-        'purchase_unit': item.purchaseUnit,
-        'units_per_purchase_unit': unitsInside,
-        'stock_units': stockUnits,
-        'unit_credit_cents': credit,
-      });
-    }
-    if (lines.isEmpty) {
-      setState(() => _error = 'Enter a return quantity for at least one item.');
+    if (_selectedIndex == null) {
+      setState(() => _error = 'Select an item supplied by this supplier.');
       return;
     }
+    final lines = <Map<String, dynamic>>[];
+    final item = _items[_selectedIndex!];
+    final quantity = int.tryParse(item.quantity.text.trim());
+    final available = (item.source['stock_quantity'] as num?)?.toInt() ?? 0;
+    final unitsInside = int.tryParse(item.unitsInside.text.trim()) ?? 0;
+    final stockUnits = (quantity ?? 0) * unitsInside;
+    final credit = _parseCredit(item.credit.text) ?? 0;
+    if (quantity == null ||
+        quantity <= 0 ||
+        unitsInside <= 0 ||
+        stockUnits > available ||
+        credit <= 0) {
+      setState(
+        () => _error =
+            'Check the package quantity and items inside. Converted stock cannot exceed current stock.',
+      );
+      return;
+    }
+    lines.add({
+      'item_id': item.source['item_id'],
+      'quantity': quantity,
+      'purchase_unit': item.purchaseUnit,
+      'units_per_purchase_unit': unitsInside,
+      'stock_units': stockUnits,
+      'unit_credit_cents': credit,
+    });
     Navigator.pop(
       context,
       _SupplierReturnDraft(const Uuid().v4(), _date, _note.text.trim(), lines),
@@ -2004,7 +2076,50 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
               ),
             ),
             const SizedBox(height: 10),
-            for (final item in _items)
+            Autocomplete<_SupplierReturnLineControllers>(
+              displayStringForOption: (item) =>
+                  item.source['item_name'] as String,
+              optionsBuilder: (value) {
+                final query = value.text.trim().toLowerCase();
+                if (query.isEmpty) return _items;
+                return _items.where(
+                  (item) => (item.source['item_name'] as String)
+                      .toLowerCase()
+                      .contains(query),
+                );
+              },
+              onSelected: (item) => setState(() {
+                _selectedIndex = _items.indexOf(item);
+                _error = null;
+              }),
+              fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
+                  TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    onChanged: (value) => setState(() {
+                      final selected = _selectedIndex == null
+                          ? null
+                          : _items[_selectedIndex!];
+                      if (selected?.source['item_name'] != value) {
+                        _selectedIndex = null;
+                      }
+                      _error = null;
+                    }),
+                    onSubmitted: (_) => onSubmitted(),
+                    decoration: const InputDecoration(
+                      labelText: 'Item supplied by this supplier',
+                      hintText: 'Type to search or open the list',
+                      prefixIcon: Icon(Icons.inventory_2_outlined),
+                      suffixIcon: Icon(Icons.arrow_drop_down),
+                    ),
+                  ),
+            ),
+            const SizedBox(height: 10),
+            for (final item in _items.where(
+              (item) =>
+                  _selectedIndex != null &&
+                  identical(item, _items[_selectedIndex!]),
+            ))
               Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(10),

@@ -79,7 +79,7 @@ begin
   values
     (v_demo_supplier, 'Demo Credit Carry Supplier', 'Demo Accounts',
      '070 000 0004', 'credit-demo@example.test', 'Demo only',
-     'Shows a return credit carried to the next stock purchase', true)
+     'Demo supplier for stock purchase and return workflows', true)
   on conflict (id) do update set is_active = true;
 
   perform public.record_supplier_purchase(
@@ -141,7 +141,7 @@ begin
     v_demo_supplier,
     current_date - 1,
     'DEMO-NEXT-002',
-    'DEMO B: next stock invoice receives the pending return credit',
+    'DEMO B: next weekly stock delivery',
     jsonb_build_array(jsonb_build_object(
       'description', 'Bottled Water 1L',
       'item_id', v_water_1l,

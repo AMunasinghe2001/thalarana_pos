@@ -17,6 +17,12 @@ alter table public.supplier_purchase_items
   add column if not exists units_per_purchase_unit integer;
 alter table public.supplier_purchase_items
   add column if not exists stock_units integer;
+alter table public.supplier_purchase_items
+  add column if not exists inner_unit text;
+alter table public.supplier_purchase_items
+  add column if not exists inner_units_per_purchase_unit integer;
+alter table public.supplier_purchase_items
+  add column if not exists base_units_per_inner_unit integer;
 
 create index if not exists supplier_purchase_items_item_idx
   on public.supplier_purchase_items(item_id);
@@ -39,6 +45,9 @@ declare
   v_purchase_unit text;
   v_units_per_purchase integer;
   v_stock_units integer;
+  v_inner_unit text;
+  v_inner_units integer;
+  v_base_units_per_inner integer;
   v_stock integer;
   v_total numeric(12,2) := 0;
   v_supplier uuid;
@@ -69,6 +78,9 @@ begin
     v_purchase_unit := lower(btrim(coalesce(v_line->>'purchase_unit','')));
     v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
     v_stock_units := (v_line->>'stock_units')::integer;
+    v_inner_unit := nullif(lower(btrim(coalesce(v_line->>'inner_unit',''))),'');
+    v_inner_units := nullif(v_line->>'inner_units_per_purchase_unit','')::integer;
+    v_base_units_per_inner := nullif(v_line->>'base_units_per_inner_unit','')::integer;
     if v_item_id is null or v_quantity <= 0 or v_quantity <> trunc(v_quantity)
       or v_quantity > 1000000 or v_unit_cost <= 0 or v_unit_cost > 9999999999
       or v_purchase_unit not in ('unit','pack','case','carton','crate')
@@ -76,6 +88,15 @@ begin
       or v_stock_units <= 0
       or v_stock_units::numeric <> v_quantity * v_units_per_purchase then
       raise exception 'Check each item, package conversion, quantity and cost';
+    end if;
+    if v_inner_unit is not null and (
+      v_inner_unit not in ('pack','box')
+      or v_purchase_unit not in ('case','carton','crate')
+      or v_inner_units is null or v_inner_units <= 0
+      or v_base_units_per_inner is null or v_base_units_per_inner <= 0
+      or v_units_per_purchase <> v_inner_units * v_base_units_per_inner
+    ) then
+      raise exception 'Check the inner package conversion';
     end if;
     v_total := v_total + round(v_quantity * v_unit_cost, 2);
   end loop;
@@ -107,6 +128,9 @@ begin
     v_purchase_unit := lower(btrim(v_line->>'purchase_unit'));
     v_units_per_purchase := (v_line->>'units_per_purchase_unit')::integer;
     v_stock_units := (v_line->>'stock_units')::integer;
+    v_inner_unit := nullif(lower(btrim(coalesce(v_line->>'inner_unit',''))),'');
+    v_inner_units := nullif(v_line->>'inner_units_per_purchase_unit','')::integer;
+    v_base_units_per_inner := nullif(v_line->>'base_units_per_inner_unit','')::integer;
 
     select name, stock_quantity into v_item_name, v_stock
       from public.items where id = v_item_id for update;
@@ -119,11 +143,13 @@ begin
 
     insert into public.supplier_purchase_items
       (purchase_id, item_id, description, quantity, purchase_unit,
-       units_per_purchase_unit, stock_units, unit_cost, subtotal)
+       units_per_purchase_unit, stock_units, unit_cost, subtotal,
+       inner_unit, inner_units_per_purchase_unit, base_units_per_inner_unit)
     values
       (v_purchase, v_item_id, v_item_name, v_quantity, v_purchase_unit,
        v_units_per_purchase, v_stock_units, v_unit_cost,
-       round(v_quantity * v_unit_cost, 2));
+       round(v_quantity * v_unit_cost, 2), v_inner_unit, v_inner_units,
+       v_base_units_per_inner);
 
     update public.items
       set stock_quantity = stock_quantity + v_stock_units
@@ -133,6 +159,11 @@ begin
 
   return v_purchase;
 end $$;
+
+-- PostgreSQL cannot change a RETURNS TABLE row shape with CREATE OR REPLACE.
+-- Drop the previous signature first so this migration remains rerunnable when
+-- new fields are added to the history response.
+drop function if exists public.get_supplier_purchase_history(uuid,date,date);
 
 create or replace function public.get_supplier_purchase_history(
   p_supplier_id uuid,
@@ -166,6 +197,9 @@ begin
       'purchase_unit', coalesce(line.purchase_unit, 'unit'),
       'units_per_purchase_unit', coalesce(line.units_per_purchase_unit, 1),
       'stock_units', line.stock_units,
+      'inner_unit', line.inner_unit,
+      'inner_units_per_purchase_unit', line.inner_units_per_purchase_unit,
+      'base_units_per_inner_unit', line.base_units_per_inner_unit,
       'unit_cost_cents', round(line.unit_cost * 100)::bigint,
       'subtotal_cents', round(line.subtotal * 100)::bigint
     ) order by line.id) from public.supplier_purchase_items line

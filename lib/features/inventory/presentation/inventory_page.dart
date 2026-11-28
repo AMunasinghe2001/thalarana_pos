@@ -123,6 +123,7 @@ class InventoryPageState extends State<InventoryPage> {
           item: item,
           editingCategory: category,
           categories: _categories,
+          inventoryItems: _items,
           repository: _repository,
           onSaved: () {
             if (mounted) _load();
@@ -487,6 +488,7 @@ class _InventoryForm extends StatefulWidget {
   const _InventoryForm({
     required this.mode,
     required this.categories,
+    required this.inventoryItems,
     required this.repository,
     required this.onSaved,
     this.item,
@@ -494,6 +496,7 @@ class _InventoryForm extends StatefulWidget {
   });
   final _FormMode mode;
   final List<Category> categories;
+  final List<MenuItem> inventoryItems;
   final InventoryRepository repository;
   final VoidCallback onSaved;
   final MenuItem? item;
@@ -508,9 +511,12 @@ class _InventoryFormState extends State<_InventoryForm> {
   final _price = TextEditingController();
   final _partySurcharge = TextEditingController(text: '0.00');
   final _quantity = TextEditingController();
+  final _stockUnitsPerSale = TextEditingController(text: '1');
   String? _category;
   String _iconKey = CategoryIcons.defaultKey;
   bool _trackStock = false;
+  bool _useSharedStock = false;
+  String? _stockSourceItemId;
   bool _saving = false;
   String? _error;
   @override
@@ -526,6 +532,7 @@ class _InventoryFormState extends State<_InventoryForm> {
     _price.dispose();
     _partySurcharge.dispose();
     _quantity.dispose();
+    _stockUnitsPerSale.dispose();
     super.dispose();
   }
 
@@ -555,7 +562,13 @@ class _InventoryFormState extends State<_InventoryForm> {
             categoryId: _category!,
             price: double.parse(_price.text.trim()),
             partySurcharge: double.parse(_partySurcharge.text.trim()),
-            stock: _trackStock ? int.parse(_quantity.text.trim()) : null,
+            stock: _trackStock && !_useSharedStock
+                ? int.parse(_quantity.text.trim())
+                : null,
+            stockSourceItemId: _useSharedStock ? _stockSourceItemId : null,
+            stockUnitsPerSale: _useSharedStock
+                ? int.parse(_stockUnitsPerSale.text.trim())
+                : 1,
           );
         case _FormMode.stock:
           await widget.repository.addStock(
@@ -753,7 +766,7 @@ class _InventoryFormState extends State<_InventoryForm> {
                         subtitle: const Padding(
                           padding: EdgeInsets.only(top: 5),
                           child: Text(
-                            'Enable for drinks, cigarettes and counted items',
+                            'Enable for drinks, cigarettes and counted items. Shared items are tracked from their base stock.',
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.4,
@@ -764,9 +777,105 @@ class _InventoryFormState extends State<_InventoryForm> {
                         value: _trackStock,
                         onChanged: _saving
                             ? null
-                            : (v) => setState(() => _trackStock = v),
+                            : (v) => setState(() {
+                                _trackStock = v;
+                                if (!v) {
+                                  _useSharedStock = false;
+                                  _stockSourceItemId = null;
+                                }
+                              }),
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    Material(
+                      color: const Color(0xFF151C18),
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: .10),
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        title: const Text(
+                          'Sell from another item\'s stock',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: const Padding(
+                          padding: EdgeInsets.only(top: 5),
+                          child: Text(
+                            'Use for packet/box products that consume a shared base stock.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.4,
+                              color: Color(0xFF99A69B),
+                            ),
+                          ),
+                        ),
+                        value: _useSharedStock,
+                        onChanged: _saving
+                            ? null
+                            : (v) => setState(() {
+                                _useSharedStock = v;
+                                // A shared item is still stock-tracked; its
+                                // quantity is derived from the selected base
+                                // item instead of owning a separate balance.
+                                if (v) _trackStock = true;
+                                if (!v) _stockSourceItemId = null;
+                              }),
+                      ),
+                    ),
+                    if (_useSharedStock) ...[
+                      const SizedBox(height: 12),
+                      PosSelectField<String>(
+                        value: _stockSourceItemId,
+                        label: 'Base stock item',
+                        hint: 'Select the single-unit inventory item',
+                        options: widget.inventoryItems
+                            .where((candidate) => candidate.tracksStockDirectly)
+                            .map(
+                              (candidate) => PosSelectOption(
+                                candidate.id,
+                                '${candidate.name} · ${candidate.stockQuantity} base units',
+                                Icons.inventory_2_outlined,
+                              ),
+                            )
+                            .toList(growable: false),
+                        onChanged: _saving
+                            ? null
+                            : (value) =>
+                                  setState(() => _stockSourceItemId = value),
+                        validator: (value) => _useSharedStock && value == null
+                            ? 'Select the base stock item'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _stockUnitsPerSale,
+                        enabled: !_saving,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Base units used per sale',
+                          helperText:
+                              'Example: one cigarette packet uses 20 single cigarettes.',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          if (!_useSharedStock) return null;
+                          final units = int.tryParse(value?.trim() ?? '');
+                          return units == null || units <= 0
+                              ? 'Enter a whole number greater than zero'
+                              : null;
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 16),
                   ],
                   if (stock) ...[
@@ -779,7 +888,7 @@ class _InventoryFormState extends State<_InventoryForm> {
                     ),
                     const SizedBox(height: 20),
                   ],
-                  if (stock || (item && _trackStock))
+                  if (stock || (item && _trackStock && !_useSharedStock))
                     TextFormField(
                       controller: _quantity,
                       enabled: !_saving,

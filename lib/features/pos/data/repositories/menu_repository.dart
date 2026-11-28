@@ -44,7 +44,7 @@ class MenuRepository {
       _client
           .from('items')
           .select(
-            'id,category_id,name,price,party_surcharge,stock_quantity,is_available',
+            'id,category_id,name,price,party_surcharge,stock_quantity,is_available,stock_source_item_id,stock_units_per_sale,stock_source:items!stock_source_item_id(name,stock_quantity)',
           )
           .eq('is_available', true)
           .order('name'),
@@ -116,7 +116,7 @@ class MenuRepository {
       final rows = await _client
           .from('items')
           .select(
-            'id,category_id,name,price,party_surcharge,stock_quantity,is_available',
+            'id,category_id,name,price,party_surcharge,stock_quantity,is_available,stock_source_item_id,stock_units_per_sale,stock_source:items!stock_source_item_id(name,stock_quantity)',
           )
           .eq('is_available', true)
           .order('name');
@@ -170,6 +170,10 @@ class MenuRepository {
           price: item.price,
           partySurcharge: item.partySurcharge,
           stockQuantity: item.stockQuantity,
+          stockSourceItemId: item.stockSourceItemId,
+          stockSourceName: item.stockSourceName,
+          stockUnitsPerSale: item.stockUnitsPerSale,
+          sourceStockQuantity: item.sourceStockQuantity,
           isAvailable: item.isAvailable,
           modifiers: List.unmodifiable(modifiers),
         );

@@ -3,6 +3,43 @@ import 'package:thalarana_pos/features/pos/data/models/menu_models.dart';
 import 'package:thalarana_pos/features/pos/presentation/bloc/cart_cubit.dart';
 
 void main() {
+  test('shared stock JSON exposes sellable packet quantity', () {
+    final packet = MenuItem.fromJson({
+      'id': 'packet',
+      'category_id': 'cigarettes',
+      'name': 'Cigarette - Packet',
+      'price': 3000,
+      'stock_quantity': null,
+      'stock_source_item_id': 'single',
+      'stock_units_per_sale': 20,
+      'stock_source': {'name': 'Cigarette - Single', 'stock_quantity': 45},
+      'is_available': true,
+    });
+    expect(packet.stockQuantity, 2);
+    expect(packet.sourceStockQuantity, 45);
+    expect(packet.tracksStockDirectly, isFalse);
+  });
+
+  test('shared stock JSON accepts a PostgREST one-row relation list', () {
+    final packet = MenuItem.fromJson({
+      'id': 'packet',
+      'category_id': 'cigarettes',
+      'name': 'Cigarette - Packet',
+      'price': 3000,
+      'stock_quantity': null,
+      'stock_source_item_id': 'single',
+      'stock_units_per_sale': 20,
+      'stock_source': [
+        {'name': 'Cigarette - Single', 'stock_quantity': 45},
+      ],
+      'is_available': true,
+    });
+
+    expect(packet.stockSourceName, 'Cigarette - Single');
+    expect(packet.stockQuantity, 2);
+    expect(packet.sourceStockQuantity, 45);
+  });
+
   test('discount cannot exceed subtotal and clamps after removal', () async {
     final cart = CartCubit();
     const item = MenuItem(
@@ -80,4 +117,34 @@ void main() {
       await cart.close();
     },
   );
+
+  test('packet and single sales share one base stock balance', () async {
+    final cart = CartCubit();
+    const single = MenuItem(
+      id: 'cigarette-single',
+      categoryId: 'cigarettes',
+      name: 'Cigarette - Single',
+      price: 160,
+      stockQuantity: 25,
+    );
+    const packet = MenuItem(
+      id: 'cigarette-packet',
+      categoryId: 'cigarettes',
+      name: 'Cigarette - Packet',
+      price: 3000,
+      stockQuantity: 1,
+      stockSourceItemId: 'cigarette-single',
+      stockSourceName: 'Cigarette - Single',
+      stockUnitsPerSale: 20,
+      sourceStockQuantity: 25,
+    );
+
+    expect(cart.add(packet), isTrue);
+    for (var i = 0; i < 5; i++) {
+      expect(cart.add(single), isTrue);
+    }
+    expect(cart.add(single), isFalse);
+    expect(cart.add(packet), isFalse);
+    await cart.close();
+  });
 }

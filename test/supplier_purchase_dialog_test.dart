@@ -43,7 +43,13 @@ void main() {
                     context: context,
                     builder: (_) => const SupplierPurchaseDialog(
                       trackedItems: items,
-                      pendingReturnCreditCents: 100000,
+                      pendingReturnItems: [
+                        {
+                          'item_id': 'water',
+                          'item_name': 'Bottled Water 1L',
+                          'pending_stock_units': 24,
+                        },
+                      ],
                     ),
                   );
                 },
@@ -79,23 +85,31 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Case').last);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Contains inner packs / boxes'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Qty bought'), '3');
       await tester.enterText(
-        find.widgetWithText(TextField, 'Items inside'),
-        '24',
+        find.widgetWithText(TextField, 'Packs inside'),
+        '10',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Single items inside each pack / box'),
+        '20',
       );
       await tester.enterText(
         find.widgetWithText(TextField, 'Cost per purchase unit Rs.'),
         '4200',
       );
       await tester.pump();
-      expect(find.text('Stock to add · 72 individual items'), findsOneWidget);
+      expect(find.text('Stock to add · 600 individual items'), findsOneWidget);
       expect(
-        find.text('Available return credit · Rs. 1000.00'),
+        find.textContaining(
+          'Previous return awaiting this purchase · 24 individual items',
+        ),
         findsOneWidget,
       );
-      expect(find.text('Credit applied · −Rs. 1000.00'), findsOneWidget);
-      expect(find.text('Net payable · Rs. 11600.00'), findsOneWidget);
+      expect(find.textContaining('Available return credit'), findsNothing);
+      expect(find.textContaining('Credit applied'), findsNothing);
       await tester.tap(find.text('Save purchase'));
       await tester.pumpAndSettle();
 
@@ -195,10 +209,30 @@ void main() {
     await tester.tap(find.text('Return goods'));
     await tester.pumpAndSettle();
     expect(find.text('Return goods from current stock'), findsOneWidget);
-    expect(find.textContaining('Current stock · 48'), findsOneWidget);
     expect(find.textContaining('This uses pooled stock'), findsOneWidget);
     expect(find.textContaining('Purchase #'), findsNothing);
+
+    final returnItemField = find.widgetWithText(
+      TextField,
+      'Item supplied by this supplier',
+    );
+    await tester.tap(returnItemField);
+    await tester.pumpAndSettle();
+    expect(find.text('Cola 400ml'), findsOneWidget);
+    await tester.tap(find.text('Cola 400ml'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Current stock · 48'), findsOneWidget);
     expect(find.text('Case'), findsOneWidget);
+    expect(
+      (tester
+          .widget<TextField>(
+            find.widgetWithText(TextField, 'Credit per Case Rs.'),
+          )
+          .controller
+          ?.text),
+      '3800.00',
+    );
 
     await tester.enterText(find.widgetWithText(TextField, 'Return qty'), '1');
     await tester.pump();

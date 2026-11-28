@@ -75,7 +75,7 @@ class CartCubit extends Cubit<CartState> {
     final normalized = CartState(lines: lines).lines;
     _originalStockAllowance
       ..clear()
-      ..addAll(_quantitiesByItem(normalized));
+      ..addAll(_stockUnitsBySource(normalized));
     final subtotal = CartState(
       lines: normalized,
       orderType: orderType,
@@ -139,13 +139,16 @@ class CartCubit extends Cubit<CartState> {
     return true;
   }
 
-  static Map<String, int> _quantitiesByItem(Map<String, CartLine> lines) {
+  static Map<String, int> _stockUnitsBySource(Map<String, CartLine> lines) {
     final quantities = <String, int>{};
     for (final line in lines.values) {
+      final sourceId = line.item.effectiveStockSourceId;
+      if (sourceId == null) continue;
+      final required = line.quantity * line.item.stockUnitsPerSale;
       quantities.update(
-        line.item.id,
-        (value) => value + line.quantity,
-        ifAbsent: () => line.quantity,
+        sourceId,
+        (value) => value + required,
+        ifAbsent: () => required,
       );
     }
     return quantities;
@@ -169,11 +172,14 @@ class CartCubit extends Cubit<CartState> {
   bool add(MenuItem item, {List<SelectedModifier> modifiers = const []}) {
     final key = _lineKey(item.id, modifiers);
     final quantity = (state.lines[key]?.quantity ?? 0) + 1;
-    final totalItemQuantity = _quantitiesByItem(state.lines)[item.id] ?? 0;
-    if (item.stockQuantity != null &&
-        totalItemQuantity + 1 >
-            item.stockQuantity! + (_originalStockAllowance[item.id] ?? 0)) {
-      return false;
+    final sourceId = item.effectiveStockSourceId;
+    if (sourceId != null) {
+      final usedBaseUnits = _stockUnitsBySource(state.lines)[sourceId] ?? 0;
+      final availableBaseUnits = item.availableBaseStock ?? 0;
+      if (usedBaseUnits + item.stockUnitsPerSale >
+          availableBaseUnits + (_originalStockAllowance[sourceId] ?? 0)) {
+        return false;
+      }
     }
     _update({
       ...state.lines,

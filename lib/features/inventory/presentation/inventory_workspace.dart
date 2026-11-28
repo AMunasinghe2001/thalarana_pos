@@ -496,6 +496,8 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
         ? 'Not tracked'
         : item.isSoldOut
         ? 'Sold out'
+        : item.usesSharedStock
+        ? '${item.stockQuantity} sellable · ${item.stockUnitsPerSale} ${item.stockSourceName ?? 'base'} each'
         : '${item.stockQuantity} in stock';
     return _panel(
       Padding(
@@ -591,7 +593,7 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                 ),
               ),
             FilledButton.tonalIcon(
-              onPressed: item.stockQuantity == null
+              onPressed: !item.tracksStockDirectly
                   ? null
                   : () => widget.onAddStock(item),
               style: FilledButton.styleFrom(
@@ -605,7 +607,7 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
               icon: const Icon(Icons.add, size: 18),
               label: const Text('Add stock'),
             ),
-            if (item.stockQuantity != null && widget.onAdjustStock != null) ...[
+            if (item.tracksStockDirectly && widget.onAdjustStock != null) ...[
               const SizedBox(width: 4),
               FilledButton.tonalIcon(
                 onPressed: () => widget.onAdjustStock?.call(item),
