@@ -213,4 +213,40 @@ class InventoryRepository {
     );
     return (rows as List).cast<Map<String, dynamic>>();
   }
+
+  Future<List<StockValuationLine>> fetchStockValuation() async {
+    final rows = await client.rpc('get_stock_valuation_report');
+    return (rows as List)
+        .map(
+          (row) => StockValuationLine.fromJson(Map<String, dynamic>.from(row)),
+        )
+        .toList(growable: false);
+  }
+}
+
+class StockValuationLine {
+  const StockValuationLine({
+    required this.itemName,
+    required this.categoryName,
+    required this.stockQuantity,
+    required this.costKnownQuantity,
+    required this.costUnknownQuantity,
+    required this.costValue,
+    required this.retailValue,
+  });
+
+  final String itemName, categoryName;
+  final int stockQuantity, costKnownQuantity, costUnknownQuantity;
+  final double costValue, retailValue;
+
+  factory StockValuationLine.fromJson(Map<String, dynamic> json) =>
+      StockValuationLine(
+        itemName: json['item_name'] as String,
+        categoryName: json['category_name'] as String? ?? 'Uncategorised',
+        stockQuantity: (json['stock_quantity'] as num).toInt(),
+        costKnownQuantity: (json['cost_known_quantity'] as num).toInt(),
+        costUnknownQuantity: (json['cost_unknown_quantity'] as num).toInt(),
+        costValue: (json['cost_value'] as num).toDouble(),
+        retailValue: (json['retail_value'] as num).toDouble(),
+      );
 }

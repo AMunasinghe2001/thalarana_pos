@@ -18,6 +18,7 @@ class InventoryWorkspace extends StatefulWidget {
     this.onAdjustStock,
     this.onEditItem,
     this.onViewAdjustments,
+    this.onViewValuation,
     this.onManageCategories,
     this.onManageModifiers,
     this.onEditPartySurcharge,
@@ -37,6 +38,7 @@ class InventoryWorkspace extends StatefulWidget {
   final ValueChanged<MenuItem>? onAdjustStock;
   final ValueChanged<MenuItem>? onEditItem;
   final VoidCallback? onViewAdjustments;
+  final VoidCallback? onViewValuation;
   final VoidCallback? onManageCategories;
   final ValueChanged<MenuItem>? onManageModifiers;
   final ValueChanged<MenuItem>? onEditPartySurcharge;
@@ -186,6 +188,17 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                           size: 18,
                                         ),
                                         label: const Text('Stock history'),
+                                      ),
+                                    if (widget.onViewValuation != null)
+                                      OutlinedButton.icon(
+                                        onPressed: widget.loading
+                                            ? null
+                                            : widget.onViewValuation,
+                                        icon: const Icon(
+                                          Icons.assessment_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Stock valuation'),
                                       ),
                                     if (widget.onManageCategories != null)
                                       OutlinedButton.icon(

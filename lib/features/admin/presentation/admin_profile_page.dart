@@ -27,8 +27,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   late final AdminProfileRepository _repo =
       widget.repository ?? AdminProfileRepository(Supabase.instance.client);
   late final AccountsRepository _accountsRepo =
-      widget.accountsRepository ??
-          AccountsRepository(Supabase.instance.client);
+      widget.accountsRepository ?? AccountsRepository(Supabase.instance.client);
 
   final _formKey = GlobalKey<FormState>();
   final _restaurantNameController = TextEditingController();
@@ -37,7 +36,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   final _phoneController = TextEditingController();
   final _reportEmailController = TextEditingController();
   final _resendApiKeyController = TextEditingController();
-  final _reportTimeController = TextEditingController(text: '23:30');
+  final _reportTimeController = TextEditingController(text: '23:59');
 
   bool _loading = true;
   bool _saving = false;
@@ -164,7 +163,9 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snapshot.hasError) {
-                return Center(child: Text('Error loading report: ${snapshot.error}'));
+                return Center(
+                  child: Text('Error loading report: ${snapshot.error}'),
+                );
               }
               final report = snapshot.data![0] as BusinessReport;
               final topProducts = snapshot.data![1] as List<ProductSales>;
@@ -178,7 +179,9 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                       decoration: BoxDecoration(
                         color: AppTheme.posGreen.withValues(alpha: .1),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppTheme.posGreen.withValues(alpha: .3)),
+                        border: Border.all(
+                          color: AppTheme.posGreen.withValues(alpha: .3),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,36 +190,80 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                             _restaurantNameController.text.isNotEmpty
                                 ? _restaurantNameController.text
                                 : 'Thalarana Restaurant',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Recipient: ${_reportEmailController.text.isNotEmpty ? _reportEmailController.text : _ownerEmailController.text}',
-                            style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+                            style: const TextStyle(
+                              color: Color(0xFF99A69B),
+                              fontSize: 12,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _previewRow('Sales Total:', money(report.sales), Colors.greenAccent),
-                    _previewRow('Completed Orders:', '${report.orderCount}', Colors.white),
-                    _previewRow('Total Expenses:', money(report.expense), const Color(0xFFEAA263)),
-                    _previewRow('Other Income:', money(report.income), Colors.lightBlueAccent),
-                    _previewRow('Net Balance:', money(report.net), report.net >= 0 ? Colors.greenAccent : Colors.redAccent),
+                    _previewRow(
+                      'Sales Total:',
+                      money(report.sales),
+                      Colors.greenAccent,
+                    ),
+                    _previewRow(
+                      'Completed Orders:',
+                      '${report.orderCount}',
+                      Colors.white,
+                    ),
+                    _previewRow(
+                      'Total Expenses:',
+                      money(report.expense),
+                      const Color(0xFFEAA263),
+                    ),
+                    _previewRow(
+                      'Other Income:',
+                      money(report.income),
+                      Colors.lightBlueAccent,
+                    ),
+                    _previewRow(
+                      'Net Balance:',
+                      money(report.net),
+                      report.net >= 0 ? Colors.greenAccent : Colors.redAccent,
+                    ),
                     const Divider(height: 28),
-                    const Text('Top Items Today:', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text(
+                      'Top Items Today:',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     const SizedBox(height: 8),
                     if (topProducts.isEmpty)
-                      const Text('No sales recorded yet today.', style: TextStyle(color: Colors.grey, fontSize: 12))
+                      const Text(
+                        'No sales recorded yet today.',
+                        style: TextStyle(color: Colors.grey, fontSize: 12),
+                      )
                     else
-                      ...topProducts.take(5).map(
+                      ...topProducts
+                          .take(5)
+                          .map(
                             (p) => Padding(
                               padding: const EdgeInsets.symmetric(vertical: 3),
                               child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(p.name, style: const TextStyle(fontSize: 13)),
-                                  Text('${p.quantity} sold · ${money(p.amountCents)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                  Text(
+                                    p.name,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                  Text(
+                                    '${p.quantity} sold · ${money(p.amountCents)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -251,8 +298,18 @@ class AdminProfilePageState extends State<AdminProfilePage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Color(0xFFB0BEB4), fontSize: 13)),
-          Text(value, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 14)),
+          Text(
+            label,
+            style: const TextStyle(color: Color(0xFFB0BEB4), fontSize: 13),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+            ),
+          ),
         ],
       ),
     );
@@ -265,7 +322,9 @@ class AdminProfilePageState extends State<AdminProfilePage> {
 
     if (toEmail.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter an Owner or Report Recipient email.')),
+        const SnackBar(
+          content: Text('Please enter an Owner or Report Recipient email.'),
+        ),
       );
       return;
     }
@@ -300,13 +359,15 @@ class AdminProfilePageState extends State<AdminProfilePage> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Daily Report successfully emailed to $toEmail!')),
+        SnackBar(
+          content: Text('Daily Report successfully emailed to $toEmail!'),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not send email: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not send email: $e')));
     } finally {
       if (mounted) setState(() => _sendingTest = false);
     }
@@ -352,7 +413,9 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                 child: Text(
                   _statusMessage!,
                   style: TextStyle(
-                    color: _statusIsError ? Colors.redAccent : AppTheme.posGreen,
+                    color: _statusIsError
+                        ? Colors.redAccent
+                        : AppTheme.posGreen,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -372,7 +435,8 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                       labelText: 'Restaurant Name',
                       prefixIcon: Icon(Icons.storefront_outlined),
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+                    validator: (v) =>
+                        v == null || v.trim().isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -422,8 +486,14 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                 children: [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Enable Daily Summary Email', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Sends a structured daily breakdown at closing time.', style: TextStyle(fontSize: 12, color: Color(0xFF99A69B))),
+                    title: const Text(
+                      'Enable Daily Summary Email',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Cloud delivery at 23:59 Asia/Colombo, even when the POS is closed.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+                    ),
                     value: _dailyReportEnabled,
                     activeThumbColor: AppTheme.posGreen,
                     onChanged: (v) => setState(() => _dailyReportEnabled = v),
@@ -447,10 +517,12 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                         flex: 1,
                         child: TextFormField(
                           controller: _reportTimeController,
+                          readOnly: true,
                           decoration: const InputDecoration(
-                            labelText: 'Scheduled Time (24h)',
+                            labelText: 'Cloud schedule',
                             prefixIcon: Icon(Icons.schedule_outlined),
-                            hintText: '23:30',
+                            hintText: '23:59',
+                            helperText: 'Asia/Colombo',
                           ),
                         ),
                       ),
@@ -464,7 +536,8 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                       labelText: 'Resend Email API Key (re_...)',
                       prefixIcon: Icon(Icons.key_outlined),
                       hintText: 're_123456789...',
-                      helperText: 'Free API key from resend.com to deliver emails directly.',
+                      helperText:
+                          'Used only by Send Test Email. Automated delivery uses the protected Supabase secret.',
                     ),
                   ),
                 ],
@@ -482,15 +555,23 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                   style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.posGreen,
                     foregroundColor: const Color(0xFF102418),
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 16,
+                    ),
                   ),
                   onPressed: _saving ? null : _save,
                   icon: const Icon(Icons.save_outlined),
-                  label: Text(_saving ? 'Saving...' : 'Save Profile & Settings'),
+                  label: Text(
+                    _saving ? 'Saving...' : 'Save Profile & Settings',
+                  ),
                 ),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 16,
+                    ),
                   ),
                   onPressed: _previewReportDialog,
                   icon: const Icon(Icons.visibility_outlined),
@@ -498,13 +579,22 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                 ),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 16,
+                    ),
                   ),
                   onPressed: _sendingTest ? null : _sendTestEmail,
                   icon: _sendingTest
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Icon(Icons.send_outlined),
-                  label: Text(_sendingTest ? 'Sending...' : 'Send Test Email Now'),
+                  label: Text(
+                    _sendingTest ? 'Sending...' : 'Send Test Email Now',
+                  ),
                 ),
               ],
             ),
@@ -514,7 +604,11 @@ class AdminProfilePageState extends State<AdminProfilePage> {
     );
   }
 
-  Widget _sectionCard({required String title, required IconData icon, required Widget child}) {
+  Widget _sectionCard({
+    required String title,
+    required IconData icon,
+    required Widget child,
+  }) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -529,7 +623,13 @@ class AdminProfilePageState extends State<AdminProfilePage> {
             children: [
               Icon(icon, color: AppTheme.posGreen, size: 20),
               const SizedBox(width: 10),
-              Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 18),

@@ -9,7 +9,7 @@ create table if not exists public.admin_profile (
   phone text not null default '',
   report_recipient_email text not null default '',
   daily_report_enabled boolean not null default true,
-  daily_report_time text not null default '23:30',
+  daily_report_time text not null default '23:59',
   send_sales boolean not null default true,
   send_expenses boolean not null default true,
   send_inventory boolean not null default true,
@@ -46,7 +46,7 @@ select
   '',
   '',
   true,
-  '23:30'
+  '23:59'
 where not exists (select 1 from public.admin_profile);
 
 -- Function to get the single admin profile
@@ -70,7 +70,7 @@ create or replace function public.save_admin_profile(
   p_phone text,
   p_report_recipient_email text,
   p_daily_report_enabled boolean,
-  p_daily_report_time text default '23:30',
+  p_daily_report_time text default '23:59',
   p_send_sales boolean default true,
   p_send_expenses boolean default true,
   p_send_inventory boolean default true,
@@ -93,7 +93,7 @@ begin
       btrim(p_phone),
       btrim(p_report_recipient_email),
       coalesce(p_daily_report_enabled, true),
-      coalesce(p_daily_report_time, '23:30'),
+      coalesce(p_daily_report_time, '23:59'),
       coalesce(p_send_sales, true),
       coalesce(p_send_expenses, true),
       coalesce(p_send_inventory, true),
@@ -108,7 +108,7 @@ begin
       phone = btrim(p_phone),
       report_recipient_email = btrim(p_report_recipient_email),
       daily_report_enabled = coalesce(p_daily_report_enabled, true),
-      daily_report_time = coalesce(p_daily_report_time, '23:30'),
+      daily_report_time = coalesce(p_daily_report_time, '23:59'),
       send_sales = coalesce(p_send_sales, true),
       send_expenses = coalesce(p_send_expenses, true),
       send_inventory = coalesce(p_send_inventory, true),

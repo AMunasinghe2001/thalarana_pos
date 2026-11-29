@@ -207,6 +207,16 @@ class InventoryPageState extends State<InventoryPage> {
     );
   }
 
+  Future<void> _viewStockValuation() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => Theme(
+        data: AppTheme.pos,
+        child: _StockValuationDialog(repository: _repository),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => InventoryWorkspace(
     embedded: widget.embedded,
@@ -223,6 +233,7 @@ class InventoryPageState extends State<InventoryPage> {
     onAddStock: (item) => _open(_FormMode.stock, item: item),
     onAdjustStock: _adjustStock,
     onViewAdjustments: _viewStockAdjustments,
+    onViewValuation: _viewStockValuation,
     onManageCategories: _manageCategories,
     onManageModifiers: _manageModifiers,
     onEditPartySurcharge: _editPartySurcharge,
@@ -1032,4 +1043,222 @@ class _InventoryFormState extends State<_InventoryForm> {
       ),
     );
   }
+}
+
+class _StockValuationDialog extends StatefulWidget {
+  const _StockValuationDialog({required this.repository});
+  final InventoryRepository repository;
+
+  @override
+  State<_StockValuationDialog> createState() => _StockValuationDialogState();
+}
+
+class _StockValuationDialogState extends State<_StockValuationDialog> {
+  List<StockValuationLine>? _lines;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _lines = null;
+      _error = null;
+    });
+    try {
+      final lines = await widget.repository.fetchStockValuation();
+      if (mounted) setState(() => _lines = lines);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Could not load the stock valuation. Run '
+              'supabase/stock_valuation_report.sql in Supabase SQL Editor, '
+              'then try again.\n$error',
+        );
+      }
+    }
+  }
+
+  String _money(double value) => 'Rs. ${value.toStringAsFixed(2)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = _lines;
+    final cost =
+        lines?.fold<double>(0, (sum, line) => sum + line.costValue) ?? 0;
+    final retail =
+        lines?.fold<double>(0, (sum, line) => sum + line.retailValue) ?? 0;
+    final unknown =
+        lines?.fold<int>(0, (sum, line) => sum + line.costUnknownQuantity) ?? 0;
+    return AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.assessment_outlined, color: AppTheme.posGreen),
+          SizedBox(width: 10),
+          Text('Stock valuation'),
+        ],
+      ),
+      content: SizedBox(
+        width: 980,
+        height: 600,
+        child: lines == null && _error == null
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      _total(
+                        'Cost value recorded',
+                        _money(cost),
+                        AppTheme.posGreen,
+                      ),
+                      _total(
+                        'Retail value',
+                        _money(retail),
+                        Colors.lightBlueAccent,
+                      ),
+                      _total(
+                        'Potential margin',
+                        _money(retail - cost),
+                        Colors.orangeAccent,
+                      ),
+                    ],
+                  ),
+                  if (unknown > 0) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      '$unknown item units have no supplier cost record and are excluded from Cost value.',
+                      style: const TextStyle(
+                        color: Colors.orangeAccent,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  const Text(
+                    'CURRENT TRACKED STOCK',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF9CAB9F),
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: lines!.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'No tracked stock is currently on hand.',
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: lines.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final line = lines[index];
+                              return ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                                title: Text(line.itemName),
+                                subtitle: Text(
+                                  '${line.categoryName} · ${line.stockQuantity} in stock'
+                                  '${line.costUnknownQuantity == 0 ? '' : ' · ${line.costUnknownQuantity} cost not recorded'}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: line.costUnknownQuantity == 0
+                                        ? const Color(0xFF99A69B)
+                                        : Colors.orangeAccent,
+                                  ),
+                                ),
+                                trailing: SizedBox(
+                                  width: 205,
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text('Cost  ${_money(line.costValue)}'),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Retail  ${_money(line.retailValue)}',
+                                        style: const TextStyle(
+                                          color: Colors.lightBlueAccent,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+      ),
+      actions: [
+        if (lines != null)
+          TextButton.icon(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+
+  Widget _total(String label, String value, Color color) => Container(
+    width: 220,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .10),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: Color(0xFF9CAB9F)),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
+      ],
+    ),
+  );
 }
