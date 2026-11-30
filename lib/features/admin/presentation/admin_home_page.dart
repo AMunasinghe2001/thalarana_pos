@@ -18,6 +18,7 @@ import 'admin_dashboard.dart';
 import 'audit_log_page.dart';
 import '../../suppliers/data/supplier_repository.dart';
 import '../../suppliers/presentation/suppliers_page.dart';
+import 'reports_page.dart';
 import '../../accounts/presentation/cash_drawer_page.dart';
 import '../../printer/presentation/receipt_design_page.dart';
 import 'admin_profile_page.dart';
@@ -70,6 +71,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _audit = false, _auditOpened = false;
   bool _cashDrawer = false, _cashDrawerOpened = false;
   bool _receiptDesign = false, _receiptDesignOpened = false;
+  bool _reports = false, _reportsOpened = false;
   bool _profile = false, _profileOpened = false;
   bool _auditStockOnly = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
@@ -79,6 +81,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   final _cashDrawerKey = GlobalKey<CashDrawerPageState>();
   final _receiptDesignKey = GlobalKey<ReceiptDesignPageState>();
   final _profileKey = GlobalKey<AdminProfilePageState>();
+  final _reportsKey = GlobalKey<ReportsPageState>();
   final _financeCategoriesKey = GlobalKey<FinanceCategoriesPageState>();
   @override
   void initState() {
@@ -94,6 +97,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_audit &&
           !_cashDrawer &&
           !_receiptDesign &&
+          !_reports &&
           !_profile &&
           !_financeCategories,
       canPoll: () =>
@@ -106,6 +110,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_audit &&
           !_cashDrawer &&
           !_receiptDesign &&
+          !_reports &&
           !_profile &&
           !_financeCategories,
     );
@@ -221,6 +226,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Cash drawer'
       : _receiptDesign
       ? label == 'Receipt design'
+      : _reports
+      ? label == 'Reports'
       : _profile
       ? label == 'Business Profile & Reports'
       : _dailyReport
@@ -247,6 +254,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ('Audit log', Icons.fact_check_outlined, null),
       ('Cash drawer', Icons.point_of_sale_outlined, null),
       ('Receipt design', Icons.receipt_long_outlined, null),
+      ('Reports', Icons.assessment_outlined, null),
       ('Business Profile & Reports', Icons.manage_accounts_outlined, null),
     ];
     final buttons = entries
@@ -301,6 +309,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _reports = false;
                     _profile = false;
                   });
                   if (wasElsewhere) _load();
@@ -321,6 +330,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _reports = false;
                     _profile = false;
                     _period = ReportPeriod.day;
                     _range = nextRange;
@@ -348,6 +358,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _audit = false;
                     _cashDrawer = false;
                     _receiptDesign = false;
+                    _reports = false;
                     _profile = false;
                   });
                   if (wasElsewhere) _load();
@@ -439,6 +450,23 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _profile = false;
                     _receiptDesignOpened = true;
                   });
+                } else if (entry.$1 == 'Reports') {
+                  final wasOpened = _reportsOpened;
+                  setState(() {
+                    _dailyReport = false;
+                    _finance = false;
+                    _financeCategories = false;
+                    _history = false;
+                    _inventory = false;
+                    _suppliers = false;
+                    _audit = false;
+                    _cashDrawer = false;
+                    _receiptDesign = false;
+                    _profile = false;
+                    _reports = true;
+                    _reportsOpened = true;
+                  });
+                  if (wasOpened) _reportsKey.currentState?.refresh();
                 } else if (entry.$1 == 'Business Profile & Reports') {
                   setState(() {
                     _dailyReport = false;
@@ -506,6 +534,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           ? 'ADMIN · DAILY REPORT'
                           : _receiptDesign
                           ? 'ADMIN · RECEIPT DESIGN'
+                          : _reports
+                          ? 'ADMIN REPORTS'
                           : _suppliers
                           ? 'ADMIN · SUPPLIERS'
                           : _inventory
@@ -539,6 +569,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       ? 'Refresh cash drawer'
                       : _receiptDesign
                       ? 'Reload receipt design'
+                      : _reports
+                      ? 'Refresh reports'
                       : _suppliers
                       ? 'Refresh suppliers'
                       : _audit
@@ -558,6 +590,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       ? () => _cashDrawerKey.currentState?.refresh()
                       : _receiptDesign
                       ? () => _receiptDesignKey.currentState?.refresh()
+                      : _reports
+                      ? () => _reportsKey.currentState?.refresh()
                       : _suppliers
                       ? () => _suppliersKey.currentState?.refresh()
                       : _audit
@@ -643,6 +677,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         ? 4
                         : _profile
                         ? 8
+                        : _reports
+                        ? 9
                         : _receiptDesign
                         ? 7
                         : _inventory
@@ -831,6 +867,13 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       if (_profileOpened)
                         AdminProfilePage(
                           key: _profileKey,
+                          navigation: wide ? null : _navigation(compact: true),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      if (_reportsOpened)
+                        ReportsPage(
+                          key: _reportsKey,
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else

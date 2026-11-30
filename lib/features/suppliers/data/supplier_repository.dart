@@ -119,7 +119,7 @@ class SupplierRepository {
     AppDataSync.changed({AppDataArea.suppliers});
   }
 
-  Future<void> recordPurchase({
+  Future<String> recordPurchase({
     required String clientPurchaseId,
     required String supplierId,
     required DateTime purchaseDate,
@@ -128,7 +128,7 @@ class SupplierRepository {
     required List<Map<String, dynamic>> lines,
   }) async {
     try {
-      await client.rpc(
+      final purchaseId = await client.rpc(
         'record_supplier_purchase',
         params: {
           'p_client_purchase_id': clientPurchaseId,
@@ -139,6 +139,12 @@ class SupplierRepository {
           'p_lines': lines,
         },
       );
+      AppDataSync.changed({
+        AppDataArea.suppliers,
+        AppDataArea.accounts,
+        AppDataArea.menu,
+      });
+      return purchaseId as String;
     } on PostgrestException catch (error) {
       if (error.code != 'PGRST202') rethrow;
       throw StateError(
@@ -146,11 +152,6 @@ class SupplierRepository {
         'supabase/supplier_purchase_stock_conversion.sql in Supabase.',
       );
     }
-    AppDataSync.changed({
-      AppDataArea.suppliers,
-      AppDataArea.accounts,
-      AppDataArea.menu,
-    });
   }
 
   Future<void> recordPayment({

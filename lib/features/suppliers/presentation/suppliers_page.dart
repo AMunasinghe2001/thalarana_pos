@@ -9,6 +9,7 @@ import '../../accounts/presentation/business_date_controls.dart';
 import '../../inventory/data/inventory_repository.dart';
 import '../../pos/data/models/menu_models.dart';
 import '../data/supplier_repository.dart';
+import '../data/grn_repository.dart';
 import 'supplier_activity_analysis.dart';
 
 enum _SupplierHistoryView { purchases, returns }
@@ -37,6 +38,9 @@ class SuppliersPageState extends State<SuppliersPage> {
   late final InventoryRepository _inventoryRepository =
       widget.inventoryRepository ??
       InventoryRepository(Supabase.instance.client);
+  late final GrnRepository _grnRepository = GrnRepository(
+    Supabase.instance.client,
+  );
   late final AppAutoRefresh _autoRefresh;
   final _search = TextEditingController();
   List<Map<String, dynamic>> _suppliers = [];
@@ -298,7 +302,7 @@ class SuppliersPageState extends State<SuppliersPage> {
     );
     if (purchase == null || !mounted) return;
     try {
-      await _repository.recordPurchase(
+      final purchaseId = await _repository.recordPurchase(
         clientPurchaseId: purchase.clientPurchaseId,
         supplierId: supplier['id'] as String,
         purchaseDate: purchase.date,
@@ -306,10 +310,17 @@ class SuppliersPageState extends State<SuppliersPage> {
         note: purchase.note,
         lines: purchase.lines,
       );
+      await _grnRepository.completeReceipt(
+        purchaseId: purchaseId,
+        poNumber: purchase.poNumber,
+        receiverName: purchase.receiverName,
+        qualityNote: purchase.qualityNote,
+        lines: purchase.lines,
+      );
       if (mounted) {
         await _load(keepSelection: true);
         _message(
-          'Purchase saved and verified quantities were added to tracked stock.',
+          'GRN saved and verified quantities were added to tracked stock.',
         );
       }
     } catch (error) {
@@ -1434,12 +1445,15 @@ class _PurchaseDraft {
     this.clientPurchaseId,
     this.date,
     this.invoice,
+    this.poNumber,
+    this.receiverName,
+    this.qualityNote,
     this.note,
     this.lines,
   );
   final String clientPurchaseId;
   final DateTime date;
-  final String invoice, note;
+  final String invoice, poNumber, receiverName, qualityNote, note;
   final List<Map<String, dynamic>> lines;
 }
 
@@ -1451,6 +1465,8 @@ class _PurchaseLineControllers {
   final newSellingPrice = TextEditingController();
   final unitsPerPurchase = TextEditingController(text: '1');
   final unitsPerInnerPackage = TextEditingController(text: '1');
+  final batchNumber = TextEditingController();
+  DateTime? expiryDate;
   MenuItem? item;
   String purchaseUnit = 'unit';
   bool nestedPackaging = false;
@@ -1462,6 +1478,7 @@ class _PurchaseLineControllers {
     newSellingPrice.dispose();
     unitsPerPurchase.dispose();
     unitsPerInnerPackage.dispose();
+    batchNumber.dispose();
   }
 }
 
@@ -1488,6 +1505,9 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     'crate': 'Crate',
   };
   final _invoice = TextEditingController();
+  final _poNumber = TextEditingController();
+  final _receiver = TextEditingController();
+  final _qualityNote = TextEditingController();
   final _note = TextEditingController();
   final _lines = <_PurchaseLineControllers>[_PurchaseLineControllers()];
   DateTime _date = DateTime.now();
@@ -1500,6 +1520,9 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
   @override
   void dispose() {
     _invoice.dispose();
+    _poNumber.dispose();
+    _receiver.dispose();
+    _qualityNote.dispose();
     _note.dispose();
     for (final line in _lines) {
       line.dispose();
@@ -1596,6 +1619,20 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     if (selected != null) setState(() => _date = selected);
   }
 
+  String _isoDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> _chooseExpiry(_PurchaseLineControllers line) async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate:
+          line.expiryDate ?? DateTime.now().add(const Duration(days: 365)),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (selected != null) setState(() => line.expiryDate = selected);
+  }
+
   void _submit() {
     final lines = <Map<String, dynamic>>[];
     for (final line in _lines) {
@@ -1653,6 +1690,10 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
         // database create a deterministic FIFO price batch even when the
         // optional field is left blank.
         'selling_price_cents': (sellingPrice * 100).round(),
+        'batch_number': line.batchNumber.text.trim(),
+        'expiry_date': line.expiryDate == null
+            ? null
+            : _isoDate(line.expiryDate!),
       });
     }
     if (_total <= 0) {
@@ -1665,6 +1706,9 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
         const Uuid().v4(),
         _date,
         _invoice.text.trim(),
+        _poNumber.text.trim(),
+        _receiver.text.trim(),
+        _qualityNote.text.trim(),
         _note.text.trim(),
         lines,
       ),
@@ -1673,7 +1717,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Record supplier purchase'),
+    title: const Text('Record GRN / Stock In'),
     content: SizedBox(
       width: 620,
       child: SingleChildScrollView(
@@ -1904,6 +1948,31 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                       ),
                     ],
                     const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _lines[i].batchNumber,
+                            maxLength: 100,
+                            decoration: const InputDecoration(
+                              labelText: 'Batch / lot number (optional)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _chooseExpiry(_lines[i]),
+                            icon: const Icon(Icons.event_outlined, size: 18),
+                            label: Text(
+                              _lines[i].expiryDate == null
+                                  ? 'Expiry date (optional)'
+                                  : 'Expiry: ${_isoDate(_lines[i].expiryDate!)}',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     TextField(
                       controller: _lines[i].freeStockUnits,
                       onChanged: (_) => setState(() {}),
@@ -1971,6 +2040,37 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                       ),
                 icon: const Icon(Icons.add),
                 label: const Text('Add purchase line'),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _poNumber,
+                    maxLength: 100,
+                    decoration: const InputDecoration(
+                      labelText: 'PO number (optional)',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _receiver,
+                    maxLength: 120,
+                    decoration: const InputDecoration(
+                      labelText: 'Received by (optional)',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            TextField(
+              controller: _qualityNote,
+              maxLength: 500,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Quality / condition note (optional)',
               ),
             ),
             TextField(
