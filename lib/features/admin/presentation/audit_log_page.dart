@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/presentation/business_time.dart';
+import '../../accounts/data/business_report.dart';
+import '../../accounts/presentation/business_date_controls.dart';
 
 enum _AuditFilter {
   all(null, 'All events'),
@@ -47,6 +49,8 @@ class AuditLogPageState extends State<AuditLogPage>
   bool _hasLoaded = false;
   _AuditFilter _filter = _AuditFilter.all;
   bool _stockAdjustmentsOnly = false;
+  ReportPeriod _period = ReportPeriod.day;
+  late ReportRange _range;
   String? _error;
   int _request = 0;
 
@@ -55,6 +59,7 @@ class AuditLogPageState extends State<AuditLogPage>
     super.initState();
     _filter = widget.stockOnly ? _AuditFilter.stock : _AuditFilter.all;
     _stockAdjustmentsOnly = widget.stockOnly;
+    _range = ReportRange.forPeriod(ReportPeriod.day, BusinessDate.today());
     _client = widget.client ?? Supabase.instance.client;
     _autoRefresh = AppAutoRefresh(
       areas: {
@@ -98,8 +103,9 @@ class AuditLogPageState extends State<AuditLogPage>
       if (mounted && request == _request) {
         setState(() {
           final events = (result as List).cast<Map<String, dynamic>>();
+          final inRange = events.where(_isInSelectedDateRange).toList();
           _events = _stockAdjustmentsOnly
-              ? events
+              ? inRange
                     .where((event) {
                       final reason = (event['details'] as Map?)?['reason'];
                       return const {
@@ -110,7 +116,7 @@ class AuditLogPageState extends State<AuditLogPage>
                       }.contains(reason);
                     })
                     .toList(growable: false)
-              : events;
+              : inRange;
           _hasLoaded = true;
           _error = null;
         });
@@ -162,6 +168,15 @@ class AuditLogPageState extends State<AuditLogPage>
     return sriLankaDateTime(DateTime.parse(value).toUtc());
   }
 
+  bool _isInSelectedDateRange(Map<String, dynamic> event) {
+    final raw = event['event_at'];
+    if (raw is! String) return false;
+    final localDay = BusinessDate.date(
+      DateTime.parse(raw).toUtc().add(const Duration(hours: 5, minutes: 30)),
+    );
+    return !localDay.isBefore(_range.start) && !localDay.isAfter(_range.end);
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
     data: AppTheme.pos,
@@ -207,6 +222,18 @@ class AuditLogPageState extends State<AuditLogPage>
                 style: TextStyle(color: Color(0xFF99A69B)),
               ),
               const SizedBox(height: 18),
+              BusinessDateControls(
+                period: _period,
+                range: _range,
+                onChanged: (period, range) {
+                  setState(() {
+                    _period = period;
+                    _range = range;
+                  });
+                  _load();
+                },
+              ),
+              const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -264,9 +291,8 @@ class AuditLogPageState extends State<AuditLogPage>
                     : ListView.separated(
                         itemCount: _events.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) => _stockAdjustmentsOnly
-                            ? _wastageCard(_events[index])
-                            : _eventCard(_events[index]),
+                        itemBuilder: (context, index) =>
+                            _eventCard(_events[index]),
                       ),
               ),
             ],
@@ -276,89 +302,16 @@ class AuditLogPageState extends State<AuditLogPage>
     ),
   );
 
-  Widget _wastageCard(Map<String, dynamic> event) {
-    final details =
-        (event['details'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final reason = details['reason']?.toString() ?? 'other';
-    final quantity = (details['quantity'] as num?)?.toInt() ?? 0;
-    final before = details['stock_before'] ?? '-';
-    final after = details['stock_after'] ?? '-';
-    final color = switch (reason) {
-      'damaged' => Colors.orangeAccent,
-      'expired' => Colors.amberAccent,
-      'lost' => Colors.deepOrangeAccent,
-      _ => AppTheme.posGreen,
-    };
-    final icon = switch (reason) {
-      'damaged' => Icons.broken_image_outlined,
-      'expired' => Icons.event_busy_outlined,
-      'lost' => Icons.search_off_outlined,
-      _ => Icons.more_horiz,
-    };
-    return Card(
-      margin: EdgeInsets.zero,
-      color: const Color(0xFF19211C),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Icon(icon, color: color),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    (event['title'] as String? ?? 'Stock adjustment')
-                        .replaceFirst(' stock adjusted', ''),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${_stockReason(reason)} · −$quantity · ${_date(event['event_at'])}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFFBAC5BC),
-                    ),
-                  ),
-                  if ((details['note'] as String?)?.trim().isNotEmpty == true)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        details['note'] as String,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF99A69B),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Text(
-              '$before → $after',
-              style: const TextStyle(
-                color: AppTheme.posGreen,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _eventCard(Map<String, dynamic> event) {
     final type = event['event_type'] as String? ?? 'event';
     final details = (event['details'] as Map?)?.cast<String, dynamic>() ?? {};
     final stockReceived =
         type == 'stock_adjusted' && details['reason'] == 'supplier_purchase';
     final rawTitle = event['title'] as String? ?? 'Audit event';
-    final title = stockReceived
-        ? rawTitle.replaceFirst(' stock adjusted', ' stock received')
-        : rawTitle;
+    // All filters deliberately use the same compact layout as the stock
+    // adjustment view: heading, one useful detail line and the time below.
+    // This keeps the All events timeline easy to scan without losing detail.
+    final title = _eventTitle(type, rawTitle, details, stockReceived);
     final String subtitle = switch (type) {
       'bill_voided' => [
         'Reason: ${details['reason'] ?? 'Not provided'}',
@@ -384,23 +337,12 @@ class AuditLogPageState extends State<AuditLogPage>
         '${details['supplier_name'] ?? 'Supplier'} · Purchase #${details['purchase_number'] ?? '?'} · ${_money(details['amount_cents'])} · ${details['payment_method'] ?? ''}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
       _ => '',
     };
-    final icon = switch (type) {
-      'bill_voided' => Icons.block_outlined,
-      'price_changed' => Icons.price_change_outlined,
-      'stock_adjusted' => Icons.inventory_2_outlined,
-      'bill_corrected' => Icons.edit_note_outlined,
-      'unpaid_bill_corrected' => Icons.edit_note_outlined,
-      'cash_shift_opened' => Icons.lock_open_outlined,
-      'cash_shift_closed' => Icons.lock_outline,
-      'cash_drawer_movement' => Icons.point_of_sale_outlined,
-      'supplier_payment' => Icons.storefront_outlined,
-      _ => Icons.history,
-    };
-    final color = stockReceived
-        ? AppTheme.posGreen
-        : type == 'bill_voided' || type == 'stock_adjusted'
-        ? Colors.orangeAccent
-        : AppTheme.posGreen;
+    final icon = _eventIcon(type, details);
+    final color = _eventColor(type, stockReceived, details);
+    final eventTime = _date(event['event_at']);
+    final primaryLine = _eventPrimaryLine(type, details, subtitle, eventTime);
+    final noteLine = _eventNoteLine(type, details);
+    final trailingValue = _eventTrailingValue(type, details);
     return Card(
       color: AppTheme.posPanel,
       elevation: 0,
@@ -419,30 +361,181 @@ class AuditLogPageState extends State<AuditLogPage>
                     title,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  if (subtitle.isNotEmpty) ...[
+                  if (primaryLine.isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    Text(subtitle),
+                    Text(primaryLine),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    '${_date(event['event_at'])}${event['actor_id'] == null ? '' : ' · Staff ${event['actor_id']}'}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF99A69B),
+                  if (noteLine.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      noteLine,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF99A69B),
+                      ),
                     ),
-                  ),
+                  ],
+                  if (event['actor_id'] != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_date(event['event_at'])}${event['actor_id'] == null ? '' : ' · Staff ${event['actor_id']}'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF99A69B),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-            if (type == 'bill_voided')
+            if (trailingValue.isNotEmpty) ...[
+              const SizedBox(width: 16),
               Text(
-                'Rs. ${(((details['total_cents'] as num?)?.toInt() ?? 0) / 100).toStringAsFixed(2)}',
+                trailingValue,
+                textAlign: TextAlign.right,
                 style: TextStyle(color: color, fontWeight: FontWeight.w700),
               ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  String _eventTitle(
+    String type,
+    String rawTitle,
+    Map<String, dynamic> details,
+    bool stockReceived,
+  ) {
+    if (type == 'stock_adjusted') {
+      if (stockReceived) {
+        return rawTitle.replaceFirst(' stock adjusted', ' stock received');
+      }
+      return rawTitle.replaceFirst(' stock adjusted', '');
+    }
+    return switch (type) {
+      'bill_voided' => 'Bill voided',
+      'price_changed' => 'Price updated',
+      'bill_corrected' => 'Bill corrected',
+      'unpaid_bill_corrected' => 'Unpaid bill corrected',
+      'cash_shift_opened' => 'Cash shift opened',
+      'cash_shift_closed' => 'Cash shift closed',
+      'cash_drawer_movement' =>
+        details['movement_type'] == 'paid_in'
+            ? 'Cash paid in'
+            : 'Cash paid out',
+      _ => rawTitle,
+    };
+  }
+
+  IconData _eventIcon(String type, Map<String, dynamic> details) {
+    if (type == 'stock_adjusted') {
+      return switch (details['reason']) {
+        'damaged' => Icons.broken_image_outlined,
+        'expired' => Icons.event_busy_outlined,
+        'lost' => Icons.person_search_outlined,
+        'other' => Icons.more_horiz_rounded,
+        'supplier_purchase' => Icons.inventory_2_outlined,
+        'supplier_return' => Icons.assignment_return_outlined,
+        _ => Icons.inventory_2_outlined,
+      };
+    }
+    return switch (type) {
+      'bill_voided' => Icons.block_outlined,
+      'price_changed' => Icons.price_change_outlined,
+      'bill_corrected' || 'unpaid_bill_corrected' => Icons.edit_note_outlined,
+      'cash_shift_opened' => Icons.lock_open_outlined,
+      'cash_shift_closed' => Icons.lock_outline,
+      'cash_drawer_movement' => Icons.point_of_sale_outlined,
+      'supplier_payment' => Icons.storefront_outlined,
+      _ => Icons.history,
+    };
+  }
+
+  String _compactSubtitle(
+    String type,
+    Map<String, dynamic> details,
+    String fallback,
+  ) => switch (type) {
+    'bill_voided' =>
+      'Reason: ${details['reason'] ?? 'Not provided'}${details['tracked_stock_restocked'] == true ? ' - tracked stock returned' : ''}',
+    'price_changed' =>
+      'Rs. ${details['old_price'] ?? '?'} -> Rs. ${details['new_price'] ?? '?'}',
+    'bill_corrected' => 'Previous receipt retained for review',
+    'unpaid_bill_corrected' =>
+      'Rs. ${details['old_total'] ?? '?'} -> Rs. ${details['new_total'] ?? '?'}',
+    'cash_shift_opened' =>
+      'Opening cash: ${_money(details['opening_cash_cents'])}',
+    'cash_shift_closed' =>
+      'Expected ${_money(details['expected_cash_cents'])} - Actual ${_money(details['actual_cash_cents'])} - Variance ${_money(details['variance_cents'])}',
+    'cash_drawer_movement' =>
+      '${details['movement_type'] == 'paid_in' ? 'Paid in' : 'Paid out'}: ${_money(details['amount_cents'])}${(details['reason'] as String?)?.isNotEmpty == true ? ' - ${details['reason']}' : ''}',
+    'supplier_payment' =>
+      '${details['supplier_name'] ?? 'Supplier'} - Purchase #${details['purchase_number'] ?? '?'} - ${_money(details['amount_cents'])}${(details['payment_method'] as String?)?.isNotEmpty == true ? ' - ${details['payment_method']}' : ''}',
+    _ => fallback,
+  };
+
+  String _eventPrimaryLine(
+    String type,
+    Map<String, dynamic> details,
+    String fallback,
+    String eventTime,
+  ) {
+    if (type == 'stock_adjusted') {
+      final sign = details['reason'] == 'supplier_purchase' ? '+' : '-';
+      return '${_stockReason(details['reason'])} · $sign${details['quantity'] ?? '?'} · $eventTime';
+    }
+    return '${_compactSubtitle(type, details, fallback)} · $eventTime';
+  }
+
+  String _eventNoteLine(String type, Map<String, dynamic> details) {
+    if (type == 'stock_adjusted') {
+      return (details['note'] as String?)?.trim() ?? '';
+    }
+    if (type == 'bill_voided' && details['tracked_stock_restocked'] == true) {
+      return 'Tracked stock returned to inventory';
+    }
+    return (details['note'] as String?)?.trim() ?? '';
+  }
+
+  String _eventTrailingValue(
+    String type,
+    Map<String, dynamic> details,
+  ) => switch (type) {
+    'stock_adjusted' =>
+      '${details['stock_before'] ?? '?'} → ${details['stock_after'] ?? '?'}',
+    'bill_voided' => _money(details['total_cents']),
+    'price_changed' => 'Rs. ${details['new_price'] ?? '?'}',
+    'cash_shift_opened' => _money(details['opening_cash_cents']),
+    'cash_shift_closed' => _money(details['variance_cents']),
+    'cash_drawer_movement' => _money(details['amount_cents']),
+    'supplier_payment' => _money(details['amount_cents']),
+    _ => '',
+  };
+
+  Color _eventColor(
+    String type,
+    bool stockReceived,
+    Map<String, dynamic> details,
+  ) {
+    if (stockReceived || type == 'supplier_payment') return AppTheme.posGreen;
+    if (type == 'stock_adjusted') {
+      return switch (details['reason']) {
+        'other' => AppTheme.posGreen,
+        'expired' => Colors.amberAccent,
+        'lost' => Colors.deepOrangeAccent,
+        _ => Colors.orangeAccent,
+      };
+    }
+    if (type == 'bill_voided') {
+      return Colors.orangeAccent;
+    }
+    if (type == 'cash_drawer_movement' &&
+        details['movement_type'] == 'paid_out') {
+      return Colors.orangeAccent;
+    }
+    return AppTheme.posGreen;
   }
 
   String _stockReason(dynamic reason) => switch (reason) {
