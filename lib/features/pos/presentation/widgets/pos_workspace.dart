@@ -794,6 +794,11 @@ class PosWorkspace extends StatelessWidget {
                           'Transfer',
                           Icons.account_balance_outlined,
                         ),
+                        PosSelectOption(
+                          'split',
+                          'Split payment',
+                          Icons.call_split_rounded,
+                        ),
                       ],
                       onChanged: busy
                           ? null

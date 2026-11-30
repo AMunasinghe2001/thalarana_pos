@@ -33,9 +33,48 @@ class CheckoutLine {
   };
 }
 
+class SplitPayment {
+  const SplitPayment(
+    this.method,
+    this.amountCents, {
+    this.cashReceivedCents,
+    this.reference = '',
+  });
+  final String method, reference;
+  final int amountCents;
+  final int? cashReceivedCents;
+  Map<String, dynamic> toJson() => {
+    'payment_method': method,
+    'amount_cents': amountCents,
+    if (cashReceivedCents != null) 'cash_received_cents': cashReceivedCents,
+    if (reference.isNotEmpty) 'reference': reference,
+  };
+}
+
 class OrderRepository {
   OrderRepository(this._client);
   final SupabaseClient _client;
+
+  Future<int> checkoutSplit(
+    List<CheckoutLine> lines,
+    List<SplitPayment> payments, {
+    required String orderType,
+    int discountCents = 0,
+    required String clientOrderId,
+  }) async {
+    final result = await _client.rpc(
+      'checkout_order_with_split_payments',
+      params: {
+        'p_client_order_id': clientOrderId,
+        'p_items': lines.map((line) => line.toJson()).toList(),
+        'p_order_type': orderType,
+        'p_discount_amount': discountCents / 100,
+        'p_payments': payments.map((payment) => payment.toJson()).toList(),
+      },
+    );
+    AppDataSync.changed({AppDataArea.orders, AppDataArea.menu});
+    return (result as num).toInt();
+  }
 
   Future<int> checkout(
     List<CheckoutLine> lines,

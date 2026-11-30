@@ -22,6 +22,7 @@ import '../../../orders/data/order_history_repository.dart';
 import '../../../printer/presentation/printer_setup_dialog.dart';
 import '../widgets/modifier_picker_dialog.dart';
 import '../widgets/cash_tender_dialog.dart';
+import '../widgets/split_payment_dialog.dart';
 import '../widgets/pending_orders_dialog.dart';
 import '../../data/repositories/pending_fulfillment_store.dart';
 import '../../data/repositories/unpaid_bill_repository.dart';
@@ -788,7 +789,15 @@ class _PosPageState extends State<PosPage> {
                 : null,
           )
         : null;
-    if (!mounted || (_payment == 'cash' && cashReceivedCents == null)) return;
+    if (!mounted) return;
+    final splitPayments = _payment == 'split'
+        ? await showSplitPaymentDialog(context, _cartCubit.state.payableCents)
+        : null;
+    if (!mounted ||
+        (_payment == 'cash' && cashReceivedCents == null) ||
+        (_payment == 'split' && splitPayments == null)) {
+      return;
+    }
     setState(() => _checkingOut = true);
     try {
       final clientOrderId = const Uuid().v4();
@@ -809,6 +818,9 @@ class _PosPageState extends State<PosPage> {
       var offlineReceipt = false;
       late final int number;
       if (_editingIssued) {
+        if (_payment == 'split') {
+          throw StateError('Split payment is available for new bills only.');
+        }
         number = await _orders.correctIssuedOrder(
           _issuedReceipt!.order.id,
           lines,
@@ -819,14 +831,22 @@ class _PosPageState extends State<PosPage> {
         );
       } else {
         try {
-          number = await _orders.checkout(
-            lines,
-            _payment,
-            orderType: orderType.name,
-            discountCents: discountCents,
-            clientOrderId: clientOrderId,
-            cashReceivedCents: cashReceivedCents,
-          );
+          number = _payment == 'split'
+              ? await _orders.checkoutSplit(
+                  lines,
+                  splitPayments!,
+                  orderType: orderType.name,
+                  discountCents: discountCents,
+                  clientOrderId: clientOrderId,
+                )
+              : await _orders.checkout(
+                  lines,
+                  _payment,
+                  orderType: orderType.name,
+                  discountCents: discountCents,
+                  clientOrderId: clientOrderId,
+                  cashReceivedCents: cashReceivedCents,
+                );
         } catch (error) {
           if (!OrderRepository.isNetworkFailure(error)) rethrow;
           final now = DateTime.now().toUtc();
