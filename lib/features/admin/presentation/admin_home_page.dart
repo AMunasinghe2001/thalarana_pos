@@ -74,6 +74,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _cashDrawer = false, _cashDrawerOpened = false;
   bool _receiptDesign = false, _receiptDesignOpened = false;
   bool _reports = false, _reportsOpened = false;
+  String? _reportsSection;
   bool _profile = false, _profileOpened = false;
   bool _auditStockOnly = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
@@ -224,6 +225,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _reports = false;
       _history = false;
       _inventory = false;
       _suppliers = false;
@@ -252,7 +254,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
       : _receiptDesign
       ? label == 'Receipt design'
       : _reports
-      ? label == 'Reports'
+      ? (_reportsSection == 'grn'
+          ? label == 'GRN Stock Report'
+          : label == 'Reports')
       : _profile
       ? label == 'Business Profile & Reports'
       : _dailyReport
@@ -280,20 +284,29 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ('Cash drawer', Icons.point_of_sale_outlined, null),
       ('Receipt design', Icons.receipt_long_outlined, null),
       ('Reports', Icons.assessment_outlined, null),
+      if (_reports)
+        ('GRN Stock Report', Icons.inventory_2_outlined, null),
       ('Business Profile & Reports', Icons.manage_accounts_outlined, null),
     ];
     final buttons = entries
         .map(
           (entry) => Padding(
             padding: EdgeInsets.only(
-              left: entry.$1 == 'Manage categories' && !compact ? 18 : 0,
+              left: (entry.$1 == 'Manage categories' ||
+                          entry.$1 == 'GRN Stock Report') &&
+                      !compact
+                  ? 18
+                  : 0,
               bottom: compact ? 0 : 8,
             ),
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 alignment: Alignment.centerLeft,
                 minimumSize: Size(
-                  entry.$1 == 'Manage categories' ? 42 : 48,
+                  (entry.$1 == 'Manage categories' ||
+                          entry.$1 == 'GRN Stock Report')
+                      ? 42
+                      : 48,
                   48,
                 ),
                 padding: const EdgeInsets.symmetric(
@@ -391,7 +404,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   final wasOpened = _historyOpened;
                   setState(() {
                     _dailyReport = false;
+                    _finance = false;
                     _financeCategories = false;
+                    _reports = false;
                     _inventory = false;
                     _suppliers = false;
                     _audit = false;
@@ -406,7 +421,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   final wasOpened = _inventoryOpened;
                   setState(() {
                     _dailyReport = false;
+                    _finance = false;
                     _financeCategories = false;
+                    _reports = false;
                     _history = false;
                     _suppliers = false;
                     _audit = false;
@@ -421,7 +438,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   final wasOpened = _suppliersOpened;
                   setState(() {
                     _dailyReport = false;
+                    _finance = false;
                     _financeCategories = false;
+                    _reports = false;
                     _history = false;
                     _inventory = false;
                     _audit = false;
@@ -435,6 +454,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Manage categories') {
                   setState(() {
                     _dailyReport = false;
+                    _reports = false;
                     _finance = true;
                     _financeCategories = true;
                     _history = false;
@@ -451,6 +471,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Cash drawer') {
                   setState(() {
                     _dailyReport = false;
+                    _reports = false;
                     _finance = false;
                     _financeCategories = false;
                     _history = false;
@@ -464,6 +485,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 } else if (entry.$1 == 'Receipt design') {
                   setState(() {
                     _dailyReport = false;
+                    _reports = false;
                     _finance = false;
                     _financeCategories = false;
                     _history = false;
@@ -490,13 +512,33 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _profile = false;
                     _reports = true;
                     _reportsOpened = true;
+                    _reportsSection = null;
                   });
+                  _reportsKey.currentState?.setSection(null);
                   if (wasOpened) _reportsKey.currentState?.refresh();
+                } else if (entry.$1 == 'GRN Stock Report') {
+                  setState(() {
+                    _dailyReport = false;
+                    _finance = false;
+                    _financeCategories = false;
+                    _history = false;
+                    _inventory = false;
+                    _suppliers = false;
+                    _audit = false;
+                    _cashDrawer = false;
+                    _receiptDesign = false;
+                    _profile = false;
+                    _reports = true;
+                    _reportsOpened = true;
+                    _reportsSection = 'grn';
+                  });
+                  _reportsKey.currentState?.setSection('grn');
                 } else if (entry.$1 == 'Business Profile & Reports') {
                   setState(() {
                     _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
+                    _reports = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -560,7 +602,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           : _receiptDesign
                           ? 'ADMIN · RECEIPT DESIGN'
                           : _reports
-                          ? 'ADMIN REPORTS'
+                          ? (_reportsSection == 'grn'
+                              ? 'ADMIN · GRN STOCK REPORT'
+                              : 'ADMIN REPORTS')
                           : _suppliers
                           ? 'ADMIN · SUPPLIERS'
                           : _inventory
@@ -902,6 +946,10 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       if (_reportsOpened)
                         ReportsPage(
                           key: _reportsKey,
+                          selectedSection: _reportsSection,
+                          onSelectSection: (sec) {
+                            setState(() => _reportsSection = sec);
+                          },
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else

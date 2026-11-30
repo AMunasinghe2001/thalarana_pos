@@ -5,8 +5,15 @@ import '../../suppliers/presentation/grn_report_dialog.dart';
 
 /// Reports landing page. Each report gets its own sub-page from here.
 class ReportsPage extends StatefulWidget {
-  const ReportsPage({super.key, this.navigation});
+  const ReportsPage({
+    super.key,
+    this.navigation,
+    this.selectedSection,
+    this.onSelectSection,
+  });
   final Widget? navigation;
+  final String? selectedSection;
+  final ValueChanged<String?>? onSelectSection;
 
   @override
   State<ReportsPage> createState() => ReportsPageState();
@@ -14,10 +21,20 @@ class ReportsPage extends StatefulWidget {
 
 class ReportsPageState extends State<ReportsPage> {
   final _grnKey = GlobalKey<GrnStockReportPageState>();
-  _ReportSection? _section;
+  String? _internalSection;
+
+  String? get section => widget.selectedSection ?? _internalSection;
+
+  void setSection(String? sec) {
+    if (widget.onSelectSection != null) {
+      widget.onSelectSection!(sec);
+    } else {
+      setState(() => _internalSection = sec);
+    }
+  }
 
   void refresh() {
-    if (_section == _ReportSection.grn) _grnKey.currentState?.refresh();
+    if (section == 'grn') _grnKey.currentState?.refresh();
   }
 
   @override
@@ -25,12 +42,12 @@ class ReportsPageState extends State<ReportsPage> {
     data: AppTheme.pos,
     child: Padding(
       padding: const EdgeInsets.all(24),
-      child: _section == _ReportSection.grn
+      child: section == 'grn'
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextButton.icon(
-                  onPressed: () => setState(() => _section = null),
+                  onPressed: () => setSection(null),
                   icon: const Icon(Icons.arrow_back),
                   label: const Text('Reports'),
                   style: TextButton.styleFrom(alignment: Alignment.centerLeft),
@@ -70,7 +87,7 @@ class ReportsPageState extends State<ReportsPage> {
             child: Card(
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _section = _ReportSection.grn),
+                onTap: () => setSection('grn'),
                 child: const Padding(
                   padding: EdgeInsets.all(22),
                   child: Row(
@@ -124,5 +141,3 @@ class ReportsPageState extends State<ReportsPage> {
     ],
   );
 }
-
-enum _ReportSection { grn }
