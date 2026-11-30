@@ -177,6 +177,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
       pageContext: pageContext,
       title: 'Close cash shift',
       message:
+          'Expected cash in drawer: ${_money(_shift?.expectedCents ?? 0)}. '
           'Count the cash currently in the drawer. This saves the tally and variance.',
       amountLabel: 'Actual cash counted (Rs.)',
       allowZero: true,
@@ -475,7 +476,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                             : null,
                       ),
                       const Text(
-                        'Already recorded as an expense, income or supplier payment? Do not record the same cash movement again.',
+                        'For a supplier invoice, record the Cash payment in Suppliers > Pay. It automatically updates Supplier cash paid here; do not record it again as Cash paid out.',
                         style: TextStyle(
                           fontSize: 12,
                           color: Color(0xFF99A69B),
@@ -680,15 +681,36 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                 padding: EdgeInsets.all(32),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (_shift?.isOpen == true)
+            else if (_shift?.isOpen == true) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.posGreen.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Expected cash in drawer')),
+                    Text(
+                      _money(_shift!.expectedCents),
+                      style: const TextStyle(
+                        color: AppTheme.posGreen,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: _busy || _pendingBills > 0 || _error != null
                     ? null
                     : () => _closeShift(pageContext),
                 icon: const Icon(Icons.lock_outline),
                 label: const Text('Close shift · enter counted cash'),
-              )
-            else if (!_shiftUsedToday)
+              ),
+            ] else if (!_shiftUsedToday)
               FilledButton.icon(
                 onPressed: _busy || _pendingBills > 0 || _error != null
                     ? null

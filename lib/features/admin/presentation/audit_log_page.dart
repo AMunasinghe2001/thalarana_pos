@@ -7,6 +7,18 @@ import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/presentation/business_time.dart';
 
+enum _AuditFilter {
+  all(null, 'All events'),
+  stock('stock_adjusted', 'Stock adjustments'),
+  shifts('cash_shift', 'Cash shifts'),
+  drawer('cash_drawer_movement', 'Cash movements'),
+  suppliers('supplier_payment', 'Supplier payments');
+
+  const _AuditFilter(this.query, this.label);
+  final String? query;
+  final String label;
+}
+
 class AuditLogPage extends StatefulWidget {
   const AuditLogPage({
     super.key,
@@ -33,17 +45,23 @@ class AuditLogPageState extends State<AuditLogPage>
   List<Map<String, dynamic>> _events = const [];
   bool _loading = true;
   bool _hasLoaded = false;
-  bool _stockOnly = false;
+  _AuditFilter _filter = _AuditFilter.all;
   String? _error;
   int _request = 0;
 
   @override
   void initState() {
     super.initState();
-    _stockOnly = widget.stockOnly;
+    _filter = widget.stockOnly ? _AuditFilter.stock : _AuditFilter.all;
     _client = widget.client ?? Supabase.instance.client;
     _autoRefresh = AppAutoRefresh(
-      areas: {AppDataArea.orders, AppDataArea.menu},
+      areas: {
+        AppDataArea.orders,
+        AppDataArea.menu,
+        AppDataArea.accounts,
+        AppDataArea.suppliers,
+        AppDataArea.shifts,
+      },
       refresh: _load,
       canRefresh: () => mounted,
       canPoll: () => mounted && !_loading,
@@ -69,7 +87,7 @@ class AuditLogPageState extends State<AuditLogPage>
       final result = await _client.rpc(
         'get_business_audit_log',
         params: {
-          'p_search': _stockOnly ? 'stock_adjusted' : _search.text.trim(),
+          'p_search': _filter.query ?? _search.text.trim(),
           'p_limit': 200,
         },
       );
@@ -94,7 +112,9 @@ class AuditLogPageState extends State<AuditLogPage>
   Future<void> setSearch(String value) {
     _debounce?.cancel();
     setState(() {
-      _stockOnly = value == 'stock_adjusted';
+      _filter = value == 'stock_adjusted'
+          ? _AuditFilter.stock
+          : _AuditFilter.all;
       _search.clear();
     });
     return _load();
@@ -112,7 +132,9 @@ class AuditLogPageState extends State<AuditLogPage>
   }
 
   void _searchChanged(String _) {
-    if (_stockOnly) setState(() => _stockOnly = false);
+    if (_filter != _AuditFilter.all) {
+      setState(() => _filter = _AuditFilter.all);
+    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), _load);
   }
@@ -159,22 +181,25 @@ class AuditLogPageState extends State<AuditLogPage>
               ),
               const SizedBox(height: 5),
               const Text(
-                'Bill voids, corrections, stock adjustments and menu price changes.',
+                'Bills, stock, pricing, shifts, drawer movements and supplier payments.',
                 style: TextStyle(color: Color(0xFF99A69B)),
               ),
               const SizedBox(height: 18),
               Wrap(
                 spacing: 8,
-                children: [
-                  FilterChip(
-                    label: const Text('Stock adjustments only'),
-                    selected: _stockOnly,
-                    onSelected: (selected) {
-                      setState(() => _stockOnly = selected);
-                      _load();
-                    },
-                  ),
-                ],
+                runSpacing: 8,
+                children: _AuditFilter.values
+                    .map(
+                      (filter) => FilterChip(
+                        label: Text(filter.label),
+                        selected: _filter == filter,
+                        onSelected: (_) {
+                          setState(() => _filter = filter);
+                          _load();
+                        },
+                      ),
+                    )
+                    .toList(),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -248,6 +273,14 @@ class AuditLogPageState extends State<AuditLogPage>
       'bill_corrected' => 'Previous receipt retained for review',
       'unpaid_bill_corrected' =>
         'Changed from Unpaid bills · Rs. ${details['old_total']} → Rs. ${details['new_total']}\nBefore: ${_unpaidItems(details['previous_state'])}\nAfter: ${_unpaidItems(details['updated_state'])}',
+      'cash_shift_opened' =>
+        'Opening cash: ${_money(details['opening_cash_cents'])}',
+      'cash_shift_closed' =>
+        'Expected: ${_money(details['expected_cash_cents'])} · Actual: ${_money(details['actual_cash_cents'])} · Over / (short): ${_money(details['variance_cents'])}',
+      'cash_drawer_movement' =>
+        '${details['movement_type'] == 'paid_in' ? 'Paid in' : 'Paid out'}: ${_money(details['amount_cents'])} · ${details['reason'] ?? ''}',
+      'supplier_payment' =>
+        '${details['supplier_name'] ?? 'Supplier'} · Purchase #${details['purchase_number'] ?? '?'} · ${_money(details['amount_cents'])} · ${details['payment_method'] ?? ''}${(details['note'] as String?)?.isNotEmpty == true ? ' · ${details['note']}' : ''}',
       _ => '',
     };
     final icon = switch (type) {
@@ -256,6 +289,10 @@ class AuditLogPageState extends State<AuditLogPage>
       'stock_adjusted' => Icons.inventory_2_outlined,
       'bill_corrected' => Icons.edit_note_outlined,
       'unpaid_bill_corrected' => Icons.edit_note_outlined,
+      'cash_shift_opened' => Icons.lock_open_outlined,
+      'cash_shift_closed' => Icons.lock_outline,
+      'cash_drawer_movement' => Icons.point_of_sale_outlined,
+      'supplier_payment' => Icons.storefront_outlined,
       _ => Icons.history,
     };
     final color = stockReceived
@@ -315,6 +352,9 @@ class AuditLogPageState extends State<AuditLogPage>
     'lost' => 'Lost / missing',
     _ => 'Stock adjustment',
   };
+
+  String _money(Object? cents) =>
+      'Rs. ${(((cents as num?)?.toInt() ?? 0) / 100).toStringAsFixed(2)}';
 
   String _unpaidItems(Object? snapshot) {
     if (snapshot is! Map) return 'Unavailable';
