@@ -30,11 +30,16 @@ class AdminDashboard extends StatelessWidget {
     this.hourly = false,
     this.topProducts = const [],
     this.topProductsError,
+    this.itemMovement = const [],
+    this.categoryMovement = const [],
+    this.salesMovementError,
   });
   final BusinessReport report;
   final bool monthly, hourly;
   final List<ProductSales> topProducts;
   final String? topProductsError;
+  final List<ProductSales> itemMovement, categoryMovement;
+  final String? salesMovementError;
   static const orange = Color(0xFFEAA263);
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -98,7 +103,7 @@ class AdminDashboard extends StatelessWidget {
           const SizedBox(height: 18),
           const _SupplierPaymentReminderPanel(),
           const SizedBox(height: 18),
-          _topProducts(),
+          _salesMovement(),
           const SizedBox(height: 18),
           _topExpenses(),
           const SizedBox(height: 18),
@@ -174,17 +179,6 @@ class AdminDashboard extends StatelessWidget {
             const SizedBox(height: 18),
             _orders(),
           ],
-          const SizedBox(height: 18),
-          DashboardPanel(
-            child: Wrap(
-              spacing: 32,
-              runSpacing: 16,
-              children: [
-                _detail('Discounts', money(report.discount)),
-                _detail('Average bill', money(report.averageBill)),
-              ],
-            ),
-          ),
           const SizedBox(height: 14),
           const Text(
             'Net balance = completed net sales + other income − recorded expenses. This is not stock-cost profit.',
@@ -199,50 +193,33 @@ class AdminDashboard extends StatelessWidget {
     },
   );
 
-  Widget _topProducts() => DashboardPanel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Best-selling items',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 5),
-        const Text(
-          'Ranked by quantity sold in the selected period',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
-        ),
-        const SizedBox(height: 18),
-        if (topProducts.isEmpty)
-          Text(
-            topProductsError == null
-                ? 'No completed item sales in this period.'
-                : 'Top items are unavailable. Apply supabase/top_selling_products.sql and check order history read access.',
-            style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
-          )
-        else
-          for (var i = 0; i < topProducts.length; i++)
-            _ProductSalesRow(
-              rank: i + 1,
-              product: topProducts[i],
-              maximum: topProducts.first.quantity,
-            ),
-      ],
-    ),
+  Widget _salesMovement() => LayoutBuilder(
+    builder: (context, box) {
+      final sideBySide = box.maxWidth >= 900;
+      final items = _MovementPanel(
+        title: 'Item-wise sales movement',
+        description: 'Fast-moving and slow-moving menu items',
+        values: itemMovement,
+        error: salesMovementError,
+      );
+      final categories = _MovementPanel(
+        title: 'Category-wise sales movement',
+        description: 'Fast-moving and slow-moving categories',
+        values: categoryMovement,
+        error: salesMovementError,
+      );
+      return sideBySide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: items),
+                const SizedBox(width: 18),
+                Expanded(child: categories),
+              ],
+            )
+          : Column(children: [items, const SizedBox(height: 18), categories]);
+    },
   );
-  Widget _detail(String label, String value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        label,
-        style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
-      ),
-      const SizedBox(height: 6),
-      Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
-    ],
-  );
-
   Widget _topExpenses() => DashboardPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -715,80 +692,132 @@ class _ExpenseRankRow extends StatelessWidget {
   }
 }
 
-class _ProductSalesRow extends StatelessWidget {
-  const _ProductSalesRow({
-    required this.rank,
-    required this.product,
-    required this.maximum,
+class _MovementPanel extends StatelessWidget {
+  const _MovementPanel({
+    required this.title,
+    required this.description,
+    required this.values,
+    required this.error,
   });
-  final int rank, maximum;
-  final ProductSales product;
+  final String title, description;
+  final List<ProductSales> values;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final fast = values.take(5).toList(growable: false);
+    final slow = values.reversed.take(5).toList(growable: false);
+    return DashboardPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            description,
+            style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+          ),
+          const SizedBox(height: 16),
+          if (values.isEmpty)
+            Text(
+              error == null
+                  ? 'No menu sales found in this period.'
+                  : 'Sales movement is unavailable. Apply supabase/sales_movement_analysis.sql.',
+              style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            )
+          else ...[
+            const Text(
+              'FAST-MOVING',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.posGreen,
+              ),
+            ),
+            const SizedBox(height: 7),
+            for (final row in fast)
+              _MovementRow(
+                value: row,
+                maximum: fast.first.quantity,
+                fast: true,
+              ),
+            const SizedBox(height: 14),
+            const Text(
+              'SLOW-MOVING',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Colors.orangeAccent,
+              ),
+            ),
+            const SizedBox(height: 7),
+            for (final row in slow)
+              _MovementRow(
+                value: row,
+                maximum: fast.first.quantity,
+                fast: false,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MovementRow extends StatelessWidget {
+  const _MovementRow({
+    required this.value,
+    required this.maximum,
+    required this.fast,
+  });
+  final ProductSales value;
+  final int maximum;
+  final bool fast;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
+    padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(
       children: [
-        SizedBox(
-          width: 28,
-          child: Text(
-            rank.toString().padLeft(2, '0'),
-            style: TextStyle(
-              color: rank == 1
-                  ? AdminDashboard.orange
-                  : const Color(0xFF99A69B),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+        Icon(
+          fast ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+          size: 18,
+          color: fast ? AppTheme.posGreen : Colors.orangeAccent,
         ),
+        const SizedBox(width: 8),
         Expanded(
-          flex: 5,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      product.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${product.quantity} sold',
-                    style: const TextStyle(
-                      color: Color(0xFF99A69B),
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
+              Text(
+                value.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              const SizedBox(height: 7),
+              const SizedBox(height: 4),
               LinearProgressIndicator(
-                value: maximum <= 0
+                value: maximum == 0
                     ? 0
-                    : (product.quantity / maximum).clamp(0, 1),
-                minHeight: 7,
+                    : (value.quantity / maximum).clamp(0, 1),
+                minHeight: 5,
                 borderRadius: BorderRadius.circular(8),
                 backgroundColor: Colors.white.withValues(alpha: .06),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  rank == 1 ? AdminDashboard.orange : AppTheme.posGreen,
+                valueColor: AlwaysStoppedAnimation(
+                  fast ? AppTheme.posGreen : Colors.orangeAccent,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 18),
-        SizedBox(
-          width: 112,
-          child: Text(
-            money(product.amountCents),
-            textAlign: TextAlign.end,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-          ),
+        const SizedBox(width: 10),
+        Text(
+          '${value.quantity} sold\n${money(value.amountCents)}',
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
         ),
       ],
     ),

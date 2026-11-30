@@ -59,6 +59,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
   String? _topProductsError;
+  List<ProductSales> _itemMovement = const [], _categoryMovement = const [];
+  String? _salesMovementError;
   String? _error;
   int _request = 0;
   late ReportRange _range;
@@ -139,10 +141,14 @@ class _AdminHomePageState extends State<AdminHomePage> {
         if (widget.reportLoader != null) ...[
           widget.reportLoader!.call(_range),
           Future.value((const <ProductSales>[], null)),
+          Future.value((const <ProductSales>[], const <ProductSales>[], null)),
         ] else ...[
           (widget.repository ?? AccountsRepository(Supabase.instance.client))
               .fetch(_range),
           _loadTopProducts(
+            widget.repository ?? AccountsRepository(Supabase.instance.client),
+          ),
+          _loadSalesMovement(
             widget.repository ?? AccountsRepository(Supabase.instance.client),
           ),
         ],
@@ -150,11 +156,16 @@ class _AdminHomePageState extends State<AdminHomePage> {
       final report = results[0] as BusinessReport;
       final (products, productsError) =
           results[1] as (List<ProductSales>, String?);
+      final (itemMovement, categoryMovement, salesMovementError) =
+          results[2] as (List<ProductSales>, List<ProductSales>, String?);
       if (mounted && request == _request) {
         setState(() {
           _report = report;
           _topProducts = products;
           _topProductsError = productsError;
+          _itemMovement = itemMovement;
+          _categoryMovement = categoryMovement;
+          _salesMovementError = salesMovementError;
           _loading = false;
         });
       }
@@ -177,6 +188,20 @@ class _AdminHomePageState extends State<AdminHomePage> {
       return (await repository.fetchTopProducts(_range), null);
     } catch (error) {
       return (const <ProductSales>[], error.toString());
+    }
+  }
+
+  Future<(List<ProductSales>, List<ProductSales>, String?)> _loadSalesMovement(
+    AccountsRepository repository,
+  ) async {
+    try {
+      final values = await Future.wait([
+        repository.fetchItemSalesMovement(_range),
+        repository.fetchCategorySalesMovement(_range),
+      ]);
+      return (values[0], values[1], null);
+    } catch (error) {
+      return (const <ProductSales>[], const <ProductSales>[], error.toString());
     }
   }
 
@@ -799,6 +824,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                   hourly: _range.bucket == 'hour',
                                   topProducts: _topProducts,
                                   topProductsError: _topProductsError,
+                                  itemMovement: _itemMovement,
+                                  categoryMovement: _categoryMovement,
+                                  salesMovementError: _salesMovementError,
                                 ),
                           ],
                         ),
