@@ -9,7 +9,7 @@ import '../../../core/presentation/business_time.dart';
 
 enum _AuditFilter {
   all(null, 'All events'),
-  stock('stock_adjusted', 'Stock adjustments'),
+  stock('stock_adjusted', 'Adjustments & wastage'),
   shifts('cash_shift', 'Cash shifts'),
   drawer('cash_drawer_movement', 'Cash movements'),
   suppliers('supplier_payment', 'Supplier payments');
@@ -46,6 +46,7 @@ class AuditLogPageState extends State<AuditLogPage>
   bool _loading = true;
   bool _hasLoaded = false;
   _AuditFilter _filter = _AuditFilter.all;
+  bool _stockAdjustmentsOnly = false;
   String? _error;
   int _request = 0;
 
@@ -53,6 +54,7 @@ class AuditLogPageState extends State<AuditLogPage>
   void initState() {
     super.initState();
     _filter = widget.stockOnly ? _AuditFilter.stock : _AuditFilter.all;
+    _stockAdjustmentsOnly = widget.stockOnly;
     _client = widget.client ?? Supabase.instance.client;
     _autoRefresh = AppAutoRefresh(
       areas: {
@@ -87,13 +89,28 @@ class AuditLogPageState extends State<AuditLogPage>
       final result = await _client.rpc(
         'get_business_audit_log',
         params: {
-          'p_search': _filter.query ?? _search.text.trim(),
+          'p_search': _stockAdjustmentsOnly && _search.text.trim().isNotEmpty
+              ? _search.text.trim()
+              : _filter.query ?? _search.text.trim(),
           'p_limit': 200,
         },
       );
       if (mounted && request == _request) {
         setState(() {
-          _events = (result as List).cast<Map<String, dynamic>>();
+          final events = (result as List).cast<Map<String, dynamic>>();
+          _events = _stockAdjustmentsOnly
+              ? events
+                    .where((event) {
+                      final reason = (event['details'] as Map?)?['reason'];
+                      return const {
+                        'damaged',
+                        'expired',
+                        'lost',
+                        'other',
+                      }.contains(reason);
+                    })
+                    .toList(growable: false)
+              : events;
           _hasLoaded = true;
           _error = null;
         });
@@ -115,6 +132,7 @@ class AuditLogPageState extends State<AuditLogPage>
       _filter = value == 'stock_adjusted'
           ? _AuditFilter.stock
           : _AuditFilter.all;
+      _stockAdjustmentsOnly = value == 'stock_adjusted';
       _search.clear();
     });
     return _load();
@@ -132,7 +150,7 @@ class AuditLogPageState extends State<AuditLogPage>
   }
 
   void _searchChanged(String _) {
-    if (_filter != _AuditFilter.all) {
+    if (_filter != _AuditFilter.all && !_stockAdjustmentsOnly) {
       setState(() => _filter = _AuditFilter.all);
     }
     _debounce?.cancel();
@@ -175,13 +193,17 @@ class AuditLogPageState extends State<AuditLogPage>
                 widget.navigation!,
                 const SizedBox(height: 18),
               ],
-              const Text(
-                'Business audit log',
+              Text(
+                _stockAdjustmentsOnly
+                    ? 'Stock adjustments & wastage'
+                    : 'Business audit log',
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 5),
-              const Text(
-                'Bills, stock, pricing, shifts, drawer movements and supplier payments.',
+              Text(
+                _stockAdjustmentsOnly
+                    ? 'All manually removed stock: damaged, expired, lost or other wastage.'
+                    : 'Bills, stock, pricing, shifts, drawer movements and supplier payments.',
                 style: TextStyle(color: Color(0xFF99A69B)),
               ),
               const SizedBox(height: 18),
@@ -194,7 +216,11 @@ class AuditLogPageState extends State<AuditLogPage>
                         label: Text(filter.label),
                         selected: _filter == filter,
                         onSelected: (_) {
-                          setState(() => _filter = filter);
+                          setState(() {
+                            _filter = filter;
+                            _stockAdjustmentsOnly =
+                                filter == _AuditFilter.stock;
+                          });
                           _load();
                         },
                       ),
@@ -238,8 +264,9 @@ class AuditLogPageState extends State<AuditLogPage>
                     : ListView.separated(
                         itemCount: _events.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) =>
-                            _eventCard(_events[index]),
+                        itemBuilder: (context, index) => _stockAdjustmentsOnly
+                            ? _wastageCard(_events[index])
+                            : _eventCard(_events[index]),
                       ),
               ),
             ],
@@ -248,6 +275,80 @@ class AuditLogPageState extends State<AuditLogPage>
       ),
     ),
   );
+
+  Widget _wastageCard(Map<String, dynamic> event) {
+    final details =
+        (event['details'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final reason = details['reason']?.toString() ?? 'other';
+    final quantity = (details['quantity'] as num?)?.toInt() ?? 0;
+    final before = details['stock_before'] ?? '-';
+    final after = details['stock_after'] ?? '-';
+    final color = switch (reason) {
+      'damaged' => Colors.orangeAccent,
+      'expired' => Colors.amberAccent,
+      'lost' => Colors.deepOrangeAccent,
+      _ => AppTheme.posGreen,
+    };
+    final icon = switch (reason) {
+      'damaged' => Icons.broken_image_outlined,
+      'expired' => Icons.event_busy_outlined,
+      'lost' => Icons.search_off_outlined,
+      _ => Icons.more_horiz,
+    };
+    return Card(
+      margin: EdgeInsets.zero,
+      color: const Color(0xFF19211C),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (event['title'] as String? ?? 'Stock adjustment')
+                        .replaceFirst(' stock adjusted', ''),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${_stockReason(reason)} · −$quantity · ${_date(event['event_at'])}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFBAC5BC),
+                    ),
+                  ),
+                  if ((details['note'] as String?)?.trim().isNotEmpty == true)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        details['note'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF99A69B),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Text(
+              '$before → $after',
+              style: const TextStyle(
+                color: AppTheme.posGreen,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _eventCard(Map<String, dynamic> event) {
     final type = event['event_type'] as String? ?? 'event';

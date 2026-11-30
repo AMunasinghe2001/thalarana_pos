@@ -27,7 +27,11 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
   List<Map<String, dynamic>> _lines = const [];
   bool _loadingLines = false;
 
-  void refresh() => setState(() => _history = _repo.history());
+  void refresh() {
+    setState(() {
+      _history = _repo.history();
+    });
+  }
 
   String _date(Object? value) {
     final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();

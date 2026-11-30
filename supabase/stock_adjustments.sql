@@ -143,5 +143,6 @@ language sql stable security invoker set search_path = public as $$
 $$;
 grant execute on function public.list_stock_adjustments(text,integer,integer)
   to anon, authenticated;
+
 notify pgrst, 'reload schema';
 commit;

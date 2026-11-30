@@ -123,3 +123,4 @@ end $$;
 grant execute on function public.complete_supplier_grn(uuid,text,text,text,jsonb) to anon,authenticated;
 notify pgrst,'reload schema';
 commit;
+ 

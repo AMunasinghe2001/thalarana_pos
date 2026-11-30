@@ -168,7 +168,7 @@ class _StockAdjustmentHistoryDialogState
                     const SizedBox(width: 10),
                     const Expanded(
                       child: Text(
-                        'Stock adjustment history',
+                        'Stock adjustments & wastage',
                         style: TextStyle(
                           fontSize: 21,
                           fontWeight: FontWeight.w800,
@@ -189,7 +189,7 @@ class _StockAdjustmentHistoryDialogState
                 ),
                 const SizedBox(height: 5),
                 const Text(
-                  'Every recorded stock movement, including its source and stock balance before and after.',
+                  'All damaged, expired, lost and other manually removed stock in one place.',
                   style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
                 ),
                 const SizedBox(height: 16),
@@ -203,7 +203,7 @@ class _StockAdjustmentHistoryDialogState
                     );
                   },
                   decoration: InputDecoration(
-                    hintText: 'Search item, reason or note',
+                    hintText: 'Search adjusted item, reason or note',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _search.text.isEmpty
                         ? null
@@ -257,7 +257,7 @@ class _StockAdjustmentHistoryDialogState
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '${_rows.length}${_hasMore ? '+' : ''} adjustments loaded',
+                      '${_rows.length}${_hasMore ? '+' : ''} wastage adjustments loaded',
                       style: const TextStyle(
                         color: Color(0xFF99A69B),
                         fontSize: 12,

@@ -69,6 +69,26 @@ class InventoryRepository {
     AppDataSync.changed({AppDataArea.menu});
   }
 
+  Future<void> updateCategory({
+    required String categoryId,
+    required String name,
+    required String iconKey,
+  }) async {
+    final rows = await client
+        .from('categories')
+        .update({'name': name.trim(), 'icon_key': iconKey})
+        .eq('id', categoryId)
+        .select('id');
+    if (rows.length != 1) {
+      throw const PostgrestException(
+        message:
+            'Category was not saved. The category may no longer exist or UPDATE access is denied.',
+        code: 'POS_CATEGORY_NOT_UPDATED',
+      );
+    }
+    AppDataSync.changed({AppDataArea.menu});
+  }
+
   Future<void> createItem({
     required String name,
     required String categoryId,

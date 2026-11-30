@@ -20,6 +20,7 @@ class InventoryWorkspace extends StatefulWidget {
     this.onViewAdjustments,
     this.onViewValuation,
     this.onManageCategories,
+    this.onEditCategory,
     this.onManageModifiers,
     this.onEditPartySurcharge,
     this.error,
@@ -40,6 +41,7 @@ class InventoryWorkspace extends StatefulWidget {
   final VoidCallback? onViewAdjustments;
   final VoidCallback? onViewValuation;
   final VoidCallback? onManageCategories;
+  final ValueChanged<Category>? onEditCategory;
   final ValueChanged<MenuItem>? onManageModifiers;
   final ValueChanged<MenuItem>? onEditPartySurcharge;
   @override
@@ -187,7 +189,9 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                           Icons.history,
                                           size: 18,
                                         ),
-                                        label: const Text('Stock history'),
+                                        label: const Text(
+                                          'Adjustments & wastage',
+                                        ),
                                       ),
                                     if (widget.onViewValuation != null)
                                       OutlinedButton.icon(
@@ -199,20 +203,6 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                           size: 18,
                                         ),
                                         label: const Text('Stock valuation'),
-                                      ),
-                                    if (widget.onManageCategories != null)
-                                      OutlinedButton.icon(
-                                        onPressed:
-                                            widget.loading ||
-                                                widget.error != null ||
-                                                widget.categories.isEmpty
-                                            ? null
-                                            : widget.onManageCategories,
-                                        icon: const Icon(
-                                          Icons.palette_outlined,
-                                          size: 18,
-                                        ),
-                                        label: const Text('Category icons'),
                                       ),
                                     if (!wide)
                                       OutlinedButton.icon(
@@ -458,9 +448,29 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
             size: 20,
           ),
     title: Text(name, style: const TextStyle(fontSize: 13)),
-    trailing: Text(
-      '${id == null ? widget.items.length : widget.items.where((i) => i.categoryId == id).length}',
-      style: const TextStyle(fontSize: 11),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${id == null ? widget.items.length : widget.items.where((i) => i.categoryId == id).length}',
+          style: const TextStyle(fontSize: 11),
+        ),
+        if (id != null && widget.onEditCategory != null) ...[
+          const SizedBox(width: 2),
+          IconButton(
+            tooltip: 'Edit $name',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            onPressed: () {
+              final category = widget.categories
+                  .where((category) => category.id == id)
+                  .firstOrNull;
+              if (category != null) widget.onEditCategory!(category);
+            },
+            icon: const Icon(Icons.edit_outlined),
+          ),
+        ],
+      ],
     ),
     onTap: () => setState(() => _category = id),
   );

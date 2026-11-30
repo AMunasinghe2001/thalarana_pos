@@ -138,46 +138,6 @@ class InventoryPageState extends State<InventoryPage> {
     }
   }
 
-  Future<void> _manageCategories() async {
-    final category = await showDialog<Category>(
-      context: context,
-      builder: (context) => Theme(
-        data: AppTheme.pos,
-        child: AlertDialog(
-          title: const Text('Choose a category to edit'),
-          content: SizedBox(
-            width: 460,
-            height: 360,
-            child: ListView(
-              children: _categories
-                  .map(
-                    (category) => ListTile(
-                      leading: CategorySymbol(
-                        iconKey: category.iconKey,
-                        color: AppTheme.posGreen,
-                      ),
-                      title: Text(category.name),
-                      trailing: const Icon(Icons.edit_outlined),
-                      onTap: () => Navigator.pop(context, category),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (mounted && category != null) {
-      await _open(_FormMode.category, category: category);
-    }
-  }
-
   Future<void> _adjustStock(MenuItem item) async {
     if (item.stockQuantity == null) return;
     final saved = await showDialog<bool>(
@@ -234,7 +194,7 @@ class InventoryPageState extends State<InventoryPage> {
     onAdjustStock: _adjustStock,
     onViewAdjustments: _viewStockAdjustments,
     onViewValuation: _viewStockValuation,
-    onManageCategories: _manageCategories,
+    onEditCategory: (category) => _open(_FormMode.category, category: category),
     onManageModifiers: _manageModifiers,
     onEditPartySurcharge: _editPartySurcharge,
   );
@@ -570,9 +530,10 @@ class _InventoryFormState extends State<_InventoryForm> {
       switch (widget.mode) {
         case _FormMode.category:
           if (widget.editingCategory != null) {
-            await widget.repository.updateCategoryIcon(
-              widget.editingCategory!.id,
-              _iconKey,
+            await widget.repository.updateCategory(
+              categoryId: widget.editingCategory!.id,
+              name: _name.text,
+              iconKey: _iconKey,
             );
           } else {
             await widget.repository.createCategory(
@@ -635,7 +596,7 @@ class _InventoryFormState extends State<_InventoryForm> {
           () => _error =
               (e.code == 'PGRST204' || e.code == '42703') &&
                   e.message.contains('icon_key')
-              ? 'Category icons are not installed yet. Run supabase/category_icons.sql in Supabase SQL Editor.'
+              ? 'Category editing is not installed yet. Run supabase/category_icons.sql in Supabase SQL Editor.'
               : e.code == 'PGRST202'
               ? 'Stock service is not installed in Supabase. Run supabase/inventory.sql in SQL Editor, then try again.'
               : e.code == '42501'
@@ -676,7 +637,7 @@ class _InventoryFormState extends State<_InventoryForm> {
                     ? 'Edit item · ${widget.item!.name}'
                     : 'New menu item'
               : widget.editingCategory != null
-              ? 'Edit category icon'
+              ? 'Edit category'
               : 'New category',
         ),
         content: SizedBox(
@@ -689,20 +650,9 @@ class _InventoryFormState extends State<_InventoryForm> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (widget.editingCategory != null) ...[
-                    Text(
-                      widget.editingCategory!.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (!stock && widget.editingCategory == null)
+                  if (!stock && (!item || widget.editingCategory != null))
                     TextFormField(
                       controller: _name,
-                      readOnly: widget.editingCategory != null,
                       enabled: !_saving,
                       decoration: const InputDecoration(
                         labelText: 'Name',
