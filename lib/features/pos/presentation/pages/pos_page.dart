@@ -26,6 +26,8 @@ import '../widgets/split_payment_dialog.dart';
 import '../widgets/pending_orders_dialog.dart';
 import '../../data/repositories/pending_fulfillment_store.dart';
 import '../../data/repositories/unpaid_bill_repository.dart';
+import '../../data/repositories/customer_history_repository.dart';
+import '../widgets/customer_phone_dialog.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -42,6 +44,7 @@ class _PosPageState extends State<PosPage> {
   final _offlineOrders = OfflineOrderStore();
   final _fulfillmentStore = PendingFulfillmentStore();
   late final _unpaidBills = UnpaidBillRepository(Supabase.instance.client);
+  late final _customers = CustomerHistoryRepository(Supabase.instance.client);
   int _pendingFulfillmentCount = 0;
   int _unpaidBillCount = 0;
   late final Timer _syncTimer;
@@ -780,6 +783,20 @@ class _PosPageState extends State<PosPage> {
       return;
     }
     final wasCorrection = _editingIssued;
+    String? customerPhone;
+    if (!wasCorrection) {
+      try {
+        final customerHistoryEnabled = await _customers.isEnabled();
+        if (!mounted) return;
+        if (customerHistoryEnabled) {
+          customerPhone = await showCustomerPhoneDialog(context);
+          if (!mounted) return;
+        }
+      } catch (_) {
+        // Customer history is optional; a missing migration must never block a sale.
+      }
+    }
+    if (!mounted) return;
     final cashReceivedCents = _payment == 'cash'
         ? await showCashTenderDialog(
             context,
@@ -905,6 +922,17 @@ class _PosPageState extends State<PosPage> {
       });
       if (!wasCorrection) {
         await _addToFulfillment(number);
+        if (!offlineReceipt &&
+            customerPhone != null &&
+            customerPhone.isNotEmpty) {
+          try {
+            await _customers.linkOrder(number, customerPhone);
+          } catch (error) {
+            _message(
+              'Bill #$number saved, but customer history was not linked: $error',
+            );
+          }
+        }
       }
       await _load();
       String? drawerWarning;

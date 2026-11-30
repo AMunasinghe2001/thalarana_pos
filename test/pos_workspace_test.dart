@@ -58,6 +58,7 @@ void main() {
             onDiscount: () {},
             onOrderType: (_) {},
             onPayment: (_) {},
+            onSaveUnpaidOrder: () => placed++,
             onCheckout: () => placed++,
             onCheckoutAndPrint: () => placedAndPrinted++,
             onPrinter: () => printerOpened++,
@@ -100,13 +101,13 @@ void main() {
       if (size.width >= 1280) {
         final place = tester.getRect(
           find.ancestor(
-            of: find.text('Place order'),
+            of: find.text('Place order (pay later)'),
             matching: find.byType(OutlinedButton),
           ),
         );
         final print = tester.getRect(
           find.ancestor(
-            of: find.text('Place & print bill'),
+            of: find.text('Pay & print bill'),
             matching: find.byType(FilledButton),
           ),
         );
@@ -114,9 +115,9 @@ void main() {
         expect(place.bottom, lessThan(size.height));
         expect(print.bottom, lessThan(size.height));
       }
-      await tester.ensureVisible(find.text('Place order'));
-      await tester.tap(find.text('Place order'));
-      await tester.tap(find.text('Place & print bill'));
+      await tester.ensureVisible(find.text('Place order (pay later)'));
+      await tester.tap(find.text('Place order (pay later)'));
+      await tester.tap(find.text('Pay & print bill'));
       expect(placed, 1);
       expect(placedAndPrinted, 1);
     });
@@ -159,11 +160,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     final place = find.ancestor(
-      of: find.text('Place order'),
+      of: find.text('Place order (pay later)'),
       matching: find.byType(OutlinedButton),
     );
     final print = find.ancestor(
-      of: find.text('Place & print bill'),
+      of: find.text('Pay & print bill'),
       matching: find.byType(FilledButton),
     );
     expect(tester.getRect(place).top, tester.getRect(print).top);

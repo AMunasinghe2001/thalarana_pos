@@ -10,6 +10,7 @@ class AdminProfile {
     this.sendSales = true,
     this.sendExpenses = true,
     this.sendInventory = true,
+    this.customerHistoryEnabled = false,
     this.resendApiKey = '',
   });
 
@@ -23,6 +24,7 @@ class AdminProfile {
   final bool sendSales;
   final bool sendExpenses;
   final bool sendInventory;
+  final bool customerHistoryEnabled;
   final String resendApiKey;
 
   String get effectiveEmail => reportRecipientEmail.trim().isNotEmpty
@@ -41,6 +43,7 @@ class AdminProfile {
     sendSales: json['send_sales'] as bool? ?? true,
     sendExpenses: json['send_expenses'] as bool? ?? true,
     sendInventory: json['send_inventory'] as bool? ?? true,
+    customerHistoryEnabled: json['customer_history_enabled'] as bool? ?? false,
     resendApiKey: json['resend_api_key'] as String? ?? '',
   );
 
@@ -55,6 +58,7 @@ class AdminProfile {
     'send_sales': sendSales,
     'send_expenses': sendExpenses,
     'send_inventory': sendInventory,
+    'customer_history_enabled': customerHistoryEnabled,
     'resend_api_key': resendApiKey,
   };
 
@@ -69,6 +73,7 @@ class AdminProfile {
     bool? sendSales,
     bool? sendExpenses,
     bool? sendInventory,
+    bool? customerHistoryEnabled,
     String? resendApiKey,
   }) => AdminProfile(
     restaurantName: restaurantName ?? this.restaurantName,
@@ -81,6 +86,8 @@ class AdminProfile {
     sendSales: sendSales ?? this.sendSales,
     sendExpenses: sendExpenses ?? this.sendExpenses,
     sendInventory: sendInventory ?? this.sendInventory,
+    customerHistoryEnabled:
+        customerHistoryEnabled ?? this.customerHistoryEnabled,
     resendApiKey: resendApiKey ?? this.resendApiKey,
   );
 }

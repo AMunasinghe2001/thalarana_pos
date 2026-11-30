@@ -38,6 +38,7 @@ class AdminProfileRepository {
           'p_send_sales': profile.sendSales,
           'p_send_expenses': profile.sendExpenses,
           'p_send_inventory': profile.sendInventory,
+          'p_customer_history_enabled': profile.customerHistoryEnabled,
           'p_resend_api_key': profile.resendApiKey,
         },
       );
@@ -47,7 +48,10 @@ class AdminProfileRepository {
     } catch (_) {
       // Fallback direct upsert
       try {
-        final existing = await client.from('admin_profile').select('id').limit(1);
+        final existing = await client
+            .from('admin_profile')
+            .select('id')
+            .limit(1);
         if (existing.isNotEmpty) {
           final id = existing.first['id'];
           final updated = await client

@@ -91,6 +91,8 @@ class AdminDashboard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const _ActionNeededPanel(),
+          const SizedBox(height: 18),
           DashboardPanel(
             child: BusinessTrendChart(
               points: report.trend,
@@ -98,10 +100,6 @@ class AdminDashboard extends StatelessWidget {
               hourly: hourly,
             ),
           ),
-          const SizedBox(height: 18),
-          const _LowStockAlertsPanel(),
-          const SizedBox(height: 18),
-          const _SupplierPaymentReminderPanel(),
           const SizedBox(height: 18),
           _salesMovement(),
           const SizedBox(height: 18),
@@ -421,6 +419,363 @@ class AdminDashboard extends StatelessWidget {
   };
 }
 
+class _ActionNeededPanel extends StatefulWidget {
+  const _ActionNeededPanel();
+
+  @override
+  State<_ActionNeededPanel> createState() => _ActionNeededPanelState();
+}
+
+class _ActionNeededPanelState extends State<_ActionNeededPanel> {
+  late Future<_ActionNeededData> _data;
+  late final AppAutoRefresh _refresh;
+
+  @override
+  void initState() {
+    super.initState();
+    _data = _load();
+    _refresh = AppAutoRefresh(
+      areas: {
+        AppDataArea.menu,
+        AppDataArea.orders,
+        AppDataArea.suppliers,
+        AppDataArea.shifts,
+      },
+      refresh: () {
+        if (mounted) setState(() => _data = _load());
+      },
+      canRefresh: () => mounted,
+      canPoll: () => mounted,
+    );
+  }
+
+  @override
+  void dispose() {
+    _refresh.dispose();
+    super.dispose();
+  }
+
+  Future<_ActionNeededData> _load() async {
+    final client = Supabase.instance.client;
+    final today = BusinessDate.today();
+    final expiryEnd = today.add(const Duration(days: 30));
+    final values = await Future.wait([
+      _safe(() async {
+        final rows = await client
+            .from('items')
+            .select('id')
+            .not('stock_quantity', 'is', null)
+            .lte('stock_quantity', 5);
+        return rows.length;
+      }, 0),
+      _safe(() async {
+        final rows = await client
+            .from('goods_received_note_lines')
+            .select('id')
+            .not('expiry_date', 'is', null)
+            .gte('expiry_date', BusinessDate.iso(today))
+            .lte('expiry_date', BusinessDate.iso(expiryEnd));
+        return rows.length;
+      }, 0),
+      _safe(() async {
+        final rows = await client.from('unpaid_bills').select('total_amount');
+        return rows.fold<int>(
+          0,
+          (sum, row) =>
+              sum +
+              (((row['total_amount'] as num?)?.toDouble() ?? 0) * 100).round(),
+        );
+      }, 0),
+      _safe(() async {
+        final cutoff = today.subtract(const Duration(days: 2));
+        final rows = await client
+            .from('supplier_purchases')
+            .select('total_amount,payments:supplier_payments(amount)')
+            .lte('purchase_date', BusinessDate.iso(cutoff));
+        return rows.fold<int>(0, (sum, row) {
+          final paid = (row['payments'] as List? ?? const []).fold<double>(
+            0,
+            (total, payment) =>
+                total + ((payment as Map)['amount'] as num).toDouble(),
+          );
+          final due = ((row['total_amount'] as num).toDouble() - paid).clamp(
+            0,
+            double.infinity,
+          );
+          return sum + (due * 100).round();
+        });
+      }, 0),
+      _safe(() async {
+        final row = await client.rpc('get_current_cashier_shift');
+        if (row == null) return -1;
+        return (row as Map)['expected_cash_cents'] as int? ?? 0;
+      }, -1),
+      _safe(() async {
+        final rows = await client
+            .from('stock_adjustments')
+            .select('quantity')
+            .gte(
+              'created_at',
+              BusinessDate.iso(DateTime.utc(today.year, today.month)),
+            )
+            .inFilter('reason', ['damaged', 'expired', 'lost', 'other']);
+        return rows.fold<int>(
+          0,
+          (sum, row) => sum + ((row['quantity'] as num?)?.toInt() ?? 0),
+        );
+      }, 0),
+      _safe(() async {
+        final rows = await client.rpc('get_stock_valuation_report');
+        return (rows as List).fold<int>(
+          0,
+          (sum, row) =>
+              sum +
+              ((((row as Map)['cost_value'] as num?)?.toDouble() ?? 0) * 100)
+                  .round(),
+        );
+      }, 0),
+      _safe(() async {
+        final rows = await client.rpc('get_stock_valuation_report');
+        return (rows as List).fold<int>(
+          0,
+          (sum, row) =>
+              sum +
+              ((((row as Map)['retail_value'] as num?)?.toDouble() ?? 0) * 100)
+                  .round(),
+        );
+      }, 0),
+      _safe(() async {
+        final start = BusinessDate.iso(today);
+        final rows = await client
+            .from('order_voids')
+            .select('id')
+            .gte('voided_at', '$start 00:00:00+05:30');
+        return rows.length;
+      }, 0),
+      _safe(() async {
+        final rows = await client
+            .from('unpaid_bills')
+            .select('id,order_type')
+            .isFilter('issued_at', null);
+        return rows.length;
+      }, 0),
+      _safe(() async {
+        final start = BusinessDate.iso(today);
+        final rows = await client
+            .from('orders')
+            .select('discount_amount')
+            .eq('status', 'completed')
+            .gte('created_at', '$start 00:00:00+05:30');
+        return rows.fold<int>(
+          0,
+          (sum, row) =>
+              sum +
+              (((row['discount_amount'] as num?)?.toDouble() ?? 0) * 100)
+                  .round(),
+        );
+      }, 0),
+      _safe(() async {
+        final rows = await client
+            .from('unpaid_bills')
+            .select('id,order_type')
+            .isFilter('issued_at', null)
+            .eq('order_type', 'takeaway');
+        return rows.length;
+      }, 0),
+    ]);
+    return _ActionNeededData(
+      lowStock: values[0],
+      expiringSoon: values[1],
+      unpaidCents: values[2],
+      supplierDueCents: values[3],
+      expectedCashCents: values[4],
+      wastageUnits: values[5],
+      stockCostCents: values[6],
+      stockRetailCents: values[7],
+      voidsToday: values[8],
+      pendingOrders: values[9],
+      discountTodayCents: values[10],
+      pendingTakeaways: values[11],
+    );
+  }
+
+  Future<T> _safe<T>(Future<T> Function() action, T fallback) async {
+    try {
+      return await action();
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<_ActionNeededData>(
+    future: _data,
+    builder: (context, snapshot) {
+      if (!snapshot.hasData) return const SizedBox.shrink();
+      final data = snapshot.data!;
+      final tiles = [
+        _ActionTile(
+          Icons.warning_amber_rounded,
+          Colors.orangeAccent,
+          'Low stock',
+          '${data.lowStock} item${data.lowStock == 1 ? '' : 's'} need replenishing',
+        ),
+        _ActionTile(
+          Icons.event_busy_outlined,
+          Colors.amberAccent,
+          'Expiry within 30 days',
+          '${data.expiringSoon} batch${data.expiringSoon == 1 ? '' : 'es'} need checking',
+        ),
+        _ActionTile(
+          Icons.delete_sweep_outlined,
+          Colors.deepOrangeAccent,
+          'Monthly wastage',
+          '${data.wastageUnits} damaged, expired or lost units',
+        ),
+        _ActionTile(
+          Icons.inventory_2_outlined,
+          Colors.lightBlueAccent,
+          'Stock valuation',
+          'Cost ${money(data.stockCostCents)} · Retail ${money(data.stockRetailCents)}',
+        ),
+        _ActionTile(
+          Icons.receipt_long_outlined,
+          Colors.lightBlueAccent,
+          'Unpaid bills',
+          data.unpaidCents == 0 ? 'No unpaid balance' : money(data.unpaidCents),
+        ),
+        _ActionTile(
+          Icons.storefront_outlined,
+          AppTheme.posGreen,
+          'Supplier dues',
+          data.supplierDueCents == 0
+              ? 'No overdue supplier dues'
+              : money(data.supplierDueCents),
+        ),
+        _ActionTile(
+          Icons.point_of_sale_outlined,
+          AppTheme.posGreen,
+          'Cash drawer',
+          data.expectedCashCents < 0
+              ? 'No shift is open'
+              : 'Expected ${money(data.expectedCashCents)}',
+        ),
+        _ActionTile(
+          Icons.block_outlined,
+          Colors.orangeAccent,
+          'Voids / discounts today',
+          '${data.voidsToday} voided · ${money(data.discountTodayCents)} discounts',
+        ),
+        _ActionTile(
+          Icons.restaurant_outlined,
+          Colors.purpleAccent,
+          'Pending kitchen orders',
+          '${data.pendingOrders} pending · ${data.pendingTakeaways} takeaway',
+        ),
+      ];
+      return DashboardPanel(
+        color: const Color(0xFF173127),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.priority_high_rounded, color: Colors.orangeAccent),
+                SizedBox(width: 10),
+                Text(
+                  'Action needed',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'Stock, expiry, dues and cash items that need attention.',
+              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: tiles
+                  .map((tile) => SizedBox(width: 235, child: tile))
+                  .toList(),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _ActionNeededData {
+  const _ActionNeededData({
+    required this.lowStock,
+    required this.expiringSoon,
+    required this.unpaidCents,
+    required this.supplierDueCents,
+    required this.expectedCashCents,
+    required this.wastageUnits,
+    required this.stockCostCents,
+    required this.stockRetailCents,
+    required this.voidsToday,
+    required this.pendingOrders,
+    required this.pendingTakeaways,
+    required this.discountTodayCents,
+  });
+  final int lowStock,
+      expiringSoon,
+      unpaidCents,
+      supplierDueCents,
+      expectedCashCents,
+      wastageUnits,
+      stockCostCents,
+      stockRetailCents,
+      voidsToday,
+      pendingOrders,
+      pendingTakeaways,
+      discountTodayCents;
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile(this.icon, this.color, this.title, this.value);
+  final IconData icon;
+  final Color color;
+  final String title, value;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFFB8C4BB), fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+// Retained as a fallback component for older dashboard layouts.
+// ignore: unused_element
 class _LowStockAlertsPanel extends StatefulWidget {
   const _LowStockAlertsPanel();
 
@@ -532,6 +887,7 @@ class _LowStockAlertsPanelState extends State<_LowStockAlertsPanel> {
   );
 }
 
+// ignore: unused_element
 class _SupplierPaymentReminderPanel extends StatelessWidget {
   const _SupplierPaymentReminderPanel();
 

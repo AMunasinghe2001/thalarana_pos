@@ -45,6 +45,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   bool _sendSales = true;
   bool _sendExpenses = true;
   bool _sendInventory = true;
+  bool _customerHistoryEnabled = false;
   String? _statusMessage;
   bool _statusIsError = false;
 
@@ -86,6 +87,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
         _sendSales = p.sendSales;
         _sendExpenses = p.sendExpenses;
         _sendInventory = p.sendInventory;
+        _customerHistoryEnabled = p.customerHistoryEnabled;
         _loading = false;
       });
     } catch (_) {
@@ -112,6 +114,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
       sendSales: _sendSales,
       sendExpenses: _sendExpenses,
       sendInventory: _sendInventory,
+      customerHistoryEnabled: _customerHistoryEnabled,
     );
 
     try {
@@ -472,6 +475,28 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                     ),
                   ),
                 ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            _sectionCard(
+              title: 'Customer history',
+              icon: Icons.people_outline,
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Enable customer history',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'When enabled, POS checkout can optionally save a customer phone number and link future orders. Disable it to hide the customer field and stop new customer records.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+                ),
+                value: _customerHistoryEnabled,
+                activeThumbColor: AppTheme.posGreen,
+                onChanged: (value) =>
+                    setState(() => _customerHistoryEnabled = value),
               ),
             ),
 
