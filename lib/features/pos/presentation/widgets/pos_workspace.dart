@@ -59,6 +59,8 @@ class PosWorkspace extends StatelessWidget {
     this.onPendingOrders,
     this.pendingFulfillmentCount = 0,
     this.unpaidBillCount = 0,
+    this.lowStockCount = 0,
+    this.onLowStockAlerts,
   });
   final List<Category> categories;
   final List<MenuItem> items;
@@ -74,6 +76,8 @@ class PosWorkspace extends StatelessWidget {
   final VoidCallback? onPendingOrders;
   final int pendingFulfillmentCount;
   final int unpaidBillCount;
+  final int lowStockCount;
+  final VoidCallback? onLowStockAlerts;
   final String search, payment;
   final VoidCallback? onUnpaidBills;
   final bool editingUnpaid;
@@ -158,6 +162,25 @@ class PosWorkspace extends StatelessWidget {
                   ],
                 ),
                 actions: [
+                  if (lowStockCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Tooltip(
+                        message: '$lowStockCount item(s) are low in stock',
+                        child: ActionChip(
+                          onPressed: onLowStockAlerts,
+                          avatar: const Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.orangeAccent,
+                            size: 18,
+                          ),
+                          label: Text('$lowStockCount low stock'),
+                          backgroundColor: Colors.orangeAccent.withValues(
+                            alpha: .12,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (box.maxWidth < 600)
                     PopupMenuButton<VoidCallback>(
                       tooltip: 'POS actions',

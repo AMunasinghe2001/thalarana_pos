@@ -1277,7 +1277,54 @@ class _PosPageState extends State<PosPage> {
       onAdmin: () =>
           _openAdmin((_) => const AdminHomePage(), refreshMenu: true),
       onCashDrawer: _openCashDrawer,
+      lowStockCount: _items
+          .where((item) => item.isLowStock || item.isSoldOut)
+          .length,
+      onLowStockAlerts: _showLowStockAlerts,
     ),
+  );
+
+  Future<void> _showLowStockAlerts() => showDialog<void>(
+    context: context,
+    builder: (context) {
+      final alerts = _items
+          .where((item) => item.isLowStock || item.isSoldOut)
+          .toList();
+      return AlertDialog(
+        title: const Text('Low stock alerts'),
+        content: SizedBox(
+          width: 430,
+          child: alerts.isEmpty
+              ? const Text('No low-stock items.')
+              : ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: alerts.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (_, index) {
+                    final item = alerts[index];
+                    return ListTile(
+                      leading: const Icon(
+                        Icons.warning_amber_rounded,
+                        color: Colors.orangeAccent,
+                      ),
+                      title: Text(item.name),
+                      subtitle: Text(item.isSoldOut ? 'Sold out' : 'Low stock'),
+                      trailing: Text(
+                        '${item.stockQuantity ?? 0} left',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      );
+    },
   );
 
   Future<void> _openAdmin(

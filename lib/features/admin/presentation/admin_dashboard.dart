@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../accounts/data/business_report.dart';
 import 'business_trend_chart.dart';
@@ -91,6 +93,10 @@ class AdminDashboard extends StatelessWidget {
               hourly: hourly,
             ),
           ),
+          const SizedBox(height: 18),
+          const _LowStockAlertsPanel(),
+          const SizedBox(height: 18),
+          const _SupplierPaymentReminderPanel(),
           const SizedBox(height: 18),
           _topProducts(),
           const SizedBox(height: 18),
@@ -436,6 +442,189 @@ class AdminDashboard extends StatelessWidget {
     'party' => 'Party',
     _ => 'Other',
   };
+}
+
+class _LowStockAlertsPanel extends StatefulWidget {
+  const _LowStockAlertsPanel();
+
+  @override
+  State<_LowStockAlertsPanel> createState() => _LowStockAlertsPanelState();
+}
+
+class _LowStockAlertsPanelState extends State<_LowStockAlertsPanel> {
+  late Future<List<Map<String, dynamic>>> _alerts;
+  late final AppAutoRefresh _refresh;
+
+  @override
+  void initState() {
+    super.initState();
+    _alerts = _load();
+    _refresh = AppAutoRefresh(
+      areas: {AppDataArea.menu, AppDataArea.orders},
+      refresh: () {
+        if (mounted) {
+          setState(() {
+            _alerts = _load();
+          });
+        }
+      },
+      canRefresh: () => mounted,
+      canPoll: () => mounted,
+    );
+  }
+
+  @override
+  void dispose() {
+    _refresh.dispose();
+    super.dispose();
+  }
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final rows = await Supabase.instance.client
+        .from('items')
+        .select('id,name,stock_quantity')
+        .not('stock_quantity', 'is', null)
+        .lte('stock_quantity', 5)
+        .order('stock_quantity')
+        .order('name');
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _alerts,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const SizedBox.shrink();
+      }
+      if (!snapshot.hasData || snapshot.data!.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      final alerts = snapshot.data!;
+      return DashboardPanel(
+        color: Colors.orangeAccent.withValues(alpha: .10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.notifications_active_outlined,
+                  color: Colors.orangeAccent,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '${alerts.length} low-stock alert${alerts.length == 1 ? '' : 's'}',
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Items at 5 or fewer units. Replenish them from Inventory & Menu.',
+              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: alerts
+                  .map(
+                    (item) => Chip(
+                      avatar: const Icon(
+                        Icons.warning_amber_rounded,
+                        color: Colors.orangeAccent,
+                        size: 18,
+                      ),
+                      label: Text(
+                        '${item['name']} · ${item['stock_quantity']} left',
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _SupplierPaymentReminderPanel extends StatelessWidget {
+  const _SupplierPaymentReminderPanel();
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final cutoff = DateTime.now().subtract(const Duration(days: 2));
+    final rows = await Supabase.instance.client
+        .from('supplier_purchases')
+        .select(
+          'purchase_number,purchase_date,total_amount,supplier:suppliers(name),payments:supplier_payments(amount)',
+        )
+        .lte(
+          'purchase_date',
+          '${cutoff.year}-${cutoff.month.toString().padLeft(2, '0')}-${cutoff.day.toString().padLeft(2, '0')}',
+        )
+        .order('purchase_date');
+    return rows
+        .map((row) {
+          final result = Map<String, dynamic>.from(row);
+          final paid = (row['payments'] as List? ?? const []).fold<double>(
+            0,
+            (sum, payment) =>
+                sum + ((payment as Map)['amount'] as num).toDouble(),
+          );
+          result['outstanding'] =
+              (row['total_amount'] as num).toDouble() - paid;
+          return result;
+        })
+        .where((row) {
+          return (row['outstanding'] as double) > 0.004;
+        })
+        .toList();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _load(),
+    builder: (context, snapshot) {
+      if (!snapshot.hasData || snapshot.data!.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      final invoices = snapshot.data!;
+      return DashboardPanel(
+        color: Colors.lightBlueAccent.withValues(alpha: .08),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${invoices.length} supplier payment reminder${invoices.length == 1 ? '' : 's'}',
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Outstanding supplier invoices received 3 or more days ago.',
+              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            for (final invoice in invoices.take(6))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Text(
+                  '${((invoice['supplier'] as Map?)?['name']) ?? 'Supplier'} · Purchase #${invoice['purchase_number']} · ${invoice['purchase_date']}',
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _ExpenseRankRow extends StatelessWidget {
