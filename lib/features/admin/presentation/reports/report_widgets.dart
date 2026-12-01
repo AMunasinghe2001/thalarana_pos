@@ -732,7 +732,22 @@ class _ReportPaperContent extends StatelessWidget {
           ],
           if (settings.chartPlacement == 'inline') ..._chartWidgets(),
           const SizedBox(height: 16),
-          _table(),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final minimumWidth = columns.length >= 8
+                  ? columns.length * 130.0
+                  : constraints.maxWidth;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: constraints.maxWidth < minimumWidth
+                      ? minimumWidth
+                      : constraints.maxWidth,
+                  child: _table(),
+                ),
+              );
+            },
+          ),
           if (tableNote != null) ...[
             const SizedBox(height: 9),
             Text(

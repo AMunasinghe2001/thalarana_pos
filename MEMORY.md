@@ -283,3 +283,25 @@ Read this file before project work and update it after each task that changes th
   inventory repository/workspace, supplier purchase, GRN and valuation tests
   were rerun separately and all 17 passed. Default parallel `flutter test`
   exhausted Windows test-runner memory, so serial execution is needed here.
+- Supplier Dues & Purchases report now loads paginated purchases, supplier
+  payments, direct returns and applied return credits; supports All/Today/
+  Last 7 Days/This Month/Custom date ranges, purchase/due date selection,
+  supplier filtering, date sorting and a separate payment-history view.
+  Filtered purchase rows show Total, Paid, Returns/Credits and current
+  Outstanding with a reconciled footer; fully settled purchases remain
+  visible as Paid/Settled. Payment history shows date, supplier, invoice,
+  method, note, amount and explicitly labeled current invoice balance.
+  Shared preview/PDF use identical rows, totals, charts and filters, with
+  landscape PDF and horizontally scrollable wide preview tables. The
+  dashboard's default unpaid-only alert behavior remains unchanged. P&L
+  supplier payment expense linking already exists and was not altered.
+  `flutter analyze` and focused supplier/report tests passed. No remote SQL
+  changes were required for this report update.
+- Supplier report date controls now match the other report pages more closely:
+  All Dates, Today, This Week, This Month, This Year, Last 7 Days and Custom;
+  a separate date-range row has previous/next period arrows and Choose
+  day/week/month/year. Custom range uses the shared dark calendar styling and
+  selected single dates use the shared POS date picker. Purchased/payment
+  dates stop at today; due dates can be selected into the future. Date field,
+  supplier filter, summary, chart and PDF behavior remain linked to the same
+  selected range. `flutter analyze` and six focused supplier tests passed.

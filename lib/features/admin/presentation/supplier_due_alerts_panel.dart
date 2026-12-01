@@ -21,6 +21,8 @@ class SupplierDueAlert {
     required this.dueDate,
     required this.daysRemaining,
     required this.totalCents,
+    this.paidCents = 0,
+    this.adjustmentCents = 0,
     required this.outstandingCents,
   });
 
@@ -35,13 +37,19 @@ class SupplierDueAlert {
   /// `dueDate - today` in days. Negative = overdue, 0 = due today, positive = days left.
   final int daysRemaining;
   final int totalCents;
+  final int paidCents;
+  final int adjustmentCents;
   final int outstandingCents;
+  bool get isSettled => outstandingCents <= 0;
 
   bool get isOverdue => daysRemaining < 0;
   bool get isDueToday => daysRemaining == 0;
   bool get isUrgent => daysRemaining <= 0;
 
   String get dueStatusLabel {
+    if (isSettled) {
+      return paidCents >= totalCents ? 'Paid' : 'Settled by payment / credit';
+    }
     if (daysRemaining < 0) {
       final overdueDays = -daysRemaining;
       return 'Overdue by $overdueDays ${overdueDays == 1 ? 'day' : 'days'}';
@@ -98,6 +106,7 @@ List<SupplierDueAlert> computeSupplierDueAlerts({
   List<Map<String, dynamic>> appliedCredits = const [],
   DateTime? today,
   int creditDays = kSupplierPaymentCreditDays,
+  bool includeSettled = false,
 }) {
   final anchor = BusinessDate.date(today ?? BusinessDate.today());
 
@@ -134,7 +143,7 @@ List<SupplierDueAlert> computeSupplierDueAlerts({
     final appliedCents = creditByPurchase[purchaseId] ?? 0;
     final outstandingCents =
         totalCents - paidCents - returnedCents - appliedCents;
-    if (outstandingCents <= 0) continue;
+    if (outstandingCents <= 0 && !includeSettled) continue;
 
     final purchaseDate = BusinessDate.date(parsedDate);
     final dueDate = purchaseDate.add(Duration(days: creditDays));
@@ -157,7 +166,9 @@ List<SupplierDueAlert> computeSupplierDueAlerts({
         dueDate: dueDate,
         daysRemaining: daysRemaining,
         totalCents: totalCents,
-        outstandingCents: outstandingCents,
+        paidCents: paidCents,
+        adjustmentCents: returnedCents + appliedCents,
+        outstandingCents: outstandingCents < 0 ? 0 : outstandingCents,
       ),
     );
   }
