@@ -288,8 +288,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       : _receiptDesign
       ? label == 'Receipt design'
       : _reports
-      ? (_reportsSection == 'grn'
-          ? label == 'GRN Stock Report'
+      ? (_reportsSection != null
+          ? label == _reportLabel(_reportsSection!)
           : label == 'Reports')
       : _profile
       ? label == 'Business Profile & Reports'
@@ -299,6 +299,22 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Income & Expenses' ||
             (_financeCategories && label == 'Manage categories')
       : label == 'Dashboard';
+
+  static const _reportSubItems = [
+    ('sales', 'Sales & Revenue', Icons.trending_up_rounded),
+    ('finance', 'Income & Expenses (P&L)', Icons.account_balance_wallet_outlined),
+    ('inventory', 'Inventory & Valuation', Icons.inventory_2_outlined),
+    ('suppliers', 'Supplier Dues', Icons.storefront_outlined),
+    ('cash_drawer', 'Cashier Shifts', Icons.point_of_sale_outlined),
+    ('grn', 'GRN Stock Report', Icons.receipt_long_outlined),
+  ];
+
+  String _reportLabel(String key) =>
+      _reportSubItems.firstWhere((e) => e.$1 == key, orElse: () => _reportSubItems.first).$2;
+
+  bool _isSubItem(String label) =>
+      label == 'Manage categories' ||
+      _reportSubItems.any((e) => e.$2 == label);
 
   Widget _navigation({required bool compact}) {
     final entries = [
@@ -319,28 +335,21 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ('Receipt design', Icons.receipt_long_outlined, null),
       ('Reports', Icons.assessment_outlined, null),
       if (_reports)
-        ('GRN Stock Report', Icons.inventory_2_outlined, null),
+        for (final sub in _reportSubItems) (sub.$2, sub.$3, null),
       ('Business Profile & Reports', Icons.manage_accounts_outlined, null),
     ];
     final buttons = entries
         .map(
           (entry) => Padding(
             padding: EdgeInsets.only(
-              left: (entry.$1 == 'Manage categories' ||
-                          entry.$1 == 'GRN Stock Report') &&
-                      !compact
-                  ? 18
-                  : 0,
+              left: _isSubItem(entry.$1) && !compact ? 18 : 0,
               bottom: compact ? 0 : 8,
             ),
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 alignment: Alignment.centerLeft,
                 minimumSize: Size(
-                  (entry.$1 == 'Manage categories' ||
-                          entry.$1 == 'GRN Stock Report')
-                      ? 42
-                      : 48,
+                  _isSubItem(entry.$1) ? 42 : 48,
                   48,
                 ),
                 padding: const EdgeInsets.symmetric(
@@ -535,7 +544,10 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   });
                   _reportsKey.currentState?.setSection(null);
                   if (wasOpened) _reportsKey.currentState?.refresh();
-                } else if (entry.$1 == 'GRN Stock Report') {
+                } else if (_reportSubItems.any((e) => e.$2 == entry.$1)) {
+                  final key = _reportSubItems
+                      .firstWhere((e) => e.$2 == entry.$1)
+                      .$1;
                   setState(() {
                     _dailyReport = false;
                     _finance = false;
@@ -549,9 +561,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _profile = false;
                     _reports = true;
                     _reportsOpened = true;
-                    _reportsSection = 'grn';
+                    _reportsSection = key;
                   });
-                  _reportsKey.currentState?.setSection('grn');
+                  _reportsKey.currentState?.setSection(key);
                 } else if (entry.$1 == 'Business Profile & Reports') {
                   setState(() {
                     _dailyReport = false;
@@ -621,8 +633,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           : _receiptDesign
                           ? 'ADMIN · RECEIPT DESIGN'
                           : _reports
-                          ? (_reportsSection == 'grn'
-                              ? 'ADMIN · GRN STOCK REPORT'
+                          ? (_reportsSection != null
+                              ? 'ADMIN · ${_reportLabel(_reportsSection!).toUpperCase()}'
                               : 'ADMIN REPORTS')
                           : _suppliers
                           ? 'ADMIN · SUPPLIERS'

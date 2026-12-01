@@ -1,0 +1,259 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../accounts/data/accounts_repository.dart';
+import '../../../accounts/data/business_report.dart';
+import '../../../accounts/presentation/business_date_controls.dart';
+import '../business_trend_chart.dart';
+import 'report_widgets.dart';
+
+class SalesReportPage extends StatefulWidget {
+  const SalesReportPage({super.key, this.repository});
+  final AccountsRepository? repository;
+
+  @override
+  State<SalesReportPage> createState() => SalesReportPageState();
+}
+
+class SalesReportPageState extends State<SalesReportPage> {
+  late final AccountsRepository _repo =
+      widget.repository ?? AccountsRepository(Supabase.instance.client);
+
+  ReportPeriod _period = ReportPeriod.month;
+  late ReportRange _range = ReportRange.forPeriod(
+    ReportPeriod.month,
+    BusinessDate.today(),
+  );
+  bool _loading = true;
+  String? _error;
+  BusinessReport? _report;
+  List<ProductSales> _topProducts = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait<Object>([
+        _repo.fetch(_range),
+        _repo.fetchTopProducts(_range),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _report = results[0] as BusinessReport;
+        _topProducts = results[1] as List<ProductSales>;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = accountsError(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    final report = _report;
+    if (report == null) return;
+    final avgOrder = report.orderCount == 0
+        ? 0
+        : (report.sales / report.orderCount).round();
+    final path = await exportReportPdf(
+      filePrefix: 'sales_report',
+      title: 'Sales & Revenue Report',
+      subtitle:
+          'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
+      kpis: [
+        ('Net Sales', money(report.sales)),
+        ('Completed Orders', '${report.orderCount}'),
+        ('Discounts', money(report.discount)),
+        ('Avg Order Value', money(avgOrder)),
+      ],
+      tableHeaders: const ['Item', 'Qty Sold', 'Revenue'],
+      tableRows: [
+        for (final p in _topProducts)
+          [p.name, '${p.quantity}', money(p.amountCents)],
+      ],
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('PDF saved: $path')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = _report;
+    final avgOrder = report == null || report.orderCount == 0
+        ? 0
+        : (report.sales / report.orderCount).round();
+    final maxPayment = report == null || report.payments.isEmpty
+        ? 1
+        : report.payments
+              .map((e) => e.amountCents)
+              .reduce((a, b) => a > b ? a : b);
+    final maxOrderType = report == null || report.orderTypes.isEmpty
+        ? 1
+        : report.orderTypes
+              .map((e) => e.amountCents)
+              .reduce((a, b) => a > b ? a : b);
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Sales & Revenue Report',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: report == null ? null : _exportPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: const Text('Export PDF'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          BusinessDateControls(
+            period: _period,
+            range: _range,
+            onChanged: (period, range) {
+              setState(() {
+                _period = period;
+                _range = range;
+              });
+              refresh();
+            },
+          ),
+          const SizedBox(height: 18),
+          if (_loading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(40),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_error != null)
+            Text(_error!, style: const TextStyle(color: Colors.redAccent))
+          else if (report != null) ...[
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                ReportKpiCard(
+                  label: 'Net Sales',
+                  value: money(report.sales),
+                  icon: Icons.payments_outlined,
+                ),
+                ReportKpiCard(
+                  label: 'Completed Orders',
+                  value: '${report.orderCount}',
+                  icon: Icons.receipt_long_outlined,
+                  color: Colors.lightBlueAccent,
+                ),
+                ReportKpiCard(
+                  label: 'Total Discounts',
+                  value: money(report.discount),
+                  icon: Icons.discount_outlined,
+                  color: Colors.orangeAccent,
+                ),
+                ReportKpiCard(
+                  label: 'Avg Order Value',
+                  value: money(avgOrder),
+                  icon: Icons.analytics_outlined,
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppTheme.posPanel,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withValues(alpha: .06)),
+              ),
+              child: BusinessTrendChart(
+                points: report.trend,
+                hourly: _range.bucket == 'hour',
+                monthly: _range.bucket == 'month',
+              ),
+            ),
+            const SizedBox(height: 18),
+            LayoutBuilder(
+              builder: (context, box) {
+                final paymentChart = ReportBarChartCard(
+                  title: 'Sales by Payment Method',
+                  subtitle: 'Breakdown of completed orders by payment type',
+                  items: [
+                    for (final row in report.payments)
+                      ReportBarItem(
+                        label: '${row.label.toUpperCase()} (${row.count})',
+                        valueLabel: money(row.amountCents),
+                        fraction: maxPayment == 0
+                            ? 0
+                            : row.amountCents / maxPayment,
+                      ),
+                  ],
+                );
+                final serviceChart = ReportBarChartCard(
+                  title: 'Sales by Service Type',
+                  subtitle: 'Takeaway, Dining, and Party breakdown',
+                  items: [
+                    for (final row in report.orderTypes)
+                      ReportBarItem(
+                        label: '${row.label.toUpperCase()} (${row.count})',
+                        valueLabel: money(row.amountCents),
+                        fraction: maxOrderType == 0
+                            ? 0
+                            : row.amountCents / maxOrderType,
+                        color: Colors.lightBlueAccent,
+                      ),
+                  ],
+                );
+                if (box.maxWidth >= 800) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: paymentChart),
+                      const SizedBox(width: 16),
+                      Expanded(child: serviceChart),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    paymentChart,
+                    const SizedBox(height: 16),
+                    serviceChart,
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 18),
+            ReportTableCard(
+              title: 'Top Selling Items',
+              columns: const ['Item', 'Qty Sold', 'Revenue'],
+              rows: [
+                for (final p in _topProducts)
+                  [p.name, '${p.quantity}', money(p.amountCents)],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../suppliers/presentation/grn_report_dialog.dart';
+import 'reports/cash_drawer_report_page.dart';
+import 'reports/finance_report_page.dart';
+import 'reports/inventory_report_page.dart';
+import 'reports/sales_report_page.dart';
+import 'reports/supplier_report_page.dart';
 
 /// Reports landing page. Each report gets its own sub-page from here.
 class ReportsPage extends StatefulWidget {
@@ -21,6 +26,11 @@ class ReportsPage extends StatefulWidget {
 
 class ReportsPageState extends State<ReportsPage> {
   final _grnKey = GlobalKey<GrnStockReportPageState>();
+  final _salesKey = GlobalKey<SalesReportPageState>();
+  final _financeKey = GlobalKey<FinanceReportPageState>();
+  final _inventoryKey = GlobalKey<InventoryReportPageState>();
+  final _supplierKey = GlobalKey<SupplierReportPageState>();
+  final _cashDrawerKey = GlobalKey<CashDrawerReportPageState>();
   String? _internalSection;
 
   String? get section => widget.selectedSection ?? _internalSection;
@@ -34,110 +44,178 @@ class ReportsPageState extends State<ReportsPage> {
   }
 
   void refresh() {
-    if (section == 'grn') _grnKey.currentState?.refresh();
+    switch (section) {
+      case 'grn':
+        _grnKey.currentState?.refresh();
+      case 'sales':
+        _salesKey.currentState?.refresh();
+      case 'finance':
+        _financeKey.currentState?.refresh();
+      case 'inventory':
+        _inventoryKey.currentState?.refresh();
+      case 'suppliers':
+        _supplierKey.currentState?.refresh();
+      case 'cash_drawer':
+        _cashDrawerKey.currentState?.refresh();
+    }
   }
 
-  @override
-  Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: section == 'grn'
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextButton.icon(
-                  onPressed: () => setSection(null),
-                  icon: const Icon(Icons.arrow_back),
-                  label: const Text('Reports'),
-                  style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: GrnStockReportPage(key: _grnKey, subPage: true),
-                ),
-              ],
-            )
-          : _landing(context),
-    ),
-  );
+  Widget? _buildSubPage() => switch (section) {
+    'sales' => SalesReportPage(key: _salesKey),
+    'finance' => FinanceReportPage(key: _financeKey),
+    'inventory' => InventoryReportPage(key: _inventoryKey),
+    'suppliers' => SupplierReportPage(key: _supplierKey),
+    'cash_drawer' => CashDrawerReportPage(key: _cashDrawerKey),
+    'grn' => GrnStockReportPage(key: _grnKey, subPage: true),
+    _ => null,
+  };
 
-  Widget _landing(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (widget.navigation != null) ...[
-        widget.navigation!,
-        const SizedBox(height: 18),
-      ],
-      const Text(
-        'Reports',
-        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+  @override
+  Widget build(BuildContext context) {
+    final subPage = _buildSubPage();
+    return Theme(
+      data: AppTheme.pos,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: subPage != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => setSection(null),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('Reports'),
+                    style: TextButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(child: subPage),
+                ],
+              )
+            : _landing(context),
       ),
-      const SizedBox(height: 5),
-      const Text(
-        'Choose a report to review, print or export as a PDF.',
-        style: TextStyle(color: Color(0xFF99A69B)),
+    );
+  }
+
+  Widget _landing(BuildContext context) {
+    const cards = [
+      (
+        'sales',
+        'Sales & Revenue Report',
+        'Net sales, order counts, payment & service mix charts, and top-selling items table.',
+        Icons.trending_up_rounded,
       ),
-      const SizedBox(height: 24),
-      Expanded(
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 390,
-            child: Card(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setSection('grn'),
-                child: const Padding(
-                  padding: EdgeInsets.all(22),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.inventory_2_outlined,
-                        color: AppTheme.posGreen,
-                        size: 30,
-                      ),
-                      SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
+      (
+        'finance',
+        'Income & Expenses (P&L)',
+        'Profit & loss summary, expense category charts, and detailed ledger entries table.',
+        Icons.account_balance_wallet_outlined,
+      ),
+      (
+        'inventory',
+        'Inventory & Stock Valuation',
+        'Stock levels, low-stock alerts, cost & retail valuation charts and full item table.',
+        Icons.inventory_2_outlined,
+      ),
+      (
+        'suppliers',
+        'Supplier Dues & Purchases',
+        '3-day payment schedule, overdue/due-today breakdown, and unpaid invoices table.',
+        Icons.storefront_outlined,
+      ),
+      (
+        'cash_drawer',
+        'Cashier Shifts & Drawer',
+        'Shift-by-shift opening float, expected vs actual cash, and variance reconciliation.',
+        Icons.point_of_sale_outlined,
+      ),
+      (
+        'grn',
+        'GRN Stock Report',
+        'Goods received notes, supplier batches, expiry dates and stock-in records.',
+        Icons.receipt_long_outlined,
+      ),
+    ];
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.navigation != null) ...[
+            widget.navigation!,
+            const SizedBox(height: 18),
+          ],
+          const Text(
+            'Reports',
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Choose a report to review charts, tables, print or export as a PDF.',
+            style: TextStyle(color: Color(0xFF99A69B)),
+          ),
+          const SizedBox(height: 24),
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              for (final c in cards)
+                SizedBox(
+                  width: 360,
+                  child: Card(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setSection(c.$1),
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'GRN Stock Report',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Goods received notes, supplier batches, expiry dates and stock-in records.',
-                              style: TextStyle(
-                                color: Color(0xFF99A69B),
-                                height: 1.4,
-                              ),
-                            ),
-                            SizedBox(height: 14),
-                            Text(
-                              'Open report  ›',
-                              style: TextStyle(
-                                color: AppTheme.posGreen,
-                                fontWeight: FontWeight.w700,
+                            Icon(c.$4, color: AppTheme.posGreen, size: 30),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    c.$2,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    c.$3,
+                                    style: const TextStyle(
+                                      color: Color(0xFF99A69B),
+                                      height: 1.4,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  const Text(
+                                    'Open report  ›',
+                                    style: TextStyle(
+                                      color: AppTheme.posGreen,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
+            ],
           ),
-        ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }
