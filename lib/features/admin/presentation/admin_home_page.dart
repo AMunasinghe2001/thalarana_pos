@@ -70,6 +70,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _history = false, _historyOpened = false;
   bool _inventory = false, _inventoryOpened = false;
   bool _suppliers = false, _suppliersOpened = false;
+  String? _initialSupplierId;
+  DateTime? _initialSupplierPurchaseDate;
   bool _audit = false, _auditOpened = false;
   bool _cashDrawer = false, _cashDrawerOpened = false;
   bool _receiptDesign = false, _receiptDesignOpened = false;
@@ -217,6 +219,38 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _opening = false;
     }
     if (mounted) await _load();
+  }
+
+  void _openSuppliers({String? supplierId, DateTime? purchaseDate}) {
+    final wasOpened = _suppliersOpened;
+    setState(() {
+      _dailyReport = false;
+      _finance = false;
+      _financeCategories = false;
+      _reports = false;
+      _history = false;
+      _inventory = false;
+      _audit = false;
+      _cashDrawer = false;
+      _receiptDesign = false;
+      _profile = false;
+      _suppliers = true;
+      _suppliersOpened = true;
+      if (!wasOpened) {
+        _initialSupplierId = supplierId;
+        _initialSupplierPurchaseDate = purchaseDate;
+      }
+    });
+    if (wasOpened) {
+      if (supplierId != null) {
+        _suppliersKey.currentState?.selectSupplier(
+          supplierId,
+          includeDate: purchaseDate,
+        );
+      } else {
+        _suppliersKey.currentState?.refresh();
+      }
+    }
   }
 
   void _showAuditLog({bool stockOnly = false}) {
@@ -435,22 +469,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   });
                   if (wasOpened) _inventoryKey.currentState?.refresh();
                 } else if (entry.$1 == 'Suppliers' && entry.$3 == null) {
-                  final wasOpened = _suppliersOpened;
-                  setState(() {
-                    _dailyReport = false;
-                    _finance = false;
-                    _financeCategories = false;
-                    _reports = false;
-                    _history = false;
-                    _inventory = false;
-                    _audit = false;
-                    _cashDrawer = false;
-                    _receiptDesign = false;
-                    _profile = false;
-                    _suppliers = true;
-                    _suppliersOpened = true;
-                  });
-                  if (wasOpened) _suppliersKey.currentState?.refresh();
+                  _openSuppliers();
                 } else if (entry.$1 == 'Manage categories') {
                   setState(() {
                     _dailyReport = false;
@@ -871,6 +890,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                   itemMovement: _itemMovement,
                                   categoryMovement: _categoryMovement,
                                   salesMovementError: _salesMovementError,
+                                  onOpenSuppliers: () => _openSuppliers(),
+                                  onOpenSupplier: (supplierId, purchaseDate) =>
+                                      _openSuppliers(
+                                        supplierId: supplierId,
+                                        purchaseDate: purchaseDate,
+                                      ),
                                 ),
                           ],
                         ),
@@ -902,6 +927,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           embedded: true,
                           repository: widget.supplierRepository,
                           inventoryRepository: widget.inventoryRepository,
+                          initialSupplierId: _initialSupplierId,
+                          initialPurchaseDate: _initialSupplierPurchaseDate,
                           navigation: wide ? null : _navigation(compact: true),
                         )
                       else

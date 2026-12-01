@@ -21,12 +21,16 @@ class SuppliersPage extends StatefulWidget {
     this.navigation,
     this.repository,
     this.inventoryRepository,
+    this.initialSupplierId,
+    this.initialPurchaseDate,
   });
 
   final bool embedded;
   final Widget? navigation;
   final SupplierRepository? repository;
   final InventoryRepository? inventoryRepository;
+  final String? initialSupplierId;
+  final DateTime? initialPurchaseDate;
 
   @override
   State<SuppliersPage> createState() => SuppliersPageState();
@@ -62,13 +66,38 @@ class SuppliersPageState extends State<SuppliersPage> {
   @override
   void initState() {
     super.initState();
+    _expandPurchaseRangeFor(widget.initialPurchaseDate);
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.suppliers},
       refresh: refresh,
       canRefresh: () => mounted,
       canPoll: () => mounted && !_loading && !_loadingPurchases && !_refreshing,
     );
-    _load();
+    _load(selectId: widget.initialSupplierId);
+  }
+
+  void _expandPurchaseRangeFor(DateTime? includeDate) {
+    if (includeDate == null) return;
+    final day = BusinessDate.date(includeDate);
+    if (day.isBefore(_purchaseRange.start)) {
+      _purchasePeriod = ReportPeriod.custom;
+      _purchaseRange = ReportRange(day, _purchaseRange.end);
+    }
+  }
+
+  void selectSupplier(String supplierId, {DateTime? includeDate}) {
+    if (!mounted) return;
+    setState(() {
+      _historyView = _SupplierHistoryView.purchases;
+      _expandPurchaseRangeFor(includeDate);
+    });
+    if (_hasLoadedSuppliers && _suppliers.any((s) => s['id'] == supplierId)) {
+      setState(() => _selectedId = supplierId);
+      _loadPurchases(supplierId);
+    } else {
+      _refreshing = false;
+      _load(keepSelection: true, selectId: supplierId);
+    }
   }
 
   @override

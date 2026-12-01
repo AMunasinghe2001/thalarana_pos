@@ -5,6 +5,7 @@ import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../accounts/data/business_report.dart';
 import 'business_trend_chart.dart';
+import 'supplier_due_alerts_panel.dart';
 
 class DashboardPanel extends StatelessWidget {
   const DashboardPanel({super.key, required this.child, this.color});
@@ -33,6 +34,9 @@ class AdminDashboard extends StatelessWidget {
     this.itemMovement = const [],
     this.categoryMovement = const [],
     this.salesMovementError,
+    this.supplierDueSummary,
+    this.onOpenSuppliers,
+    this.onOpenSupplier,
   });
   final BusinessReport report;
   final bool monthly, hourly;
@@ -40,6 +44,9 @@ class AdminDashboard extends StatelessWidget {
   final String? topProductsError;
   final List<ProductSales> itemMovement, categoryMovement;
   final String? salesMovementError;
+  final SupplierDueSummary? supplierDueSummary;
+  final VoidCallback? onOpenSuppliers;
+  final void Function(String supplierId, DateTime purchaseDate)? onOpenSupplier;
   static const orange = Color(0xFFEAA263);
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -91,8 +98,13 @@ class AdminDashboard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _ActionNeededPanel(),
+          _ActionNeededPanel(onOpenSuppliers: onOpenSuppliers),
           const SizedBox(height: 18),
+          SupplierDueAlertsPanel(
+            initialSummary: supplierDueSummary,
+            onOpenSupplier: onOpenSupplier,
+            margin: const EdgeInsets.only(bottom: 18),
+          ),
           DashboardPanel(
             child: BusinessTrendChart(
               points: report.trend,
@@ -420,7 +432,9 @@ class AdminDashboard extends StatelessWidget {
 }
 
 class _ActionNeededPanel extends StatefulWidget {
-  const _ActionNeededPanel();
+  const _ActionNeededPanel({this.onOpenSuppliers});
+
+  final VoidCallback? onOpenSuppliers;
 
   @override
   State<_ActionNeededPanel> createState() => _ActionNeededPanelState();
@@ -459,7 +473,11 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
     final client = Supabase.instance.client;
     final today = BusinessDate.today();
     final expiryEnd = today.add(const Duration(days: 30));
-    final values = await Future.wait([
+    final supplierSummaryFuture = _safe(
+      () => fetchSupplierDueSummary(client: client, today: today),
+      SupplierDueSummary.empty,
+    );
+    final values = await Future.wait<int>([
       _safe(() async {
         final rows = await client
             .from('items')
@@ -485,25 +503,6 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               sum +
               (((row['total_amount'] as num?)?.toDouble() ?? 0) * 100).round(),
         );
-      }, 0),
-      _safe(() async {
-        final cutoff = today.subtract(const Duration(days: 2));
-        final rows = await client
-            .from('supplier_purchases')
-            .select('total_amount,payments:supplier_payments(amount)')
-            .lte('purchase_date', BusinessDate.iso(cutoff));
-        return rows.fold<int>(0, (sum, row) {
-          final paid = (row['payments'] as List? ?? const []).fold<double>(
-            0,
-            (total, payment) =>
-                total + ((payment as Map)['amount'] as num).toDouble(),
-          );
-          final due = ((row['total_amount'] as num).toDouble() - paid).clamp(
-            0,
-            double.infinity,
-          );
-          return sum + (due * 100).round();
-        });
       }, 0),
       _safe(() async {
         final row = await client.rpc('get_current_cashier_shift');
@@ -583,19 +582,22 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
         return rows.length;
       }, 0),
     ]);
+    final supplierSummary = await supplierSummaryFuture;
     return _ActionNeededData(
       lowStock: values[0],
       expiringSoon: values[1],
       unpaidCents: values[2],
-      supplierDueCents: values[3],
-      expectedCashCents: values[4],
-      wastageUnits: values[5],
-      stockCostCents: values[6],
-      stockRetailCents: values[7],
-      voidsToday: values[8],
-      pendingOrders: values[9],
-      discountTodayCents: values[10],
-      pendingTakeaways: values[11],
+      supplierDueCents: supplierSummary.totalDueCents,
+      supplierOverdueCount: supplierSummary.overdueCount,
+      supplierDueTodayCount: supplierSummary.dueTodayCount,
+      expectedCashCents: values[3],
+      wastageUnits: values[4],
+      stockCostCents: values[5],
+      stockRetailCents: values[6],
+      voidsToday: values[7],
+      pendingOrders: values[8],
+      discountTodayCents: values[9],
+      pendingTakeaways: values[10],
     );
   }
 
@@ -646,11 +648,20 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
         ),
         _ActionTile(
           Icons.storefront_outlined,
-          AppTheme.posGreen,
+          data.supplierOverdueCount > 0
+              ? Colors.redAccent
+              : data.supplierDueTodayCount > 0
+              ? Colors.orangeAccent
+              : data.supplierDueCents > 0
+              ? Colors.lightBlueAccent
+              : AppTheme.posGreen,
           'Supplier dues',
           data.supplierDueCents == 0
-              ? 'No overdue supplier dues'
-              : money(data.supplierDueCents),
+              ? 'No unpaid supplier dues'
+              : data.supplierOverdueCount > 0 || data.supplierDueTodayCount > 0
+              ? '${data.supplierOverdueCount} overdue · ${data.supplierDueTodayCount} due today · ${money(data.supplierDueCents)}'
+              : '${money(data.supplierDueCents)} upcoming (3d terms)',
+          onTap: widget.onOpenSuppliers,
         ),
         _ActionTile(
           Icons.point_of_sale_outlined,
@@ -714,6 +725,8 @@ class _ActionNeededData {
     required this.expiringSoon,
     required this.unpaidCents,
     required this.supplierDueCents,
+    required this.supplierOverdueCount,
+    required this.supplierDueTodayCount,
     required this.expectedCashCents,
     required this.wastageUnits,
     required this.stockCostCents,
@@ -727,6 +740,8 @@ class _ActionNeededData {
       expiringSoon,
       unpaidCents,
       supplierDueCents,
+      supplierOverdueCount,
+      supplierDueTodayCount,
       expectedCashCents,
       wastageUnits,
       stockCostCents,
@@ -738,40 +753,61 @@ class _ActionNeededData {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile(this.icon, this.color, this.title, this.value);
+  const _ActionTile(
+    this.icon,
+    this.color,
+    this.title,
+    this.value, {
+    this.onTap,
+  });
   final IconData icon;
   final Color color;
   final String title, value;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      children: [
-        Icon(icon, color: color),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 3),
-              Text(
-                value,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFB8C4BB), fontSize: 11),
-              ),
-            ],
+  Widget build(BuildContext context) {
+    final child = Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFB8C4BB),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+    if (onTap == null) return child;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: child,
+      ),
+    );
+  }
 }
 
 // Retained as a fallback component for older dashboard layouts.
@@ -880,79 +916,6 @@ class _LowStockAlertsPanelState extends State<_LowStockAlertsPanel> {
                   )
                   .toList(),
             ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-// ignore: unused_element
-class _SupplierPaymentReminderPanel extends StatelessWidget {
-  const _SupplierPaymentReminderPanel();
-
-  Future<List<Map<String, dynamic>>> _load() async {
-    final cutoff = DateTime.now().subtract(const Duration(days: 2));
-    final rows = await Supabase.instance.client
-        .from('supplier_purchases')
-        .select(
-          'purchase_number,purchase_date,total_amount,supplier:suppliers(name),payments:supplier_payments(amount)',
-        )
-        .lte(
-          'purchase_date',
-          '${cutoff.year}-${cutoff.month.toString().padLeft(2, '0')}-${cutoff.day.toString().padLeft(2, '0')}',
-        )
-        .order('purchase_date');
-    return rows
-        .map((row) {
-          final result = Map<String, dynamic>.from(row);
-          final paid = (row['payments'] as List? ?? const []).fold<double>(
-            0,
-            (sum, payment) =>
-                sum + ((payment as Map)['amount'] as num).toDouble(),
-          );
-          result['outstanding'] =
-              (row['total_amount'] as num).toDouble() - paid;
-          return result;
-        })
-        .where((row) {
-          return (row['outstanding'] as double) > 0.004;
-        })
-        .toList();
-  }
-
-  @override
-  Widget build(
-    BuildContext context,
-  ) => FutureBuilder<List<Map<String, dynamic>>>(
-    future: _load(),
-    builder: (context, snapshot) {
-      if (!snapshot.hasData || snapshot.data!.isEmpty) {
-        return const SizedBox.shrink();
-      }
-      final invoices = snapshot.data!;
-      return DashboardPanel(
-        color: Colors.lightBlueAccent.withValues(alpha: .08),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${invoices.length} supplier payment reminder${invoices.length == 1 ? '' : 's'}',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Outstanding supplier invoices received 3 or more days ago.',
-              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
-            ),
-            const SizedBox(height: 10),
-            for (final invoice in invoices.take(6))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text(
-                  '${((invoice['supplier'] as Map?)?['name']) ?? 'Supplier'} · Purchase #${invoice['purchase_number']} · ${invoice['purchase_date']}',
-                ),
-              ),
           ],
         ),
       );
