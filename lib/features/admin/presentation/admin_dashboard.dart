@@ -458,7 +458,11 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
         AppDataArea.shifts,
       },
       refresh: () {
-        if (mounted) setState(() => _data = _load());
+        if (mounted) {
+          setState(() {
+            _data = _load();
+          });
+        }
       },
       canRefresh: () => mounted,
       canPoll: () => mounted,
@@ -791,7 +795,10 @@ class _ActionTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 3),
                 Text(
                   value,

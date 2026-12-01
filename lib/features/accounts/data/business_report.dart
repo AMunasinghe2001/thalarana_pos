@@ -147,6 +147,9 @@ class BusinessReport {
           .map((e) => TrendPoint.fromJson(e as Map<String, dynamic>))
           .toList();
   final int sales, discount, income, expense, orderCount, entryCount;
+
+  /// Completed order totals already have discounts deducted.
+  int get grossSalesBeforeDiscount => sales + discount;
   int get net => sales + income - expense;
   int get averageBill => orderCount == 0 ? 0 : (sales / orderCount).round();
   final List<FinanceEntry> entries;

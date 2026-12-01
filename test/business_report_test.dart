@@ -83,6 +83,7 @@ void main() {
       final report = BusinessReport.fromJson(fixture());
       expect(report.net, 70000);
       expect(report.averageBill, 50000);
+      expect(report.grossSalesBeforeDiscount - report.discount, report.sales);
       expect(BusinessReport.fromJson(fixture(expense: 200000)).net, -90000);
     },
   );

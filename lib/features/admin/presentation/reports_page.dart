@@ -7,6 +7,7 @@ import 'reports/finance_report_page.dart';
 import 'reports/inventory_report_page.dart';
 import 'reports/sales_report_page.dart';
 import 'reports/supplier_report_page.dart';
+import 'reports/report_settings_page.dart';
 
 /// Reports landing page. Each report gets its own sub-page from here.
 class ReportsPage extends StatefulWidget {
@@ -67,6 +68,7 @@ class ReportsPageState extends State<ReportsPage> {
     'suppliers' => SupplierReportPage(key: _supplierKey),
     'cash_drawer' => CashDrawerReportPage(key: _cashDrawerKey),
     'grn' => GrnStockReportPage(key: _grnKey, subPage: true),
+    'settings' => const ReportSettingsPage(),
     _ => null,
   };
 
@@ -156,6 +158,13 @@ class ReportsPageState extends State<ReportsPage> {
             style: TextStyle(color: Color(0xFF99A69B)),
           ),
           const SizedBox(height: 24),
+          const ReportSettingsPage(embedded: true),
+          const SizedBox(height: 28),
+          const Text(
+            'Available reports',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 16,
             runSpacing: 16,

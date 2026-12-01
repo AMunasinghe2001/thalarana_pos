@@ -175,3 +175,56 @@ Read this file before project work and update it after each task that changes th
 - Added Admin Dashboard `Action needed` summary panel, `Item-wise` & `Category-wise` sales movement analysis, hourly `Today` chart (`6 AM–11 PM`), and `Supplier payment reminders` (`SupplierDueAlertsPanel` with 3-day payment terms, Overdue / Due today / X days left badges, net of payments, returns & applied credits, plus direct navigation to the supplier's purchase history).
 - Extended `AdminProfile` & `AdminProfilePage` (`supabase/admin_settings_extended.sql`) with configurable Alerts & Thresholds (`lowStockThreshold`, `expiryWarningDays`, `supplierCreditDays`), POS & Checkout defaults (`defaultOrderType`, `defaultPaymentMethod`, `askCashTender`, `autoPrintKot`), Daily Email Report content toggles (`sendSales`, `sendExpenses`, `sendInventory`), and custom 4-digit `adminPin` wired into `adminPinVerifier`.
 - Expanded Admin `ReportsPage` (`lib/features/admin/presentation/reports/`) and Admin sidebar sub-navigation into a full 6-report center with charts, `DataTable` views, KPI summaries, and PDF export: `Sales & Revenue Report`, `Income & Expenses (P&L)`, `Inventory & Stock Valuation`, `Supplier Dues & Purchases`, `Cashier Shifts & Drawer`, and `GRN Stock Report`.
+# Report presentation settings
+
+- Admin Reports now has a **Report Settings** sub-page (`settings`) alongside
+  Sales, P&L, Inventory, Supplier Dues, Cash Drawer and GRN reports.
+- `Report Settings` is also a first-class Reports sidebar entry, so selecting
+  it now shows `ADMIN · REPORT SETTINGS` and its own active navigation state
+  instead of incorrectly highlighting Sales & Revenue.
+- Apply `supabase/report_settings.sql` before using the settings page. It adds
+  central `admin_profile` preferences for charts, chart placement, logo
+  visibility, and custom header/footer text.
+- Report settings are intended as the single source of truth for full report
+  previews and exported PDFs; keep any new report sub-page aligned with these
+  options.
+- Every report export, including GRN, now opens a native **Save As** dialog;
+  it does not silently save to an application or Downloads folder. Cancelling
+  the dialog leaves no PDF file behind.
+- Report previews and PDF exports now load the same persisted presentation
+  settings: chart visibility/placement, bundled restaurant-logo visibility,
+  custom header title/subtitle, and footer note. Finance now uses the shared
+  report renderer as well, preventing the former preview/PDF mismatch and the
+  duplicated expense-category chart.
+- Reports landing now embeds the editable Report Settings panel above the six
+  report cards, while the existing settings sidebar route remains available.
+  The form and all previews/PDF exports use ReportPresentationSettings for
+  database field mapping; saving signals open previews to reload. Chart
+  placement labels now describe order in both views (before/after the table).
+  `flutter analyze` and the three focused report test files passed.
+- Sales report preview and PDF now share framed, aspect-preserving logo
+  presentation, KPI cards, and a highlighted total row for the displayed
+  top-eight items. Gross sales is derived as net sales plus recorded discounts;
+  net sales remains unchanged because the database already deducts discounts.
+  Item subtotals are explicitly labeled before bill discounts. The shared PDF
+  renderer places after-table charts in the same report flow as the preview.
+  GRN preview now includes the damaged and short columns already in its PDF.
+  `flutter analyze` and 10 focused report tests passed.
+- Report header logos (all standard reports and GRN) now use one cached crop of
+  the circular artwork within the portrait JPG, rather than shrinking the
+  entire photo into a square. Flutter and PDF share matching 54-unit circular
+  badges with white backgrounds, subtle borders, padding, and contain-fit
+  artwork; both obey `report_show_logo`. A focused test verifies the square
+  crop and off state. `flutter analyze` and 11 report tests passed.
+- Fixed a P&L report crash when income and expense entry counts differ:
+  `financeLedgerRows` now always emits four cells for both the preview table
+  and PDF table. Added a regression test for expense-heavy, income-heavy and
+  empty ledgers. Fixed three `setState` callbacks that inadvertently returned
+  Futures during dashboard alerts, supplier dues auto-refresh, or report
+  settings reload. `flutter analyze` and 10 focused tests passed.
+- P&L report now appends two shared table footer rows in the preview and PDF:
+  full-period total income versus total expenses, followed by signed net
+  Profit/Surplus or Loss/Deficit with green/red highlighting. Voided ledger
+  entries are excluded from displayed rows, matching period aggregates.
+  Regression tests cover positive and negative net values. `flutter analyze`
+  and 13 focused report tests passed.

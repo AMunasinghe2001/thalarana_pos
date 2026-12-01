@@ -16,8 +16,56 @@ class FinanceReportPage extends StatefulWidget {
   State<FinanceReportPage> createState() => FinanceReportPageState();
 }
 
-class _IncomeExpensePaperPreview extends StatelessWidget {
-  const _IncomeExpensePaperPreview({required this.report, required this.range});
+/// Each ledger row always has the four cells expected by the report table.
+List<List<String>> financeLedgerRows(BusinessReport report) {
+  final incomeRows = <List<String>>[
+    ['POS sales', money(report.sales)],
+    for (final entry in report.entries.where(
+      (entry) => entry.type == 'income' && !entry.voided,
+    ))
+      [entry.category, money(entry.amountCents)],
+  ];
+  final expenseRows = <List<String>>[
+    for (final entry in report.entries.where(
+      (entry) => entry.type == 'expense' && !entry.voided,
+    ))
+      [entry.category, money(entry.amountCents)],
+  ];
+  return List.generate(
+    incomeRows.length > expenseRows.length
+        ? incomeRows.length
+        : expenseRows.length,
+    (index) => [
+      ...(index < incomeRows.length ? incomeRows[index] : const ['', '']),
+      ...(index < expenseRows.length ? expenseRows[index] : const ['', '']),
+    ],
+  );
+}
+
+List<String> financeLedgerTotals(BusinessReport report) => [
+  'Total income (period)',
+  money(report.sales + report.income),
+  'Total expenses (period)',
+  money(report.expense),
+];
+
+List<String> financeLedgerBalance(BusinessReport report) => [
+  report.net < 0
+      ? 'Loss / Deficit (period)'
+      : report.net == 0
+      ? 'Balanced (period)'
+      : 'Profit / Surplus (period)',
+  money(report.net),
+  '',
+  '',
+];
+
+class IncomeExpensePaperPreview extends StatelessWidget {
+  const IncomeExpensePaperPreview({
+    super.key,
+    required this.report,
+    required this.range,
+  });
   final BusinessReport report;
   final ReportRange range;
 
@@ -267,28 +315,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
     final report = _report;
     if (report == null) return;
     final totalIncome = report.sales + report.income;
-    final incomeRows = <List<String>>[
-      ['POS sales', money(report.sales)],
-      for (final entry in report.entries.where(
-        (entry) => entry.type == 'income',
-      ))
-        [entry.category, money(entry.amountCents)],
-    ];
-    final expenseRows = [
-      for (final entry in report.entries.where(
-        (entry) => entry.type == 'expense',
-      ))
-        [entry.category, money(entry.amountCents)],
-    ];
-    final ledgerRows = List.generate(
-      incomeRows.length > expenseRows.length
-          ? incomeRows.length
-          : expenseRows.length,
-      (index) => [
-        if (index < incomeRows.length) ...incomeRows[index] else '',
-        if (index < expenseRows.length) ...expenseRows[index] else '',
-      ],
-    );
+    final ledgerRows = financeLedgerRows(report);
     final path = await exportReportPdf(
       filePrefix: 'finance_report',
       title: 'Income & Expenses (P&L) Report',
@@ -309,9 +336,13 @@ class FinanceReportPageState extends State<FinanceReportPage> {
         'Amount',
       ],
       tableRows: ledgerRows,
+      totalRow: financeLedgerTotals(report),
+      balanceRow: financeLedgerBalance(report),
+      balanceIsLoss: report.net < 0,
       chartTitle: 'Expenses by Category',
       chartItems: _expenseChartItems(report),
     );
+    if (path == null) return;
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
@@ -321,7 +352,6 @@ class FinanceReportPageState extends State<FinanceReportPage> {
   @override
   Widget build(BuildContext context) {
     final report = _report;
-    final totalIncome = report == null ? 0 : report.sales + report.income;
     final maxExpense = report == null || report.expenses.isEmpty
         ? 1
         : report.expenses
@@ -370,7 +400,31 @@ class FinanceReportPageState extends State<FinanceReportPage> {
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
           else if (report != null && _pdfPreview)
-            _IncomeExpensePaperPreview(report: report, range: _range)
+            ReportPaperPreview(
+              reportTitle: 'Income & Expenses (P&L) Report',
+              subtitle:
+                  'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
+              kpis: [
+                ('Sales Income', money(report.sales)),
+                ('Other Income', money(report.income)),
+                ('Total Income', money(report.sales + report.income)),
+                ('Total Expenses', money(report.expense)),
+                (report.net >= 0 ? 'Profit' : 'Loss', money(report.net.abs())),
+              ],
+              columns: const [
+                'Income details',
+                'Amount',
+                'Expense details',
+                'Amount',
+              ],
+              rows: financeLedgerRows(report),
+              totalRow: financeLedgerTotals(report),
+              balanceRow: financeLedgerBalance(report),
+              balanceIsLoss: report.net < 0,
+              chartTitle: 'Expenses by Category',
+              chartItems: _expenseChartItems(report),
+              chartSections: _financeChartSections(report),
+            )
           else if (report != null) ...[
             Wrap(
               spacing: 12,
@@ -496,10 +550,6 @@ class FinanceReportPageState extends State<FinanceReportPage> {
             color: report.net >= 0 ? AppTheme.posGreen : Colors.redAccent,
           ),
         ],
-      ),
-      ReportChartSection(
-        title: 'Expenses by Category',
-        items: _expenseChartItems(report),
       ),
     ];
   }

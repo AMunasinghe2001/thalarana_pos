@@ -102,6 +102,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
       chartTitle: 'Top Stock Value Items (Retail)',
       chartItems: _stockValueChartItems(),
     );
+    if (path == null) return;
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,

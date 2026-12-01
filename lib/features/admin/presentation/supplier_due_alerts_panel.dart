@@ -226,7 +226,9 @@ Future<SupplierDueSummary> fetchSupplierDueSummary({
   );
 }
 
-Future<List<dynamic>> _safeQuery(Future<List<dynamic>> Function() action) async {
+Future<List<dynamic>> _safeQuery(
+  Future<List<dynamic>> Function() action,
+) async {
   try {
     return await action();
   } catch (_) {
@@ -267,7 +269,11 @@ class _SupplierDueAlertsPanelState extends State<SupplierDueAlertsPanel> {
       _refresh = AppAutoRefresh(
         areas: {AppDataArea.suppliers, AppDataArea.accounts},
         refresh: () {
-          if (mounted) setState(() => _future = _load());
+          if (mounted) {
+            setState(() {
+              _future = _load();
+            });
+          }
         },
         canRefresh: () => mounted,
         canPoll: () => mounted,
@@ -419,8 +425,7 @@ class _SupplierDueAlertsPanelState extends State<SupplierDueAlertsPanel> {
                 alert: alert,
                 accent: _accentFor(alert),
                 icon: _iconFor(alert),
-                onTap:
-                    widget.onOpenSupplier == null || alert.supplierId.isEmpty
+                onTap: widget.onOpenSupplier == null || alert.supplierId.isEmpty
                     ? null
                     : () => widget.onOpenSupplier!(
                         alert.supplierId,

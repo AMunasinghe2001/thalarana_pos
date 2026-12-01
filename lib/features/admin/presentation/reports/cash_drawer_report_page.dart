@@ -117,6 +117,7 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
           ],
       ],
     );
+    if (path == null) return;
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,

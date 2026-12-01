@@ -289,8 +289,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Receipt design'
       : _reports
       ? (_reportsSection != null
-          ? label == _reportLabel(_reportsSection!)
-          : label == 'Reports')
+            ? label == _reportLabel(_reportsSection!)
+            : label == 'Reports')
       : _profile
       ? label == 'Business Profile & Reports'
       : _dailyReport
@@ -302,19 +302,24 @@ class _AdminHomePageState extends State<AdminHomePage> {
 
   static const _reportSubItems = [
     ('sales', 'Sales & Revenue', Icons.trending_up_rounded),
-    ('finance', 'Income & Expenses (P&L)', Icons.account_balance_wallet_outlined),
+    (
+      'finance',
+      'Income & Expenses (P&L)',
+      Icons.account_balance_wallet_outlined,
+    ),
     ('inventory', 'Inventory & Valuation', Icons.inventory_2_outlined),
     ('suppliers', 'Supplier Dues', Icons.storefront_outlined),
     ('cash_drawer', 'Cashier Shifts', Icons.point_of_sale_outlined),
     ('grn', 'GRN Stock Report', Icons.receipt_long_outlined),
+    ('settings', 'Report Settings', Icons.tune_rounded),
   ];
 
-  String _reportLabel(String key) =>
-      _reportSubItems.firstWhere((e) => e.$1 == key, orElse: () => _reportSubItems.first).$2;
+  String _reportLabel(String key) => _reportSubItems
+      .firstWhere((e) => e.$1 == key, orElse: () => _reportSubItems.first)
+      .$2;
 
   bool _isSubItem(String label) =>
-      label == 'Manage categories' ||
-      _reportSubItems.any((e) => e.$2 == label);
+      label == 'Manage categories' || _reportSubItems.any((e) => e.$2 == label);
 
   Widget _navigation({required bool compact}) {
     final entries = [
@@ -348,10 +353,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 alignment: Alignment.centerLeft,
-                minimumSize: Size(
-                  _isSubItem(entry.$1) ? 42 : 48,
-                  48,
-                ),
+                minimumSize: Size(_isSubItem(entry.$1) ? 42 : 48, 48),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 14,
@@ -634,8 +636,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           ? 'ADMIN · RECEIPT DESIGN'
                           : _reports
                           ? (_reportsSection != null
-                              ? 'ADMIN · ${_reportLabel(_reportsSection!).toUpperCase()}'
-                              : 'ADMIN REPORTS')
+                                ? 'ADMIN · ${_reportLabel(_reportsSection!).toUpperCase()}'
+                                : 'ADMIN REPORTS')
                           : _suppliers
                           ? 'ADMIN · SUPPLIERS'
                           : _inventory

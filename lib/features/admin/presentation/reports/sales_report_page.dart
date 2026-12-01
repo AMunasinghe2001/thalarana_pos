@@ -31,6 +31,25 @@ class SalesReportPageState extends State<SalesReportPage> {
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
 
+  List<List<String>> get _itemRows => [
+    for (final p in _topProducts)
+      [p.name, '${p.quantity}', money(p.amountCents)],
+  ];
+
+  List<String> get _itemTotal => [
+    'Shown items total',
+    '${_topProducts.fold<int>(0, (sum, p) => sum + p.quantity)}',
+    money(_topProducts.fold<int>(0, (sum, p) => sum + p.amountCents)),
+  ];
+
+  List<(String, String)> _summary(BusinessReport report) => [
+    ('Gross sales before discounts', money(report.grossSalesBeforeDiscount)),
+    ('Discounts deducted', '-${money(report.discount)}'),
+    ('Net sales after discounts', money(report.sales)),
+    ('Completed orders', '${report.orderCount}'),
+    ('Avg net order value', money(report.averageBill)),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -65,28 +84,23 @@ class SalesReportPageState extends State<SalesReportPage> {
   Future<void> _exportPdf() async {
     final report = _report;
     if (report == null) return;
-    final avgOrder = report.orderCount == 0
-        ? 0
-        : (report.sales / report.orderCount).round();
     final path = await exportReportPdf(
       filePrefix: 'sales_report',
       title: 'Sales & Revenue Report',
       subtitle:
           'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
-      kpis: [
-        ('Net Sales', money(report.sales)),
-        ('Completed Orders', '${report.orderCount}'),
-        ('Discounts', money(report.discount)),
-        ('Avg Order Value', money(avgOrder)),
+      kpis: _summary(report),
+      tableHeaders: const [
+        'Item (top 8)',
+        'Qty Sold',
+        'Line subtotal before bill discounts',
       ],
-      tableHeaders: const ['Item', 'Qty Sold', 'Revenue'],
-      tableRows: [
-        for (final p in _topProducts)
-          [p.name, '${p.quantity}', money(p.amountCents)],
-      ],
+      tableRows: _itemRows,
+      totalRow: _topProducts.isEmpty ? null : _itemTotal,
       chartTitle: 'Sales by Payment Method',
       chartItems: _paymentChartItems(report),
     );
+    if (path == null) return;
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
@@ -156,17 +170,14 @@ class SalesReportPageState extends State<SalesReportPage> {
               reportTitle: 'Sales & Revenue Report',
               subtitle:
                   'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
-              kpis: [
-                ('Net Sales', money(report.sales)),
-                ('Completed Orders', '${report.orderCount}'),
-                ('Discounts', money(report.discount)),
-                ('Avg Order Value', money(avgOrder)),
+              kpis: _summary(report),
+              columns: const [
+                'Item (top 8)',
+                'Qty Sold',
+                'Line subtotal before bill discounts',
               ],
-              columns: const ['Item', 'Qty Sold', 'Revenue'],
-              rows: [
-                for (final p in _topProducts)
-                  [p.name, '${p.quantity}', money(p.amountCents)],
-              ],
+              rows: _itemRows,
+              totalRow: _topProducts.isEmpty ? null : _itemTotal,
               chartTitle: 'Sales by Payment Method',
               chartItems: _paymentChartItems(report),
             )

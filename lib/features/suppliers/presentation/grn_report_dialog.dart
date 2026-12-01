@@ -1,13 +1,13 @@
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../admin/presentation/reports/report_widgets.dart';
 import '../data/grn_repository.dart';
 
 /// Full-page GRN sub-report within the Admin Reports workspace.
@@ -76,14 +76,37 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
   }
 
   Future<Uint8List> _pdf(Map<String, dynamic> grn) async {
+    final settings = await ReportPresentationSettings.load();
+    final logo = await reportPdfLogo(settings.showLogo);
     final doc = pw.Document();
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (_) => [
-          pw.Text(
-            'THALARANA RESTAURANT',
-            style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+          pw.Row(
+            children: [
+              if (logo != null) ...[
+                reportPdfLogoBadge(logo),
+                pw.SizedBox(width: 12),
+              ],
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    settings.displayTitle,
+                    style: pw.TextStyle(
+                      fontSize: 20,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  if (settings.headerSubtitle.trim().isNotEmpty)
+                    pw.Text(
+                      settings.headerSubtitle,
+                      style: const pw.TextStyle(fontSize: 10),
+                    ),
+                ],
+              ),
+            ],
           ),
           pw.Text(
             'GOODS RECEIVED NOTE / STOCK IN',
@@ -140,6 +163,14 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                 ? grn['quality_note'].toString()
                 : 'No note recorded.',
           ),
+          if (settings.footerNote.trim().isNotEmpty) ...[
+            pw.SizedBox(height: 14),
+            pw.Divider(),
+            pw.Text(
+              settings.footerNote,
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+          ],
         ],
       ),
     );
@@ -147,21 +178,35 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
   }
 
   Future<void> _export(Map<String, dynamic> grn) async {
-    final folder =
-        await getDownloadsDirectory() ??
-        await getApplicationDocumentsDirectory();
-    final file = File(
-      '${folder.path}${Platform.pathSeparator}GRN-${grn['grn_number']}.pdf',
+    final path = await FilePicker.saveFile(
+      dialogTitle: 'Save GRN PDF',
+      fileName: 'GRN-${grn['grn_number']}.pdf',
+      bytes: await _pdf(grn),
+      mimeType: 'application/pdf',
     );
-    await file.writeAsBytes(await _pdf(grn), flush: true);
-    if (mounted) {
+    if (mounted && path != null) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('PDF saved to ${file.path}')));
+      ).showSnackBar(SnackBar(content: Text('PDF saved to $path')));
     }
   }
 
-  Widget _preview(Map<String, dynamic> grn) => Container(
+  Widget _preview(Map<String, dynamic> grn) => ValueListenableBuilder<int>(
+    valueListenable: ReportPresentationSettings.revision,
+    builder: (context, version, child) =>
+        FutureBuilder<ReportPresentationSettings>(
+          future: ReportPresentationSettings.load(),
+          builder: (context, snapshot) => _previewContent(
+            grn,
+            snapshot.data ?? const ReportPresentationSettings(),
+          ),
+        ),
+  );
+
+  Widget _previewContent(
+    Map<String, dynamic> grn,
+    ReportPresentationSettings settings,
+  ) => Container(
     padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
       color: Colors.white,
@@ -172,9 +217,33 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'THALARANA RESTAURANT',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          Row(
+            children: [
+              if (settings.showLogo) ...[
+                const ReportHeaderLogo(),
+                const SizedBox(width: 12),
+              ],
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    settings.displayTitle,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (settings.headerSubtitle.trim().isNotEmpty)
+                    Text(
+                      settings.headerSubtitle,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.black54,
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
           const Text(
             'GOODS RECEIVED NOTE / STOCK IN',
@@ -204,6 +273,8 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                   _Cell('Item', bold: true),
                   _Cell('Received', bold: true),
                   _Cell('Accepted', bold: true),
+                  _Cell('Damaged', bold: true),
+                  _Cell('Short', bold: true),
                   _Cell('Batch', bold: true),
                   _Cell('Expiry', bold: true),
                   _Cell('Status', bold: true),
@@ -216,6 +287,8 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                     _Cell(item?['description']?.toString() ?? '-'),
                     _Cell('${line['received_quantity'] ?? 0}'),
                     _Cell('${line['accepted_quantity'] ?? 0}'),
+                    _Cell('${line['damaged_quantity'] ?? 0}'),
+                    _Cell('${line['short_quantity'] ?? 0}'),
                     _Cell(
                       line['batch_number']?.toString().isEmpty ?? true
                           ? '-'
@@ -238,6 +311,13 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                 ? grn['quality_note'].toString()
                 : 'No note recorded.',
           ),
+          if (settings.footerNote.trim().isNotEmpty) ...[
+            const Divider(height: 28, color: Color(0xFF17211B)),
+            Text(
+              settings.footerNote,
+              style: const TextStyle(fontSize: 10, color: Colors.black54),
+            ),
+          ],
         ],
       ),
     ),

@@ -96,6 +96,7 @@ class SupplierReportPageState extends State<SupplierReportPage> {
       chartTitle: 'Outstanding Dues by Supplier',
       chartItems: _supplierChartItems(),
     );
+    if (path == null) return;
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
