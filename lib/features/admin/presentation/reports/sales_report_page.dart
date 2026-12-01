@@ -26,6 +26,7 @@ class SalesReportPageState extends State<SalesReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
+  bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
@@ -119,6 +120,11 @@ class SalesReportPageState extends State<SalesReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
+              ReportViewToggle(
+                pdfPreview: _pdfPreview,
+                onChanged: (v) => setState(() => _pdfPreview = v),
+              ),
+              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: report == null ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -148,6 +154,23 @@ class SalesReportPageState extends State<SalesReportPage> {
             )
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
+          else if (report != null && _pdfPreview)
+            ReportPaperPreview(
+              reportTitle: 'Sales & Revenue Report',
+              subtitle:
+                  'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
+              kpis: [
+                ('Net Sales', money(report.sales)),
+                ('Completed Orders', '${report.orderCount}'),
+                ('Discounts', money(report.discount)),
+                ('Avg Order Value', money(avgOrder)),
+              ],
+              columns: const ['Item', 'Qty Sold', 'Revenue'],
+              rows: [
+                for (final p in _topProducts)
+                  [p.name, '${p.quantity}', money(p.amountCents)],
+              ],
+            )
           else if (report != null) ...[
             Wrap(
               spacing: 12,

@@ -14,6 +14,7 @@ class InventoryReportPage extends StatefulWidget {
 
 class InventoryReportPageState extends State<InventoryReportPage> {
   bool _loading = true;
+  bool _pdfPreview = true;
   String? _error;
   int _lowStockThreshold = 5;
   List<Map<String, dynamic>> _rows = const [];
@@ -131,6 +132,11 @@ class InventoryReportPageState extends State<InventoryReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
+              ReportViewToggle(
+                pdfPreview: _pdfPreview,
+                onChanged: (v) => setState(() => _pdfPreview = v),
+              ),
+              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: _rows.isEmpty ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -148,6 +154,34 @@ class InventoryReportPageState extends State<InventoryReportPage> {
             )
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
+          else if (_pdfPreview)
+            ReportPaperPreview(
+              reportTitle: 'Inventory & Stock Valuation Report',
+              subtitle: 'Generated on ${BusinessDate.iso(BusinessDate.today())}',
+              kpis: [
+                ('Tracked Items', '${_rows.length}'),
+                ('Low / Sold Out', '$lowCount'),
+                ('Total Cost Value', money(totalCost)),
+                ('Total Retail Value', money(totalRetail)),
+              ],
+              columns: const [
+                'Item',
+                'Stock Qty',
+                'Cost Value',
+                'Retail Value',
+                'Status',
+              ],
+              rows: [
+                for (final r in _rows)
+                  [
+                    r['name']?.toString() ?? '-',
+                    '${(r['stock_quantity'] as num?)?.toInt() ?? 0}',
+                    money(_cents(r['cost_value'])),
+                    money(_cents(r['retail_value'])),
+                    _status((r['stock_quantity'] as num?)?.toInt() ?? 0),
+                  ],
+              ],
+            )
           else ...[
             Wrap(
               spacing: 12,

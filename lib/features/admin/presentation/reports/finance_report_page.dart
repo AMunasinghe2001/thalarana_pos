@@ -26,6 +26,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
+  bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
 
@@ -109,6 +110,11 @@ class FinanceReportPageState extends State<FinanceReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
+              ReportViewToggle(
+                pdfPreview: _pdfPreview,
+                onChanged: (v) => setState(() => _pdfPreview = v),
+              ),
+              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: report == null ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -138,6 +144,29 @@ class FinanceReportPageState extends State<FinanceReportPage> {
             )
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
+          else if (report != null && _pdfPreview)
+            ReportPaperPreview(
+              reportTitle: 'Income & Expenses (P&L) Report',
+              subtitle:
+                  'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
+              kpis: [
+                ('Net Sales', money(report.sales)),
+                ('Other Income', money(report.income)),
+                ('Expenses', money(report.expense)),
+                ('Net Balance', money(report.net)),
+              ],
+              columns: const ['Date', 'Type', 'Category', 'Note', 'Amount'],
+              rows: [
+                for (final entry in report.entries)
+                  [
+                    BusinessDate.iso(entry.date),
+                    entry.type.toUpperCase(),
+                    entry.category,
+                    entry.note.isEmpty ? '-' : entry.note,
+                    money(entry.amountCents),
+                  ],
+              ],
+            )
           else if (report != null) ...[
             Wrap(
               spacing: 12,

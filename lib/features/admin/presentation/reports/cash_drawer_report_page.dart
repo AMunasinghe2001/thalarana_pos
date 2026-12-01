@@ -20,6 +20,7 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
+  bool _pdfPreview = true;
   String? _error;
   List<Map<String, dynamic>> _shifts = const [];
 
@@ -151,6 +152,11 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
+              ReportViewToggle(
+                pdfPreview: _pdfPreview,
+                onChanged: (v) => setState(() => _pdfPreview = v),
+              ),
+              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: _shifts.isEmpty ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -180,6 +186,44 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
             )
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
+          else if (_pdfPreview)
+            ReportPaperPreview(
+              reportTitle: 'Cashier Shifts & Drawer Report',
+              subtitle:
+                  'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
+              kpis: [
+                ('Total Shifts', '${_shifts.length}'),
+                ('Expected Cash', money(totalExpected)),
+                ('Actual Cash', money(totalActual)),
+                ('Net Variance', money(variance)),
+              ],
+              columns: const [
+                'Opened',
+                'Closed',
+                'Opening Float',
+                'Expected Cash',
+                'Actual Cash',
+                'Variance',
+              ],
+              rows: [
+                for (final s in _shifts)
+                  [
+                    _fmtDate(s['opened_at']),
+                    _fmtDate(s['closed_at']),
+                    money(_cents(s['opening_cash_cents'])),
+                    money(_cents(s['expected_cash_cents'])),
+                    s['actual_cash_cents'] == null
+                        ? 'Open'
+                        : money(_cents(s['actual_cash_cents'])),
+                    s['actual_cash_cents'] == null
+                        ? '-'
+                        : money(
+                            _cents(s['actual_cash_cents']) -
+                                _cents(s['expected_cash_cents']),
+                          ),
+                  ],
+              ],
+            )
           else ...[
             Wrap(
               spacing: 12,

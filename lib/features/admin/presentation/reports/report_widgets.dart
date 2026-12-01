@@ -215,6 +215,170 @@ class ReportTableCard extends StatelessWidget {
   );
 }
 
+class ReportViewToggle extends StatelessWidget {
+  const ReportViewToggle({
+    super.key,
+    required this.pdfPreview,
+    required this.onChanged,
+  });
+
+  final bool pdfPreview;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<bool>(
+    showSelectedIcon: false,
+    segments: const [
+      ButtonSegment(
+        value: true,
+        icon: Icon(Icons.description_outlined, size: 16),
+        label: Text('PDF Preview'),
+      ),
+      ButtonSegment(
+        value: false,
+        icon: Icon(Icons.bar_chart_rounded, size: 16),
+        label: Text('Charts'),
+      ),
+    ],
+    selected: {pdfPreview},
+    onSelectionChanged: (set) => onChanged(set.first),
+  );
+}
+
+class ReportPaperPreview extends StatelessWidget {
+  const ReportPaperPreview({
+    super.key,
+    required this.reportTitle,
+    required this.subtitle,
+    required this.kpis,
+    required this.columns,
+    required this.rows,
+    this.emptyText = 'No records found for this period.',
+  });
+
+  final String reportTitle;
+  final String subtitle;
+  final List<(String, String)> kpis;
+  final List<String> columns;
+  final List<List<String>> rows;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(24),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: DefaultTextStyle(
+      style: const TextStyle(color: Colors.black87, fontSize: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'THALARANA RESTAURANT',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            reportTitle.toUpperCase(),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Colors.black54,
+            ),
+          ),
+          const Divider(color: Colors.black54, thickness: 1, height: 22),
+          Text(
+            subtitle,
+            style: const TextStyle(fontSize: 11, color: Colors.black54),
+          ),
+          if (kpis.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 20,
+              runSpacing: 8,
+              children: [
+                for (final kpi in kpis)
+                  RichText(
+                    text: TextSpan(
+                      style: const TextStyle(
+                        color: Colors.black87,
+                        fontSize: 12,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: '${kpi.$1}: ',
+                          style: const TextStyle(color: Colors.black54),
+                        ),
+                        TextSpan(
+                          text: kpi.$2,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                emptyText,
+                style: const TextStyle(color: Colors.black54),
+              ),
+            )
+          else
+            Table(
+              border: TableBorder.all(color: Colors.black26),
+              children: [
+                TableRow(
+                  decoration: const BoxDecoration(color: Color(0xFFEEEEEE)),
+                  children: [
+                    for (final col in columns)
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(
+                          col,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                for (final row in rows)
+                  TableRow(
+                    children: [
+                      for (final cell in row)
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            cell,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<String> exportReportPdf({
   required String filePrefix,
   required String title,
