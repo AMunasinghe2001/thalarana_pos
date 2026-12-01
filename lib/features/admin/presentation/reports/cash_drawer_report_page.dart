@@ -20,7 +20,7 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
-  bool _pdfPreview = true;
+  final bool _pdfPreview = true;
   String? _error;
   List<Map<String, dynamic>> _shifts = const [];
 
@@ -152,11 +152,6 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
-              ReportViewToggle(
-                pdfPreview: _pdfPreview,
-                onChanged: (v) => setState(() => _pdfPreview = v),
-              ),
-              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: _shifts.isEmpty ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),

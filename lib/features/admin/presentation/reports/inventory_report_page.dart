@@ -14,7 +14,7 @@ class InventoryReportPage extends StatefulWidget {
 
 class InventoryReportPageState extends State<InventoryReportPage> {
   bool _loading = true;
-  bool _pdfPreview = true;
+  final bool _pdfPreview = true;
   String? _error;
   int _lowStockThreshold = 5;
   List<Map<String, dynamic>> _rows = const [];
@@ -60,16 +60,17 @@ class InventoryReportPageState extends State<InventoryReportPage> {
   }
 
   Future<void> _exportPdf() async {
-    final totalCost = _rows.fold<int>(
-      0,
-      (s, r) => s + _cents(r['cost_value']),
-    );
+    final totalCost = _rows.fold<int>(0, (s, r) => s + _cents(r['cost_value']));
     final totalRetail = _rows.fold<int>(
       0,
       (s, r) => s + _cents(r['retail_value']),
     );
     final lowCount = _rows
-        .where((r) => ((r['stock_quantity'] as num?)?.toInt() ?? 0) <= _lowStockThreshold)
+        .where(
+          (r) =>
+              ((r['stock_quantity'] as num?)?.toInt() ?? 0) <=
+              _lowStockThreshold,
+        )
         .length;
     final path = await exportReportPdf(
       filePrefix: 'inventory_valuation_report',
@@ -81,7 +82,13 @@ class InventoryReportPageState extends State<InventoryReportPage> {
         ('Total Cost Value', money(totalCost)),
         ('Total Retail Value', money(totalRetail)),
       ],
-      tableHeaders: const ['Item', 'Stock', 'Cost Value', 'Retail Value', 'Status'],
+      tableHeaders: const [
+        'Item',
+        'Stock',
+        'Cost Value',
+        'Retail Value',
+        'Status',
+      ],
       tableRows: [
         for (final r in _rows)
           [
@@ -92,6 +99,8 @@ class InventoryReportPageState extends State<InventoryReportPage> {
             _status((r['stock_quantity'] as num?)?.toInt() ?? 0),
           ],
       ],
+      chartTitle: 'Top Stock Value Items (Retail)',
+      chartItems: _stockValueChartItems(),
     );
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -101,20 +110,24 @@ class InventoryReportPageState extends State<InventoryReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final totalCost = _rows.fold<int>(
-      0,
-      (s, r) => s + _cents(r['cost_value']),
-    );
+    final totalCost = _rows.fold<int>(0, (s, r) => s + _cents(r['cost_value']));
     final totalRetail = _rows.fold<int>(
       0,
       (s, r) => s + _cents(r['retail_value']),
     );
     final lowCount = _rows
-        .where((r) => ((r['stock_quantity'] as num?)?.toInt() ?? 0) <= _lowStockThreshold)
+        .where(
+          (r) =>
+              ((r['stock_quantity'] as num?)?.toInt() ?? 0) <=
+              _lowStockThreshold,
+        )
         .length;
 
     final sortedByRetail = [..._rows]
-      ..sort((a, b) => _cents(b['retail_value']).compareTo(_cents(a['retail_value'])));
+      ..sort(
+        (a, b) =>
+            _cents(b['retail_value']).compareTo(_cents(a['retail_value'])),
+      );
     final topItems = sortedByRetail.take(6).toList(growable: false);
     final maxRetail = topItems.isEmpty
         ? 1
@@ -132,11 +145,6 @@ class InventoryReportPageState extends State<InventoryReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
-              ReportViewToggle(
-                pdfPreview: _pdfPreview,
-                onChanged: (v) => setState(() => _pdfPreview = v),
-              ),
-              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: _rows.isEmpty ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -157,7 +165,8 @@ class InventoryReportPageState extends State<InventoryReportPage> {
           else if (_pdfPreview)
             ReportPaperPreview(
               reportTitle: 'Inventory & Stock Valuation Report',
-              subtitle: 'Generated on ${BusinessDate.iso(BusinessDate.today())}',
+              subtitle:
+                  'Generated on ${BusinessDate.iso(BusinessDate.today())}',
               kpis: [
                 ('Tracked Items', '${_rows.length}'),
                 ('Low / Sold Out', '$lowCount'),
@@ -181,6 +190,18 @@ class InventoryReportPageState extends State<InventoryReportPage> {
                     _status((r['stock_quantity'] as num?)?.toInt() ?? 0),
                   ],
               ],
+              chartTitle: 'Top Stock Value Items (Retail)',
+              chartItems: [
+                for (final r in topItems)
+                  ReportBarItem(
+                    label:
+                        '${r['name']} (${(r['stock_quantity'] as num?)?.toInt() ?? 0})',
+                    valueLabel: money(_cents(r['retail_value'])),
+                    fraction: maxRetail == 0
+                        ? 0
+                        : _cents(r['retail_value']) / maxRetail,
+                  ),
+              ],
             )
           else ...[
             Wrap(
@@ -196,7 +217,9 @@ class InventoryReportPageState extends State<InventoryReportPage> {
                   label: 'Low / Sold Out (≤ $_lowStockThreshold)',
                   value: '$lowCount',
                   icon: Icons.warning_amber_rounded,
-                  color: lowCount > 0 ? Colors.orangeAccent : Colors.lightBlueAccent,
+                  color: lowCount > 0
+                      ? Colors.orangeAccent
+                      : Colors.lightBlueAccent,
                 ),
                 ReportKpiCard(
                   label: 'Total Cost Value',
@@ -214,11 +237,13 @@ class InventoryReportPageState extends State<InventoryReportPage> {
             const SizedBox(height: 18),
             ReportBarChartCard(
               title: 'Top Stock Value Items (Retail)',
-              subtitle: 'Highest retail stock valuation items currently in inventory',
+              subtitle:
+                  'Highest retail stock valuation items currently in inventory',
               items: [
                 for (final r in topItems)
                   ReportBarItem(
-                    label: '${r['name']} (${(r['stock_quantity'] as num?)?.toInt() ?? 0})',
+                    label:
+                        '${r['name']} (${(r['stock_quantity'] as num?)?.toInt() ?? 0})',
                     valueLabel: money(_cents(r['retail_value'])),
                     fraction: maxRetail == 0
                         ? 0
@@ -251,5 +276,24 @@ class InventoryReportPageState extends State<InventoryReportPage> {
         ],
       ),
     );
+  }
+
+  List<ReportBarItem> _stockValueChartItems() {
+    final values = [..._rows]
+      ..sort(
+        (a, b) =>
+            _cents(b['retail_value']).compareTo(_cents(a['retail_value'])),
+      );
+    final top = values.take(6).toList();
+    final maximum = top.isEmpty ? 1 : _cents(top.first['retail_value']);
+    return [
+      for (final row in top)
+        ReportBarItem(
+          label:
+              '${row['name']} (${(row['stock_quantity'] as num?)?.toInt() ?? 0})',
+          valueLabel: money(_cents(row['retail_value'])),
+          fraction: _cents(row['retail_value']) / maximum,
+        ),
+    ];
   }
 }

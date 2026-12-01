@@ -26,7 +26,7 @@ class SalesReportPageState extends State<SalesReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
-  bool _pdfPreview = true;
+  final bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
@@ -84,6 +84,8 @@ class SalesReportPageState extends State<SalesReportPage> {
         for (final p in _topProducts)
           [p.name, '${p.quantity}', money(p.amountCents)],
       ],
+      chartTitle: 'Sales by Payment Method',
+      chartItems: _paymentChartItems(report),
     );
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -120,11 +122,6 @@ class SalesReportPageState extends State<SalesReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
-              ReportViewToggle(
-                pdfPreview: _pdfPreview,
-                onChanged: (v) => setState(() => _pdfPreview = v),
-              ),
-              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: report == null ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -170,6 +167,8 @@ class SalesReportPageState extends State<SalesReportPage> {
                 for (final p in _topProducts)
                   [p.name, '${p.quantity}', money(p.amountCents)],
               ],
+              chartTitle: 'Sales by Payment Method',
+              chartItems: _paymentChartItems(report),
             )
           else if (report != null) ...[
             Wrap(
@@ -278,5 +277,21 @@ class SalesReportPageState extends State<SalesReportPage> {
         ],
       ),
     );
+  }
+
+  List<ReportBarItem> _paymentChartItems(BusinessReport report) {
+    final maximum = report.payments.isEmpty
+        ? 1
+        : report.payments
+              .map((e) => e.amountCents)
+              .reduce((a, b) => a > b ? a : b);
+    return [
+      for (final payment in report.payments)
+        ReportBarItem(
+          label: '${payment.label.toUpperCase()} (${payment.count})',
+          valueLabel: money(payment.amountCents),
+          fraction: payment.amountCents / maximum,
+        ),
+    ];
   }
 }

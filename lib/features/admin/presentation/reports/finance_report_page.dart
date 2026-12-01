@@ -16,6 +16,212 @@ class FinanceReportPage extends StatefulWidget {
   State<FinanceReportPage> createState() => FinanceReportPageState();
 }
 
+class _IncomeExpensePaperPreview extends StatelessWidget {
+  const _IncomeExpensePaperPreview({required this.report, required this.range});
+  final BusinessReport report;
+  final ReportRange range;
+
+  @override
+  Widget build(BuildContext context) {
+    final income = report.entries.where((e) => e.type == 'income').toList();
+    final expenses = report.entries.where((e) => e.type == 'expense').toList();
+    final totalIncome = report.sales + report.income;
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: DefaultTextStyle(
+        style: const TextStyle(color: Colors.black87, fontSize: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'THALARANA RESTAURANT',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const Text(
+              'INCOME & EXPENSES (P&L) REPORT',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Colors.black54,
+              ),
+            ),
+            const Divider(color: Colors.black54, thickness: 1, height: 22),
+            Text(
+              'Period: ${BusinessDate.iso(range.start)} to ${BusinessDate.iso(range.end)}',
+              style: const TextStyle(color: Colors.black54),
+            ),
+            const SizedBox(height: 18),
+            LayoutBuilder(
+              builder: (context, box) {
+                final incomeTable = _LedgerTable(
+                  title: 'INCOME',
+                  color: const Color(0xFF147A49),
+                  rows: [
+                    ['POS sales', money(report.sales)],
+                    for (final e in income) [e.category, money(e.amountCents)],
+                  ],
+                  totalLabel: 'Total income',
+                  total: money(totalIncome),
+                );
+                final expenseTable = _LedgerTable(
+                  title: 'EXPENSES',
+                  color: const Color(0xFFB44A35),
+                  rows: [
+                    for (final e in expenses)
+                      [e.category, money(e.amountCents)],
+                  ],
+                  totalLabel: 'Total expenses',
+                  total: money(report.expense),
+                );
+                return box.maxWidth >= 720
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: incomeTable),
+                          const SizedBox(width: 18),
+                          Expanded(child: expenseTable),
+                        ],
+                      )
+                    : Column(
+                        children: [
+                          incomeTable,
+                          const SizedBox(height: 18),
+                          expenseTable,
+                        ],
+                      );
+              },
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(14),
+              color: report.net >= 0
+                  ? const Color(0xFFE6F4EA)
+                  : const Color(0xFFFFE9E7),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Total income ${money(totalIncome)}  -  Total expenses ${money(report.expense)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Text(
+                    report.net >= 0
+                        ? 'PROFIT: ${money(report.net)}'
+                        : 'LOSS: ${money(report.net.abs())}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: report.net >= 0
+                          ? const Color(0xFF147A49)
+                          : const Color(0xFFB44A35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LedgerTable extends StatelessWidget {
+  const _LedgerTable({
+    required this.title,
+    required this.color,
+    required this.rows,
+    required this.totalLabel,
+    required this.total,
+  });
+  final String title, totalLabel, total;
+  final Color color;
+  final List<List<String>> rows;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Container(
+        padding: const EdgeInsets.all(10),
+        color: color,
+        child: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+      Table(
+        border: TableBorder.all(color: Colors.black26),
+        columnWidths: const {0: FlexColumnWidth(4), 1: FlexColumnWidth(2)},
+        children: [
+          const TableRow(
+            decoration: BoxDecoration(color: Color(0xFFEEEEEE)),
+            children: [
+              Padding(
+                padding: EdgeInsets.all(7),
+                child: Text(
+                  'Details',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.all(7),
+                child: Text(
+                  'Amount',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          for (final row in rows)
+            TableRow(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: Text(
+                    row[0],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: Text(row[1], textAlign: TextAlign.right),
+                ),
+              ],
+            ),
+          TableRow(
+            decoration: const BoxDecoration(color: Color(0xFFEEEEEE)),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(7),
+                child: Text(
+                  totalLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(7),
+                child: Text(
+                  total,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 class FinanceReportPageState extends State<FinanceReportPage> {
   late final AccountsRepository _repo =
       widget.repository ?? AccountsRepository(Supabase.instance.client);
@@ -26,7 +232,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
-  bool _pdfPreview = true;
+  final bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
 
@@ -60,28 +266,51 @@ class FinanceReportPageState extends State<FinanceReportPage> {
   Future<void> _exportPdf() async {
     final report = _report;
     if (report == null) return;
+    final totalIncome = report.sales + report.income;
+    final incomeRows = <List<String>>[
+      ['POS sales', money(report.sales)],
+      for (final entry in report.entries.where(
+        (entry) => entry.type == 'income',
+      ))
+        [entry.category, money(entry.amountCents)],
+    ];
+    final expenseRows = [
+      for (final entry in report.entries.where(
+        (entry) => entry.type == 'expense',
+      ))
+        [entry.category, money(entry.amountCents)],
+    ];
+    final ledgerRows = List.generate(
+      incomeRows.length > expenseRows.length
+          ? incomeRows.length
+          : expenseRows.length,
+      (index) => [
+        if (index < incomeRows.length) ...incomeRows[index] else '',
+        if (index < expenseRows.length) ...expenseRows[index] else '',
+      ],
+    );
     final path = await exportReportPdf(
       filePrefix: 'finance_report',
       title: 'Income & Expenses (P&L) Report',
       subtitle:
           'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
       kpis: [
-        ('Net Sales', money(report.sales)),
+        ('Sales Income', money(report.sales)),
         ('Other Income', money(report.income)),
+        ('Total Income', money(totalIncome)),
         ('Total Expenses', money(report.expense)),
-        ('Net Balance', money(report.net)),
+        (report.net >= 0 ? 'Profit' : 'Loss', money(report.net.abs())),
       ],
-      tableHeaders: const ['Date', 'Type', 'Category', 'Note', 'Amount'],
-      tableRows: [
-        for (final entry in report.entries)
-          [
-            BusinessDate.iso(entry.date),
-            entry.type.toUpperCase(),
-            entry.category,
-            entry.note,
-            money(entry.amountCents),
-          ],
+      chartSections: _financeChartSections(report),
+      tableHeaders: const [
+        'Income details',
+        'Amount',
+        'Expense details',
+        'Amount',
       ],
+      tableRows: ledgerRows,
+      chartTitle: 'Expenses by Category',
+      chartItems: _expenseChartItems(report),
     );
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -92,6 +321,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
   @override
   Widget build(BuildContext context) {
     final report = _report;
+    final totalIncome = report == null ? 0 : report.sales + report.income;
     final maxExpense = report == null || report.expenses.isEmpty
         ? 1
         : report.expenses
@@ -110,11 +340,6 @@ class FinanceReportPageState extends State<FinanceReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
-              ReportViewToggle(
-                pdfPreview: _pdfPreview,
-                onChanged: (v) => setState(() => _pdfPreview = v),
-              ),
-              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: report == null ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -145,28 +370,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
           else if (report != null && _pdfPreview)
-            ReportPaperPreview(
-              reportTitle: 'Income & Expenses (P&L) Report',
-              subtitle:
-                  'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
-              kpis: [
-                ('Net Sales', money(report.sales)),
-                ('Other Income', money(report.income)),
-                ('Expenses', money(report.expense)),
-                ('Net Balance', money(report.net)),
-              ],
-              columns: const ['Date', 'Type', 'Category', 'Note', 'Amount'],
-              rows: [
-                for (final entry in report.entries)
-                  [
-                    BusinessDate.iso(entry.date),
-                    entry.type.toUpperCase(),
-                    entry.category,
-                    entry.note.isEmpty ? '-' : entry.note,
-                    money(entry.amountCents),
-                  ],
-              ],
-            )
+            _IncomeExpensePaperPreview(report: report, range: _range)
           else if (report != null) ...[
             Wrap(
               spacing: 12,
@@ -244,5 +448,59 @@ class FinanceReportPageState extends State<FinanceReportPage> {
         ],
       ),
     );
+  }
+
+  List<ReportBarItem> _expenseChartItems(BusinessReport report) {
+    final maximum = report.expenses.isEmpty
+        ? 1
+        : report.expenses
+              .map((e) => e.amountCents)
+              .reduce((a, b) => a > b ? a : b);
+    return [
+      for (final expense in report.expenses)
+        ReportBarItem(
+          label: '${expense.label} (${expense.count})',
+          valueLabel: money(expense.amountCents),
+          fraction: expense.amountCents / maximum,
+          color: Colors.orangeAccent,
+        ),
+    ];
+  }
+
+  List<ReportChartSection> _financeChartSections(BusinessReport report) {
+    final income = report.sales + report.income;
+    final maximum = [
+      income,
+      report.expense,
+      report.net.abs(),
+    ].reduce((a, b) => a > b ? a : b);
+    return [
+      ReportChartSection(
+        title: 'Income vs Expenses & Result',
+        items: [
+          ReportBarItem(
+            label: 'Total income',
+            valueLabel: money(income),
+            fraction: income / (maximum == 0 ? 1 : maximum),
+          ),
+          ReportBarItem(
+            label: 'Total expenses',
+            valueLabel: money(report.expense),
+            fraction: report.expense / (maximum == 0 ? 1 : maximum),
+            color: Colors.orangeAccent,
+          ),
+          ReportBarItem(
+            label: report.net >= 0 ? 'Profit' : 'Loss',
+            valueLabel: money(report.net.abs()),
+            fraction: report.net.abs() / (maximum == 0 ? 1 : maximum),
+            color: report.net >= 0 ? AppTheme.posGreen : Colors.redAccent,
+          ),
+        ],
+      ),
+      ReportChartSection(
+        title: 'Expenses by Category',
+        items: _expenseChartItems(report),
+      ),
+    ];
   }
 }

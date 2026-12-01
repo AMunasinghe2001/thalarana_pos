@@ -71,6 +71,12 @@ class ReportBarItem {
   final Color color;
 }
 
+class ReportChartSection {
+  const ReportChartSection({required this.title, required this.items});
+  final String title;
+  final List<ReportBarItem> items;
+}
+
 class ReportBarChartCard extends StatelessWidget {
   const ReportBarChartCard({
     super.key,
@@ -203,9 +209,7 @@ class ReportTableCard extends StatelessWidget {
               rows: [
                 for (final row in rows)
                   DataRow(
-                    cells: [
-                      for (final cell in row) DataCell(Text(cell)),
-                    ],
+                    cells: [for (final cell in row) DataCell(Text(cell))],
                   ),
               ],
             ),
@@ -226,23 +230,7 @@ class ReportViewToggle extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => SegmentedButton<bool>(
-    showSelectedIcon: false,
-    segments: const [
-      ButtonSegment(
-        value: true,
-        icon: Icon(Icons.description_outlined, size: 16),
-        label: Text('PDF Preview'),
-      ),
-      ButtonSegment(
-        value: false,
-        icon: Icon(Icons.bar_chart_rounded, size: 16),
-        label: Text('Charts'),
-      ),
-    ],
-    selected: {pdfPreview},
-    onSelectionChanged: (set) => onChanged(set.first),
-  );
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class ReportPaperPreview extends StatelessWidget {
@@ -253,6 +241,9 @@ class ReportPaperPreview extends StatelessWidget {
     required this.kpis,
     required this.columns,
     required this.rows,
+    this.chartTitle,
+    this.chartItems = const [],
+    this.chartSections = const [],
     this.emptyText = 'No records found for this period.',
   });
 
@@ -261,6 +252,9 @@ class ReportPaperPreview extends StatelessWidget {
   final List<(String, String)> kpis;
   final List<String> columns;
   final List<List<String>> rows;
+  final String? chartTitle;
+  final List<ReportBarItem> chartItems;
+  final List<ReportChartSection> chartSections;
   final String emptyText;
 
   @override
@@ -325,6 +319,47 @@ class ReportPaperPreview extends StatelessWidget {
               ],
             ),
           ],
+          for (final section in [
+            if (chartItems.isNotEmpty)
+              ReportChartSection(
+                title: chartTitle ?? 'Chart summary',
+                items: chartItems,
+              ),
+            ...chartSections,
+          ]) ...[
+            const SizedBox(height: 18),
+            Text(
+              section.title,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            for (final item in section.items) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    item.valueLabel,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(
+                value: item.fraction.clamp(0.0, 1.0),
+                minHeight: 6,
+                color: Colors.black87,
+                backgroundColor: Colors.black12,
+              ),
+              const SizedBox(height: 9),
+            ],
+          ],
           const SizedBox(height: 16),
           if (rows.isEmpty)
             Padding(
@@ -386,6 +421,9 @@ Future<String> exportReportPdf({
   required List<(String, String)> kpis,
   required List<String> tableHeaders,
   required List<List<String>> tableRows,
+  String? chartTitle,
+  List<ReportBarItem> chartItems = const [],
+  List<ReportChartSection> chartSections = const [],
 }) async {
   final doc = pw.Document();
   doc.addPage(
@@ -429,6 +467,32 @@ Future<String> exportReportPdf({
           ),
           pw.SizedBox(height: 16),
         ],
+        for (final section in [
+          if (chartItems.isNotEmpty)
+            ReportChartSection(
+              title: chartTitle ?? 'Chart summary',
+              items: chartItems,
+            ),
+          ...chartSections,
+        ]) ...[
+          pw.Text(
+            section.title,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 8),
+          for (final item in section.items) ...[
+            pw.Row(
+              children: [
+                pw.Expanded(child: pw.Text(item.label)),
+                pw.Text(item.valueLabel),
+              ],
+            ),
+            pw.SizedBox(height: 3),
+            pw.LinearProgressIndicator(value: item.fraction.clamp(0.0, 1.0)),
+            pw.SizedBox(height: 7),
+          ],
+          pw.SizedBox(height: 10),
+        ],
         if (tableRows.isNotEmpty)
           // ignore: deprecated_member_use
           pw.Table.fromTextArray(
@@ -448,7 +512,9 @@ Future<String> exportReportPdf({
 
   final dir = await getApplicationDocumentsDirectory();
   final stamp = DateTime.now().millisecondsSinceEpoch;
-  final file = File('${dir.path}${Platform.pathSeparator}${filePrefix}_$stamp.pdf');
+  final file = File(
+    '${dir.path}${Platform.pathSeparator}${filePrefix}_$stamp.pdf',
+  );
   await file.writeAsBytes(await doc.save());
   return file.path;
 }

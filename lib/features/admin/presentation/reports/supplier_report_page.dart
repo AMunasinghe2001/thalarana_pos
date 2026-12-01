@@ -15,7 +15,7 @@ class SupplierReportPage extends StatefulWidget {
 
 class SupplierReportPageState extends State<SupplierReportPage> {
   bool _loading = true;
-  bool _pdfPreview = true;
+  final bool _pdfPreview = true;
   String? _error;
   SupplierDueSummary _summary = SupplierDueSummary.empty;
   int _creditDays = kSupplierPaymentCreditDays;
@@ -61,9 +61,18 @@ class SupplierReportPageState extends State<SupplierReportPage> {
           '$_creditDays-day payment terms · Generated on ${BusinessDate.iso(BusinessDate.today())}',
       kpis: [
         ('Total Unpaid Dues', money(_summary.totalDueCents)),
-        ('Overdue', '${_summary.overdueCount} (${money(_summary.overdueCents)})'),
-        ('Due Today', '${_summary.dueTodayCount} (${money(_summary.dueTodayCents)})'),
-        ('Upcoming', '${_summary.upcomingCount} (${money(_summary.upcomingCents)})'),
+        (
+          'Overdue',
+          '${_summary.overdueCount} (${money(_summary.overdueCents)})',
+        ),
+        (
+          'Due Today',
+          '${_summary.dueTodayCount} (${money(_summary.dueTodayCents)})',
+        ),
+        (
+          'Upcoming',
+          '${_summary.upcomingCount} (${money(_summary.upcomingCents)})',
+        ),
       ],
       tableHeaders: const [
         'Supplier',
@@ -84,6 +93,8 @@ class SupplierReportPageState extends State<SupplierReportPage> {
             money(a.outstandingCents),
           ],
       ],
+      chartTitle: 'Outstanding Dues by Supplier',
+      chartItems: _supplierChartItems(),
     );
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -114,11 +125,6 @@ class SupplierReportPageState extends State<SupplierReportPage> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
-              ReportViewToggle(
-                pdfPreview: _pdfPreview,
-                onChanged: (v) => setState(() => _pdfPreview = v),
-              ),
-              const SizedBox(width: 12),
               FilledButton.icon(
                 onPressed: _summary.alerts.isEmpty ? null : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -143,9 +149,18 @@ class SupplierReportPageState extends State<SupplierReportPage> {
                   '$_creditDays-day payment terms · Generated on ${BusinessDate.iso(BusinessDate.today())}',
               kpis: [
                 ('Total Unpaid Dues', money(_summary.totalDueCents)),
-                ('Overdue', '${_summary.overdueCount} (${money(_summary.overdueCents)})'),
-                ('Due Today', '${_summary.dueTodayCount} (${money(_summary.dueTodayCents)})'),
-                ('Upcoming', '${_summary.upcomingCount} (${money(_summary.upcomingCents)})'),
+                (
+                  'Overdue',
+                  '${_summary.overdueCount} (${money(_summary.overdueCents)})',
+                ),
+                (
+                  'Due Today',
+                  '${_summary.dueTodayCount} (${money(_summary.dueTodayCents)})',
+                ),
+                (
+                  'Upcoming',
+                  '${_summary.upcomingCount} (${money(_summary.upcomingCents)})',
+                ),
               ],
               columns: const [
                 'Supplier',
@@ -168,6 +183,8 @@ class SupplierReportPageState extends State<SupplierReportPage> {
                     money(a.outstandingCents),
                   ],
               ],
+              chartTitle: 'Outstanding Dues by Supplier',
+              chartItems: _supplierChartItems(),
             )
           else ...[
             Wrap(
@@ -242,5 +259,25 @@ class SupplierReportPageState extends State<SupplierReportPage> {
         ],
       ),
     );
+  }
+
+  List<ReportBarItem> _supplierChartItems() {
+    final bySupplier = <String, int>{};
+    for (final alert in _summary.alerts) {
+      bySupplier[alert.supplierName] =
+          (bySupplier[alert.supplierName] ?? 0) + alert.outstandingCents;
+    }
+    final values = bySupplier.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final maximum = values.isEmpty ? 1 : values.first.value;
+    return [
+      for (final entry in values)
+        ReportBarItem(
+          label: entry.key,
+          valueLabel: money(entry.value),
+          fraction: entry.value / maximum,
+          color: Colors.orangeAccent,
+        ),
+    ];
   }
 }
