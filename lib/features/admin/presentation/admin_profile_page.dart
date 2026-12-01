@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../accounts/data/accounts_repository.dart';
@@ -37,6 +38,10 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   final _reportEmailController = TextEditingController();
   final _resendApiKeyController = TextEditingController();
   final _reportTimeController = TextEditingController(text: '23:59');
+  final _lowStockController = TextEditingController(text: '5');
+  final _expiryDaysController = TextEditingController(text: '30');
+  final _supplierCreditDaysController = TextEditingController(text: '3');
+  final _adminPinController = TextEditingController();
 
   bool _loading = true;
   bool _saving = false;
@@ -46,6 +51,11 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   bool _sendExpenses = true;
   bool _sendInventory = true;
   bool _customerHistoryEnabled = false;
+  String _defaultOrderType = 'takeaway';
+  String _defaultPaymentMethod = 'cash';
+  bool _askCashTender = true;
+  bool _autoPrintKot = true;
+  bool _obscurePin = true;
   String? _statusMessage;
   bool _statusIsError = false;
 
@@ -66,6 +76,10 @@ class AdminProfilePageState extends State<AdminProfilePage> {
     _reportEmailController.dispose();
     _resendApiKeyController.dispose();
     _reportTimeController.dispose();
+    _lowStockController.dispose();
+    _expiryDaysController.dispose();
+    _supplierCreditDaysController.dispose();
+    _adminPinController.dispose();
     super.dispose();
   }
 
@@ -88,6 +102,14 @@ class AdminProfilePageState extends State<AdminProfilePage> {
         _sendExpenses = p.sendExpenses;
         _sendInventory = p.sendInventory;
         _customerHistoryEnabled = p.customerHistoryEnabled;
+        _lowStockController.text = '${p.lowStockThreshold}';
+        _expiryDaysController.text = '${p.expiryWarningDays}';
+        _supplierCreditDaysController.text = '${p.supplierCreditDays}';
+        _defaultOrderType = p.defaultOrderType;
+        _defaultPaymentMethod = p.defaultPaymentMethod;
+        _askCashTender = p.askCashTender;
+        _autoPrintKot = p.autoPrintKot;
+        _adminPinController.text = p.adminPin;
         _loading = false;
       });
     } catch (_) {
@@ -115,6 +137,15 @@ class AdminProfilePageState extends State<AdminProfilePage> {
       sendExpenses: _sendExpenses,
       sendInventory: _sendInventory,
       customerHistoryEnabled: _customerHistoryEnabled,
+      lowStockThreshold: int.tryParse(_lowStockController.text.trim()) ?? 5,
+      expiryWarningDays: int.tryParse(_expiryDaysController.text.trim()) ?? 30,
+      supplierCreditDays:
+          int.tryParse(_supplierCreditDaysController.text.trim()) ?? 3,
+      defaultOrderType: _defaultOrderType,
+      defaultPaymentMethod: _defaultPaymentMethod,
+      askCashTender: _askCashTender,
+      autoPrintKot: _autoPrintKot,
+      adminPin: _adminPinController.text.trim(),
     );
 
     try {
@@ -481,22 +512,170 @@ class AdminProfilePageState extends State<AdminProfilePage> {
             const SizedBox(height: 20),
 
             _sectionCard(
-              title: 'Customer history',
-              icon: Icons.people_outline,
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Enable customer history',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'When enabled, POS checkout can optionally save a customer phone number and link future orders. Disable it to hide the customer field and stop new customer records.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
-                ),
-                value: _customerHistoryEnabled,
-                activeThumbColor: AppTheme.posGreen,
-                onChanged: (value) =>
-                    setState(() => _customerHistoryEnabled = value),
+              title: 'Alerts & Thresholds',
+              icon: Icons.notifications_active_outlined,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _lowStockController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Low Stock Threshold',
+                        helperText: 'Default: 5 units',
+                      ),
+                      validator: (v) {
+                        final n = int.tryParse(v ?? '');
+                        if (n == null || n < 0) return 'Enter 0 or more';
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _expiryDaysController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Expiry Warning Days',
+                        helperText: 'Default: 30 days',
+                      ),
+                      validator: (v) {
+                        final n = int.tryParse(v ?? '');
+                        if (n == null || n < 1) return 'Enter 1 or more';
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _supplierCreditDaysController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Supplier Credit Days',
+                        helperText: 'Default: 3 days',
+                      ),
+                      validator: (v) {
+                        final n = int.tryParse(v ?? '');
+                        if (n == null || n < 1) return 'Enter 1 or more';
+                        return null;
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            _sectionCard(
+              title: 'POS & Checkout Settings',
+              icon: Icons.point_of_sale_outlined,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _defaultOrderType,
+                          decoration: const InputDecoration(
+                            labelText: 'Default Order Type',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'takeaway',
+                              child: Text('Takeaway'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'dining',
+                              child: Text('Dining'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'party',
+                              child: Text('Party'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _defaultOrderType = v);
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _defaultPaymentMethod,
+                          decoration: const InputDecoration(
+                            labelText: 'Default Payment Method',
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                            DropdownMenuItem(value: 'card', child: Text('Card')),
+                            DropdownMenuItem(
+                              value: 'transfer',
+                              child: Text('Bank transfer'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _defaultPaymentMethod = v);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Ask Cash Tender / Change Dialog',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Prompt for cash received and show change due on cash payments.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+                    ),
+                    value: _askCashTender,
+                    activeThumbColor: AppTheme.posGreen,
+                    onChanged: (value) =>
+                        setState(() => _askCashTender = value),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Auto-print KOT',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Automatically print Kitchen Order Ticket when printing a paid bill.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+                    ),
+                    value: _autoPrintKot,
+                    activeThumbColor: AppTheme.posGreen,
+                    onChanged: (value) => setState(() => _autoPrintKot = value),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Enable customer history',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'When enabled, POS checkout can optionally save a customer phone number and link future orders.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+                    ),
+                    value: _customerHistoryEnabled,
+                    activeThumbColor: AppTheme.posGreen,
+                    onChanged: (value) =>
+                        setState(() => _customerHistoryEnabled = value),
+                  ),
+                ],
               ),
             ),
 
@@ -565,7 +744,71 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                           'Used only by Send Test Email. Automated delivery uses the protected Supabase secret.',
                     ),
                   ),
+                  const Divider(height: 24),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Include Sales in Email Report',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    value: _sendSales,
+                    activeThumbColor: AppTheme.posGreen,
+                    onChanged: (v) => setState(() => _sendSales = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Include Expenses in Email Report',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    value: _sendExpenses,
+                    activeThumbColor: AppTheme.posGreen,
+                    onChanged: (v) => setState(() => _sendExpenses = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Include Inventory in Email Report',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    value: _sendInventory,
+                    activeThumbColor: AppTheme.posGreen,
+                    onChanged: (v) => setState(() => _sendInventory = v),
+                  ),
                 ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            _sectionCard(
+              title: 'Security & Admin Access',
+              icon: Icons.lock_outline,
+              child: TextFormField(
+                controller: _adminPinController,
+                obscureText: _obscurePin,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'Custom Admin PIN (4 digits)',
+                  prefixIcon: const Icon(Icons.pin_outlined),
+                  helperText:
+                      'Leave blank to use default PIN (1234). Enter 4 digits to change.',
+                  suffixIcon: IconButton(
+                    onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                    icon: Icon(
+                      _obscurePin ? Icons.visibility : Icons.visibility_off,
+                    ),
+                  ),
+                ),
+                validator: (v) {
+                  final trimmed = v?.trim() ?? '';
+                  if (trimmed.isNotEmpty && trimmed.length != 4) {
+                    return 'PIN must be exactly 4 digits or left blank';
+                  }
+                  return null;
+                },
               ),
             ),
 

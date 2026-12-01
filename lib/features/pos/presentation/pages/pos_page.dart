@@ -16,6 +16,7 @@ import '../widgets/discount_dialog.dart';
 import '../../../accounts/presentation/cash_drawer_page.dart';
 import '../../../accounts/data/cashier_shift_repository.dart';
 import '../../../../core/presentation/business_time.dart';
+import '../../../admin/data/admin_profile_repository.dart';
 import '../../../admin/presentation/admin_home_page.dart';
 import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
@@ -72,6 +73,8 @@ class _PosPageState extends State<PosPage> {
   bool _adminNavigationPending = false;
   bool _cashDrawerNavigationPending = false;
   String _payment = 'cash';
+  bool _askCashTender = true;
+  bool _autoPrintKot = true;
 
   @override
   void dispose() {
@@ -85,6 +88,7 @@ class _PosPageState extends State<PosPage> {
   @override
   void initState() {
     super.initState();
+    _loadAdminSettings();
     _shiftRolloverTimer = Timer.periodic(const Duration(minutes: 1), (_) async {
       try {
         await CashierShiftRepository(Supabase.instance.client).current();
@@ -111,6 +115,31 @@ class _PosPageState extends State<PosPage> {
     });
     _load();
     _refreshFulfillmentCount();
+  }
+
+  Future<void> _loadAdminSettings() async {
+    try {
+      final profile = await AdminProfileRepository(
+        Supabase.instance.client,
+      ).fetchProfile();
+      if (!mounted) return;
+      setState(() {
+        _askCashTender = profile.askCashTender;
+        _autoPrintKot = profile.autoPrintKot;
+        if (_cart.isEmpty &&
+            _issuedNumber == null &&
+            _editingUnpaidBill == null) {
+          _payment = profile.defaultPaymentMethod;
+          _cartCubit.selectOrderType(switch (profile.defaultOrderType) {
+            'dining' => OrderType.dining,
+            'party' => OrderType.party,
+            _ => OrderType.takeaway,
+          });
+        }
+      });
+    } catch (_) {
+      // Missing migration or offline startup must never block POS.
+    }
   }
 
   Future<void> _load() async {
@@ -762,7 +791,7 @@ class _PosPageState extends State<PosPage> {
         final receipt = await OrderHistoryRepository(
           Supabase.instance.client,
         ).receipt(number: number);
-        await _printer.printOrderReceipt(receipt, printKot: false);
+        await _printer.printOrderReceipt(receipt, printKot: _autoPrintKot);
         _message('Bill #$number paid; receipt sent to printer.');
       } catch (error) {
         _message(
@@ -797,7 +826,7 @@ class _PosPageState extends State<PosPage> {
       }
     }
     if (!mounted) return;
-    final cashReceivedCents = _payment == 'cash'
+    final cashReceivedCents = _payment == 'cash' && _askCashTender
         ? await showCashTenderDialog(
             context,
             _cartCubit.state.payableCents,
@@ -811,7 +840,7 @@ class _PosPageState extends State<PosPage> {
         ? await showSplitPaymentDialog(context, _cartCubit.state.payableCents)
         : null;
     if (!mounted ||
-        (_payment == 'cash' && cashReceivedCents == null) ||
+        (_payment == 'cash' && _askCashTender && cashReceivedCents == null) ||
         (_payment == 'split' && splitPayments == null)) {
       return;
     }
@@ -951,7 +980,7 @@ class _PosPageState extends State<PosPage> {
               ).receipt(number: number);
         if (mounted) setState(() => _issuedReceipt = receipt);
         if (printBill && await _printer.isConnected) {
-          await _printer.printOrderReceipt(receipt, printKot: false);
+          await _printer.printOrderReceipt(receipt, printKot: _autoPrintKot);
           _message(
             offlineReceipt
                 ? 'Offline bill ${receipt.order.displayNumber} saved on this tablet and printed. It will sync when the internet returns.'
@@ -1009,7 +1038,7 @@ class _PosPageState extends State<PosPage> {
       if (kot) {
         await _printer.printOrderKot(receipt);
       } else {
-        await _printer.printOrderReceipt(receipt, printKot: false);
+        await _printer.printOrderReceipt(receipt, printKot: _autoPrintKot);
       }
       _message(kot ? 'KOT sent to printer.' : 'Bill sent to printer.');
     } catch (error) {

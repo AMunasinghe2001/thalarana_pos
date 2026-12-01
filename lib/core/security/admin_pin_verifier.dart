@@ -38,8 +38,17 @@ class AdminPinVerifier {
   }
 }
 
+String? _customAdminPin;
+
+/// Updates the in-memory Admin PIN override loaded from AdminProfile settings.
+void setCustomAdminPin(String? pin) {
+  final trimmed = pin?.trim() ?? '';
+  _customAdminPin = RegExp(r'^\d{4}$').hasMatch(trimmed) ? trimmed : null;
+}
+
 final adminPinVerifier = AdminPinVerifier(
   pinProvider: () {
+    if (_customAdminPin != null) return _customAdminPin;
     // Default for initial setup; an explicitly malformed setting fails closed.
     return dotenv.isInitialized ? dotenv.env['ADMIN_PIN'] ?? '1234' : '1234';
   },

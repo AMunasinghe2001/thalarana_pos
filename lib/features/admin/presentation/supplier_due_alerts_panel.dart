@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../accounts/data/business_report.dart';
+import '../data/admin_profile_repository.dart';
 
 /// Standard credit window (in days) after receiving goods from a supplier.
 const int kSupplierPaymentCreditDays = 3;
@@ -90,12 +91,13 @@ int _toCents(Object? value) {
   return parsed == null ? 0 : (parsed * 100).round();
 }
 
-/// Computes sorted supplier payment alerts using a 3-day credit period from purchase date.
+/// Computes sorted supplier payment alerts using configurable credit days from purchase date.
 List<SupplierDueAlert> computeSupplierDueAlerts({
   required List<Map<String, dynamic>> purchases,
   List<Map<String, dynamic>> directReturns = const [],
   List<Map<String, dynamic>> appliedCredits = const [],
   DateTime? today,
+  int creditDays = kSupplierPaymentCreditDays,
 }) {
   final anchor = BusinessDate.date(today ?? BusinessDate.today());
 
@@ -135,9 +137,7 @@ List<SupplierDueAlert> computeSupplierDueAlerts({
     if (outstandingCents <= 0) continue;
 
     final purchaseDate = BusinessDate.date(parsedDate);
-    final dueDate = purchaseDate.add(
-      const Duration(days: kSupplierPaymentCreditDays),
-    );
+    final dueDate = purchaseDate.add(Duration(days: creditDays));
     final daysRemaining = dueDate.difference(anchor).inDays;
 
     final supplierMap = row['supplier'] as Map?;
@@ -172,10 +172,11 @@ List<SupplierDueAlert> computeSupplierDueAlerts({
   return alerts;
 }
 
-/// Fetches live unpaid supplier purchases and computes 3-day payment due alerts.
+/// Fetches live unpaid supplier purchases and computes payment due alerts.
 Future<SupplierDueSummary> fetchSupplierDueSummary({
   SupabaseClient? client,
   DateTime? today,
+  int creditDays = kSupplierPaymentCreditDays,
 }) async {
   final db = client ?? Supabase.instance.client;
   final purchasesFuture = db
@@ -220,6 +221,7 @@ Future<SupplierDueSummary> fetchSupplierDueSummary({
       directReturns: returns,
       appliedCredits: credits,
       today: today,
+      creditDays: creditDays,
     ),
   );
 }
@@ -292,7 +294,12 @@ class _SupplierDueAlertsPanelState extends State<SupplierDueAlertsPanel> {
     if (widget.initialSummary != null) return widget.initialSummary!;
     try {
       if (widget.loader != null) return await widget.loader!();
-      return await fetchSupplierDueSummary();
+      final profile = await AdminProfileRepository(
+        Supabase.instance.client,
+      ).fetchProfile();
+      return await fetchSupplierDueSummary(
+        creditDays: profile.supplierCreditDays,
+      );
     } catch (_) {
       return SupplierDueSummary.empty;
     }

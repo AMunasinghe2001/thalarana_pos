@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/security/admin_pin_verifier.dart';
 import 'admin_profile_model.dart';
 
 class AdminProfileRepository {
@@ -9,14 +10,18 @@ class AdminProfileRepository {
     try {
       final res = await client.rpc('get_admin_profile');
       if (res is Map<String, dynamic>) {
-        return AdminProfile.fromJson(res);
+        final profile = AdminProfile.fromJson(res);
+        setCustomAdminPin(profile.adminPin);
+        return profile;
       }
     } catch (_) {
       // Fallback: direct table select if RPC isn't deployed yet
       try {
         final rows = await client.from('admin_profile').select().limit(1);
         if (rows.isNotEmpty) {
-          return AdminProfile.fromJson(rows.first);
+          final profile = AdminProfile.fromJson(rows.first);
+          setCustomAdminPin(profile.adminPin);
+          return profile;
         }
       } catch (_) {}
     }
@@ -24,6 +29,7 @@ class AdminProfileRepository {
   }
 
   Future<AdminProfile> saveProfile(AdminProfile profile) async {
+    setCustomAdminPin(profile.adminPin);
     try {
       final res = await client.rpc(
         'save_admin_profile',
@@ -40,6 +46,14 @@ class AdminProfileRepository {
           'p_send_inventory': profile.sendInventory,
           'p_customer_history_enabled': profile.customerHistoryEnabled,
           'p_resend_api_key': profile.resendApiKey,
+          'p_low_stock_threshold': profile.lowStockThreshold,
+          'p_expiry_warning_days': profile.expiryWarningDays,
+          'p_supplier_credit_days': profile.supplierCreditDays,
+          'p_default_order_type': profile.defaultOrderType,
+          'p_default_payment_method': profile.defaultPaymentMethod,
+          'p_ask_cash_tender': profile.askCashTender,
+          'p_auto_print_kot': profile.autoPrintKot,
+          'p_admin_pin': profile.adminPin,
         },
       );
       if (res is Map<String, dynamic>) {

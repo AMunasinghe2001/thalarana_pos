@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../accounts/data/business_report.dart';
+import '../data/admin_profile_model.dart';
+import '../data/admin_profile_repository.dart';
 import 'business_trend_chart.dart';
 import 'supplier_due_alerts_panel.dart';
 
@@ -471,10 +473,18 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
 
   Future<_ActionNeededData> _load() async {
     final client = Supabase.instance.client;
+    final profile = await _safe(
+      () => AdminProfileRepository(client).fetchProfile(),
+      const AdminProfile(),
+    );
     final today = BusinessDate.today();
-    final expiryEnd = today.add(const Duration(days: 30));
+    final expiryEnd = today.add(Duration(days: profile.expiryWarningDays));
     final supplierSummaryFuture = _safe(
-      () => fetchSupplierDueSummary(client: client, today: today),
+      () => fetchSupplierDueSummary(
+        client: client,
+        today: today,
+        creditDays: profile.supplierCreditDays,
+      ),
       SupplierDueSummary.empty,
     );
     final values = await Future.wait<int>([
@@ -483,7 +493,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
             .from('items')
             .select('id')
             .not('stock_quantity', 'is', null)
-            .lte('stock_quantity', 5);
+            .lte('stock_quantity', profile.lowStockThreshold);
         return rows.length;
       }, 0),
       _safe(() async {
