@@ -228,3 +228,58 @@ Read this file before project work and update it after each task that changes th
   entries are excluded from displayed rows, matching period aggregates.
   Regression tests cover positive and negative net values. `flutter analyze`
   and 13 focused report tests passed.
+- P&L ledger now shows date, description and amount on each side in both
+  preview and PDF. The aggregate POS sales row is marked as a period total;
+  a table note explains that only the 100 latest ledger entries are shown,
+  while non-voided totals cover the full selected period. Total and balance
+  footer rows were expanded to six columns. `flutter analyze` and 13 focused
+  report tests passed.
+- Report preview and PDF tables originally used a subtle pale green column
+  tint, including the GRN stock report. This was later replaced with zebra
+  striping by data row; headers, totals and balance retain distinct colors.
+- Follow-up report table fix: `TableCellVerticalAlignment.fill` made every
+  preview table row report zero intrinsic height, hiding headings, data and
+  footer rows. Removed it from shared report and GRN tables. A
+  widget regression test verifies visible ledger data, totals and balance.
+  `flutter analyze` and 14 focused report tests passed.
+- All report table previews and PDFs now use alternating white and pale green
+  data-row backgrounds instead of per-column tinting. Shared PDF tables use
+  `rowDecoration`/`oddRowDecoration` so the stripe spans every column; the
+  GRN PDF and both shared/legacy preview table widgets follow the same row
+  pattern. Header, total and profit/loss colors remain distinct. The widget
+  regression test also checks row colors. `flutter analyze` and 14 focused
+  report tests passed.
+- Inventory & Stock Valuation report now reads the existing typed
+  `StockValuationLine` model (`item_name` from the RPC), fixing blank table
+  names and `null` chart labels. Preview and PDF share row/chart builders and
+  a total footer for quantity, known cost and retail value; a note identifies
+  units with unknown cost. The report is labeled a current-stock snapshot,
+  and the valuation SQL now includes zero-stock tracked items so sold-out rows
+  can appear after that function is applied. Empty stock still shows a zero
+  total row. `flutter analyze` and focused report tests passed.
+- Costing/profit architecture is implemented locally in
+  `supabase/costing_profit_architecture.sql` (apply after supplier stock,
+  GRN, price-batch and stock-valuation migrations). It adds nullable
+  `items.default_cost`, GRN unit-cost and item cost resolvers, nullable
+  `order_items.unit_cost_at_sale`/`unit_price_at_sale` snapshots via a BEFORE
+  INSERT trigger, a current tracked-stock valuation RPC, a separate
+  non-tracked margin RPC, and a realized-profit RPC that returns NULL when
+  any completed sale line lacks a cost or contains modifiers with uncaptured
+  ingredient cost. Existing historical lines are not
+  backfilled with today's costs. Remote SQL application/runtime validation
+  remains outstanding: this workspace has no psql, Supabase CLI or Docker.
+- Inventory item editing now accepts optional default/estimated unit cost;
+  current tracked-stock report shows unit cost, unit/stock potential profit,
+  known cost value and missing-cost units, plus a separate non-tracked
+  estimated margin table in both preview and PDF. GRN preview/PDF show
+  effective unit cost including FOC units and expected batch retail/profit.
+  Sales report preview/PDF show sale-time known cost and realized gross profit
+  or N/A for unknown historical/non-tracked cost. Shared report rendering
+  gained an extra-table section and optional PDF landscape format. Focused
+  costing, valuation and report-table tests pass; `flutter analyze` is clean.
+  A serial full `flutter test --concurrency=1` run reached 194 passing tests
+  but finished with 15 failures in existing POS/receipt tablet layout tests
+  (missing finder elements and viewport overflow); report presentation,
+  inventory repository/workspace, supplier purchase, GRN and valuation tests
+  were rerun separately and all 17 passed. Default parallel `flutter test`
+  exhausted Windows test-runner memory, so serial execution is needed here.

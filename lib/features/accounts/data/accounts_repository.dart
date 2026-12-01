@@ -105,6 +105,19 @@ class AccountsRepository {
         .toList(growable: false);
   }
 
+  Future<RealizedProfitSummary> fetchRealizedProfit(ReportRange range) async {
+    final rows = await client.rpc(
+      'get_realized_profit_report',
+      params: {
+        'p_start': BusinessDate.iso(range.start),
+        'p_end': BusinessDate.iso(range.end),
+      },
+    );
+    return RealizedProfitSummary.fromJson(
+      Map<String, dynamic>.from((rows as List).single as Map),
+    );
+  }
+
   Future<List<ProductSales>> fetchItemSalesMovement(ReportRange range) async =>
       _fetchSalesMovement(range, 'item');
 

@@ -38,7 +38,7 @@ class InventoryRepository {
     final rows = await client
         .from('items')
         .select(
-          'id,category_id,name,price,party_surcharge,stock_quantity,is_available,stock_source_item_id,stock_units_per_sale,stock_source:items!stock_source_item_id(name,stock_quantity)',
+          'id,category_id,name,price,default_cost,party_surcharge,stock_quantity,is_available,stock_source_item_id,stock_units_per_sale,stock_source:items!stock_source_item_id(name,stock_quantity)',
         )
         .order('name');
     return rows.map(MenuItem.fromJson).toList();
@@ -93,6 +93,7 @@ class InventoryRepository {
     required String name,
     required String categoryId,
     required double price,
+    double? defaultCost,
     double partySurcharge = 0,
     int? stock,
     String? stockSourceItemId,
@@ -104,6 +105,7 @@ class InventoryRepository {
           'name': name.trim(),
           'category_id': categoryId,
           'price': price,
+          'default_cost': defaultCost,
           'party_surcharge': partySurcharge,
           'stock_quantity': stock,
           'stock_source_item_id': stockSourceItemId,
@@ -120,6 +122,7 @@ class InventoryRepository {
     required String name,
     required String categoryId,
     required double price,
+    double? defaultCost,
     required double partySurcharge,
     required int? stock,
     required String? stockSourceItemId,
@@ -131,6 +134,7 @@ class InventoryRepository {
           'name': name.trim(),
           'category_id': categoryId,
           'price': price,
+          'default_cost': defaultCost,
           'party_surcharge': partySurcharge,
           'stock_quantity': stock,
           'stock_source_item_id': stockSourceItemId,
@@ -242,6 +246,16 @@ class InventoryRepository {
         )
         .toList(growable: false);
   }
+
+  Future<List<NonTrackedMarginLine>> fetchNonTrackedMargins() async {
+    final rows = await client.rpc('get_non_tracked_margin_report');
+    return (rows as List)
+        .map(
+          (row) =>
+              NonTrackedMarginLine.fromJson(Map<String, dynamic>.from(row)),
+        )
+        .toList(growable: false);
+  }
 }
 
 class StockValuationLine {
@@ -253,20 +267,62 @@ class StockValuationLine {
     required this.costUnknownQuantity,
     required this.costValue,
     required this.retailValue,
+    this.effectiveUnitCost,
+    this.unitProfit,
+    this.expectedProfitOnStock,
   });
 
   final String itemName, categoryName;
   final int stockQuantity, costKnownQuantity, costUnknownQuantity;
   final double costValue, retailValue;
+  final double? effectiveUnitCost, unitProfit, expectedProfitOnStock;
 
-  factory StockValuationLine.fromJson(Map<String, dynamic> json) =>
-      StockValuationLine(
+  factory StockValuationLine.fromJson(Map<String, dynamic> json) {
+    final quantity = (json['stock_quantity'] as num).toInt();
+    final unknown = (json['cost_unknown_quantity'] as num).toInt();
+    final cost = (json['cost_value'] as num).toDouble();
+    final retail = (json['retail_value'] as num).toDouble();
+    final unitCost =
+        (json['effective_unit_cost'] as num?)?.toDouble() ??
+        (quantity > 0 && unknown == 0 ? cost / quantity : null);
+    return StockValuationLine(
+      itemName: json['item_name'] as String,
+      categoryName: json['category_name'] as String? ?? 'Uncategorised',
+      stockQuantity: quantity,
+      costKnownQuantity: (json['cost_known_quantity'] as num).toInt(),
+      costUnknownQuantity: unknown,
+      costValue: cost,
+      retailValue: retail,
+      effectiveUnitCost: unitCost,
+      unitProfit:
+          (json['unit_profit'] as num?)?.toDouble() ??
+          (unitCost == null ? null : retail / quantity - unitCost),
+      expectedProfitOnStock:
+          (json['expected_profit_on_stock'] as num?)?.toDouble() ??
+          (unknown == 0 ? retail - cost : null),
+    );
+  }
+}
+
+class NonTrackedMarginLine {
+  const NonTrackedMarginLine({
+    required this.itemName,
+    required this.sellingPrice,
+    required this.estimatedUnitCost,
+    required this.unitMargin,
+    required this.costState,
+  });
+
+  final String itemName, costState;
+  final double sellingPrice;
+  final double? estimatedUnitCost, unitMargin;
+
+  factory NonTrackedMarginLine.fromJson(Map<String, dynamic> json) =>
+      NonTrackedMarginLine(
         itemName: json['item_name'] as String,
-        categoryName: json['category_name'] as String? ?? 'Uncategorised',
-        stockQuantity: (json['stock_quantity'] as num).toInt(),
-        costKnownQuantity: (json['cost_known_quantity'] as num).toInt(),
-        costUnknownQuantity: (json['cost_unknown_quantity'] as num).toInt(),
-        costValue: (json['cost_value'] as num).toDouble(),
-        retailValue: (json['retail_value'] as num).toDouble(),
+        sellingPrice: (json['selling_price'] as num).toDouble(),
+        estimatedUnitCost: (json['estimated_unit_cost'] as num?)?.toDouble(),
+        unitMargin: (json['unit_margin'] as num?)?.toDouble(),
+        costState: json['cost_state'] as String,
       );
 }

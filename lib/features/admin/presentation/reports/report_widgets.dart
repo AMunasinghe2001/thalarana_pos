@@ -9,6 +9,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
 
+/// The same quiet zebra stripe on report previews and exported PDFs.
+const reportAlternateRowColor = Color(0xFFF3F7F4);
+
+Color reportPreviewRowColor(int dataRowIndex) =>
+    dataRowIndex.isOdd ? reportAlternateRowColor : Colors.white;
+
+PdfColor reportPdfRowColor(int dataRowIndex) =>
+    dataRowIndex.isOdd ? PdfColor.fromHex('#F3F7F4') : PdfColors.white;
+
 /// The bundled portrait contains circular artwork within a large outer margin.
 /// Both renderers use the same square crop before fitting it into a badge.
 Future<Uint8List> _loadReportLogoArtwork() async {
@@ -142,6 +151,19 @@ class ReportChartSection {
   final List<ReportBarItem> items;
 }
 
+class ReportExtraTable {
+  const ReportExtraTable({
+    required this.title,
+    required this.columns,
+    required this.rows,
+    this.note,
+  });
+  final String title;
+  final List<String> columns;
+  final List<List<String>> rows;
+  final String? note;
+}
+
 class ReportBarChartCard extends StatelessWidget {
   const ReportBarChartCard({
     super.key,
@@ -272,9 +294,16 @@ class ReportTableCard extends StatelessWidget {
                   ),
               ],
               rows: [
-                for (final row in rows)
+                for (var rowIndex = 0; rowIndex < rows.length; rowIndex++)
                   DataRow(
-                    cells: [for (final cell in row) DataCell(Text(cell))],
+                    color: WidgetStatePropertyAll(
+                      rowIndex.isOdd
+                          ? Colors.white.withValues(alpha: .05)
+                          : Colors.transparent,
+                    ),
+                    cells: [
+                      for (final cell in rows[rowIndex]) DataCell(Text(cell)),
+                    ],
                   ),
               ],
             ),
@@ -364,6 +393,8 @@ class ReportPaperPreview extends StatefulWidget {
     this.totalRow,
     this.balanceRow,
     this.balanceIsLoss = false,
+    this.tableNote,
+    this.extraTables = const [],
     this.chartTitle,
     this.chartItems = const [],
     this.chartSections = const [],
@@ -378,6 +409,8 @@ class ReportPaperPreview extends StatefulWidget {
   final List<String>? totalRow;
   final List<String>? balanceRow;
   final bool balanceIsLoss;
+  final String? tableNote;
+  final List<ReportExtraTable> extraTables;
   final String? chartTitle;
   final List<ReportBarItem> chartItems;
   final List<ReportChartSection> chartSections;
@@ -420,6 +453,8 @@ class _ReportPaperPreviewState extends State<ReportPaperPreview> {
           totalRow: widget.totalRow,
           balanceRow: widget.balanceRow,
           balanceIsLoss: widget.balanceIsLoss,
+          tableNote: widget.tableNote,
+          extraTables: widget.extraTables,
           chartTitle: widget.chartTitle,
           chartItems: widget.chartItems,
           chartSections: widget.chartSections,
@@ -439,6 +474,8 @@ class _ReportPaperContent extends StatelessWidget {
     this.totalRow,
     this.balanceRow,
     this.balanceIsLoss = false,
+    this.tableNote,
+    this.extraTables = const [],
     required this.settings,
     this.chartTitle,
     this.chartItems = const [],
@@ -454,6 +491,8 @@ class _ReportPaperContent extends StatelessWidget {
   final List<String>? totalRow;
   final List<String>? balanceRow;
   final bool balanceIsLoss;
+  final String? tableNote;
+  final List<ReportExtraTable> extraTables;
   final String? chartTitle;
   final List<ReportBarItem> chartItems;
   final List<ReportChartSection> chartSections;
@@ -508,7 +547,7 @@ class _ReportPaperContent extends StatelessWidget {
     ],
   ];
 
-  Widget _table() => rows.isEmpty
+  Widget _table() => rows.isEmpty && totalRow == null && balanceRow == null
       ? Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Text(emptyText, style: const TextStyle(color: Colors.black54)),
@@ -533,10 +572,13 @@ class _ReportPaperContent extends StatelessWidget {
                   ),
               ],
             ),
-            for (final row in rows)
+            for (var rowIndex = 0; rowIndex < rows.length; rowIndex++)
               TableRow(
+                decoration: BoxDecoration(
+                  color: reportPreviewRowColor(rowIndex),
+                ),
                 children: [
-                  for (final cell in row)
+                  for (final cell in rows[rowIndex])
                     Padding(
                       padding: const EdgeInsets.all(8),
                       child: Text(
@@ -691,6 +733,73 @@ class _ReportPaperContent extends StatelessWidget {
           if (settings.chartPlacement == 'inline') ..._chartWidgets(),
           const SizedBox(height: 16),
           _table(),
+          if (tableNote != null) ...[
+            const SizedBox(height: 9),
+            Text(
+              tableNote!,
+              style: const TextStyle(fontSize: 10, color: Colors.black54),
+            ),
+          ],
+          for (final extra in extraTables) ...[
+            const Divider(color: Colors.black54, height: 32),
+            Text(
+              extra.title,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (extra.rows.isEmpty)
+              const Text('No items.', style: TextStyle(color: Colors.black54))
+            else
+              Table(
+                border: TableBorder.all(color: Colors.black26),
+                children: [
+                  TableRow(
+                    decoration: const BoxDecoration(color: Color(0xFFEEEEEE)),
+                    children: [
+                      for (final heading in extra.columns)
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            heading,
+                            style: const TextStyle(
+                              color: Colors.black87,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  for (var index = 0; index < extra.rows.length; index++)
+                    TableRow(
+                      decoration: BoxDecoration(
+                        color: reportPreviewRowColor(index),
+                      ),
+                      children: [
+                        for (final cell in extra.rows[index])
+                          Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                              cell,
+                              style: const TextStyle(
+                                color: Colors.black87,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            if (extra.note != null) ...[
+              const SizedBox(height: 8),
+              Text(extra.note!, style: const TextStyle(color: Colors.black54)),
+            ],
+          ],
           if (settings.footerNote.trim().isNotEmpty) ...[
             const Divider(color: Colors.black54, height: 32),
             Text(
@@ -762,9 +871,12 @@ Future<Uri?> exportReportPdf({
   List<String>? totalRow,
   List<String>? balanceRow,
   bool balanceIsLoss = false,
+  String? tableNote,
+  List<ReportExtraTable> extraTables = const [],
   String? chartTitle,
   List<ReportBarItem> chartItems = const [],
   List<ReportChartSection> chartSections = const [],
+  PdfPageFormat pageFormat = PdfPageFormat.a4,
 }) async {
   final settings = await ReportPresentationSettings.load();
   final logo = await reportPdfLogo(settings.showLogo);
@@ -775,27 +887,23 @@ Future<Uri?> exportReportPdf({
     chartSections,
   );
   final titleText = settings.displayTitle;
-  final table = tableRows.isNotEmpty
+  final table = tableRows.isNotEmpty || totalRow != null || balanceRow != null
       // ignore: deprecated_member_use
       ? pw.Table.fromTextArray(
           headers: tableHeaders,
           data: [...tableRows, ?totalRow, ?balanceRow],
-          cellDecoration: totalRow == null && balanceRow == null
-              ? null
-              : (index, cell, row) {
-                  if (totalRow != null && row == tableRows.length + 1) {
-                    return const pw.BoxDecoration(color: PdfColors.grey200);
-                  }
-                  if (balanceRow != null &&
-                      row == tableRows.length + (totalRow == null ? 1 : 2)) {
-                    return pw.BoxDecoration(
-                      color: balanceIsLoss
-                          ? PdfColors.red100
-                          : PdfColors.green100,
-                    );
-                  }
-                  return const pw.BoxDecoration();
-                },
+          cellDecoration: (index, cell, row) {
+            if (totalRow != null && row == tableRows.length + 1) {
+              return const pw.BoxDecoration(color: PdfColors.grey200);
+            }
+            if (balanceRow != null &&
+                row == tableRows.length + (totalRow == null ? 1 : 2)) {
+              return pw.BoxDecoration(
+                color: balanceIsLoss ? PdfColors.red100 : PdfColors.green100,
+              );
+            }
+            return const pw.BoxDecoration();
+          },
           headerStyle: pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
             fontSize: 9,
@@ -803,7 +911,8 @@ Future<Uri?> exportReportPdf({
           cellStyle: const pw.TextStyle(fontSize: 9),
           border: pw.TableBorder.all(color: PdfColors.grey400),
           headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-          rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
+          rowDecoration: pw.BoxDecoration(color: reportPdfRowColor(0)),
+          oddRowDecoration: pw.BoxDecoration(color: reportPdfRowColor(1)),
         )
       : pw.Text('No table records.');
   final header = <pw.Widget>[
@@ -844,7 +953,7 @@ Future<Uri?> exportReportPdf({
   final doc = pw.Document();
   doc.addPage(
     pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
+      pageFormat: pageFormat,
       build: (context) => [
         ...header,
         if (kpis.isNotEmpty) ...[
@@ -879,6 +988,45 @@ Future<Uri?> exportReportPdf({
         ],
         if (settings.chartPlacement == 'inline') ..._pdfChartWidgets(charts),
         table,
+        if (tableNote != null) ...[
+          pw.SizedBox(height: 9),
+          pw.Text(
+            tableNote,
+            style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+          ),
+        ],
+        for (final extra in extraTables) ...[
+          pw.SizedBox(height: 14),
+          pw.Divider(),
+          pw.Text(
+            extra.title,
+            style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 7),
+          if (extra.rows.isEmpty)
+            pw.Text('No items.')
+          else
+            // ignore: deprecated_member_use
+            pw.Table.fromTextArray(
+              headers: extra.columns,
+              data: extra.rows,
+              headerDecoration: const pw.BoxDecoration(
+                color: PdfColors.grey200,
+              ),
+              rowDecoration: pw.BoxDecoration(color: reportPdfRowColor(0)),
+              oddRowDecoration: pw.BoxDecoration(color: reportPdfRowColor(1)),
+              border: pw.TableBorder.all(color: PdfColors.grey400),
+              headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9,
+              ),
+              cellStyle: const pw.TextStyle(fontSize: 9),
+            ),
+          if (extra.note != null) ...[
+            pw.SizedBox(height: 7),
+            pw.Text(extra.note!, style: const pw.TextStyle(fontSize: 8)),
+          ],
+        ],
         if (settings.footerNote.trim().isNotEmpty) ...[
           pw.SizedBox(height: 14),
           pw.Divider(),

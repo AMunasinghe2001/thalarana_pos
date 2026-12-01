@@ -35,29 +35,43 @@ void main() {
     ]) {
       final rows = financeLedgerRows(_report(types));
       expect(rows, isNotEmpty);
-      expect(rows.every((row) => row.length == 4), isTrue);
+      expect(rows.every((row) => row.length == 6), isTrue);
+      expect(rows.first.take(3), [
+        '-',
+        'POS sales (period total)',
+        'Rs. 100.00',
+      ]);
+      if (types.contains('expense')) {
+        expect(rows.first[3], '2026-12-01');
+      }
     }
   });
 
   test('finance footer matches full-period totals for profit and loss', () {
     final profit = _report(const [], expense: 4000);
     expect(financeLedgerTotals(profit), [
+      '',
       'Total income (period)',
       'Rs. 100.00',
+      '',
       'Total expenses (period)',
       'Rs. 40.00',
     ]);
     expect(financeLedgerBalance(profit), [
+      '',
       'Profit / Surplus (period)',
       'Rs. 60.00',
+      '',
       '',
       '',
     ]);
 
     final loss = _report(const [], expense: 12000);
     expect(financeLedgerBalance(loss), [
+      '',
       'Loss / Deficit (period)',
       '-Rs. 20.00',
+      '',
       '',
       '',
     ]);

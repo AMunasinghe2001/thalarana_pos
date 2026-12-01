@@ -19,7 +19,7 @@ class GrnRepository {
     final rows = await client
         .from('goods_received_note_lines')
         .select(
-          'received_quantity,accepted_quantity,damaged_quantity,short_quantity,batch_number,expiry_date,quality_status,quality_note,purchase_item:supplier_purchase_items(description,unit_cost)',
+          'received_quantity,accepted_quantity,damaged_quantity,short_quantity,batch_number,expiry_date,quality_status,quality_note,purchase_item:supplier_purchase_items(description,quantity,units_per_purchase_unit,free_stock_units,unit_cost,subtotal,selling_price,stock_units)',
         )
         .eq('grn_id', grnId);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
@@ -42,5 +42,52 @@ class GrnRepository {
       'p_quality_note': qualityNote.trim(),
       'p_lines': lines,
     },
+  );
+}
+
+typedef GrnLineCost = ({
+  int totalUnits,
+  int lineCostCents,
+  double effectiveUnitCost,
+  int? batchRetailCents,
+  int? expectedBatchProfitCents,
+});
+
+/// One purchase line: paid packs plus FOC singles share the paid line cost.
+GrnLineCost? getEffectiveUnitCost(Map<String, dynamic> line) {
+  final purchase = line['purchase_item'];
+  if (purchase is! Map) return null;
+  final quantity = (purchase['quantity'] as num?)?.toInt();
+  final unitsInside =
+      (purchase['units_per_purchase_unit'] as num?)?.toInt() ?? 1;
+  final free = (purchase['free_stock_units'] as num?)?.toInt() ?? 0;
+  final costPerPurchase = (purchase['unit_cost'] as num?)?.toDouble();
+  if (quantity == null ||
+      quantity < 0 ||
+      unitsInside <= 0 ||
+      free < 0 ||
+      costPerPurchase == null ||
+      costPerPurchase < 0) {
+    return null;
+  }
+  final totalUnits = quantity * unitsInside + free;
+  if (totalUnits <= 0) return null;
+  final lineCostCents =
+      ((purchase['subtotal'] as num?)?.toDouble() ??
+          quantity * costPerPurchase) *
+      100;
+  final exactCostCents = lineCostCents.round();
+  final sellingPrice = (purchase['selling_price'] as num?)?.toDouble();
+  final retailCents = sellingPrice == null
+      ? null
+      : (totalUnits * sellingPrice * 100).round();
+  return (
+    totalUnits: totalUnits,
+    lineCostCents: exactCostCents,
+    effectiveUnitCost: exactCostCents / 100 / totalUnits,
+    batchRetailCents: retailCents,
+    expectedBatchProfitCents: retailCents == null
+        ? null
+        : retailCents - exactCostCents,
   );
 }

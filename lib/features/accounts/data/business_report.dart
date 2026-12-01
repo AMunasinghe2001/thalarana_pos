@@ -105,6 +105,19 @@ class ProductSales {
   final int quantity, amountCents;
 }
 
+class RealizedProfitSummary {
+  RealizedProfitSummary.fromJson(Map<String, dynamic> row)
+    : netSalesCents = ((row['net_sales'] as num) * 100).round(),
+      knownCostCents = ((row['known_cost'] as num) * 100).round(),
+      unknownLines = (row['unknown_lines'] as num).toInt(),
+      profitCents = row['realized_profit'] == null
+          ? null
+          : ((row['realized_profit'] as num) * 100).round();
+
+  final int netSalesCents, knownCostCents, unknownLines;
+  final int? profitCents;
+}
+
 class TrendPoint {
   TrendPoint.fromJson(Map<String, dynamic> row)
     : date = DateTime.parse(row['date'] as String),

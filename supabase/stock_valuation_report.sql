@@ -27,7 +27,6 @@ language sql stable security invoker set search_path = public as $$
     from public.items i
     left join public.categories c on c.id = i.category_id
     where i.stock_quantity is not null
-      and i.stock_quantity > 0
       and i.stock_source_item_id is null
   ), ordered_batches as (
     select i.id as item_id, i.name as item_name, i.category_name,

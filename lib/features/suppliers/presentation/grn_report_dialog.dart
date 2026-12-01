@@ -27,6 +27,35 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
   List<Map<String, dynamic>> _lines = const [];
   bool _loadingLines = false;
 
+  String _money(int cents) =>
+      '${cents < 0 ? '-' : ''}Rs. ${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
+
+  ({int units, int cost, int? retail, int? profit, int missing}) _costTotals() {
+    var units = 0, cost = 0, retail = 0, missing = 0;
+    for (final line in _lines) {
+      final resolved = getEffectiveUnitCost(line);
+      if (resolved == null) {
+        missing++;
+        units += (line['received_quantity'] as num?)?.toInt() ?? 0;
+        continue;
+      }
+      units += resolved.totalUnits;
+      cost += resolved.lineCostCents;
+      if (resolved.batchRetailCents == null) {
+        missing++;
+      } else {
+        retail += resolved.batchRetailCents!;
+      }
+    }
+    return (
+      units: units,
+      cost: cost,
+      retail: missing == 0 ? retail : null,
+      profit: missing == 0 ? retail - cost : null,
+      missing: missing,
+    );
+  }
+
   void refresh() {
     setState(() {
       _history = _repo.history();
@@ -81,7 +110,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
     final doc = pw.Document();
     doc.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
+        pageFormat: PdfPageFormat.a4.landscape,
         build: (_) => [
           pw.Row(
             children: [
@@ -136,11 +165,16 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
               'Batch',
               'Expiry',
               'Status',
+              'Unit Cost',
+              'Batch Profit',
             ],
             headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
+            rowDecoration: pw.BoxDecoration(color: reportPdfRowColor(0)),
+            oddRowDecoration: pw.BoxDecoration(color: reportPdfRowColor(1)),
             data: _lines.map((line) {
               final item = line['purchase_item'] as Map?;
+              final costing = getEffectiveUnitCost(line);
               return [
                 item?['description']?.toString() ?? '-',
                 '${line['received_quantity'] ?? 0}',
@@ -150,9 +184,24 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                 line['batch_number']?.toString() ?? '',
                 _date(line['expiry_date']),
                 line['quality_status']?.toString() ?? 'accepted',
+                costing == null
+                    ? 'Cost missing'
+                    : 'Rs. ${costing.effectiveUnitCost.toStringAsFixed(2)}',
+                costing?.expectedBatchProfitCents == null
+                    ? 'N/A'
+                    : _money(costing!.expectedBatchProfitCents!),
               ];
             }).toList(),
           ),
+          pw.SizedBox(height: 12),
+          pw.Text(
+            'Batch summary · ${_costTotals().units} units · Purchase cost ${_money(_costTotals().cost)} · Expected retail ${_costTotals().retail == null ? 'N/A' : _money(_costTotals().retail!)} · Expected profit ${_costTotals().profit == null ? 'N/A' : _money(_costTotals().profit!)}',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          ),
+          if (_costTotals().missing > 0)
+            pw.Text(
+              '${_costTotals().missing} line(s) lack cost or selling price.',
+            ),
           pw.SizedBox(height: 14),
           pw.Text(
             'Quality / condition note',
@@ -278,11 +327,18 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                   _Cell('Batch', bold: true),
                   _Cell('Expiry', bold: true),
                   _Cell('Status', bold: true),
+                  _Cell('Unit Cost', bold: true),
+                  _Cell('Batch Profit', bold: true),
                 ],
               ),
-              ..._lines.map((line) {
+              ..._lines.asMap().entries.map((entry) {
+                final line = entry.value;
                 final item = line['purchase_item'] as Map?;
+                final costing = getEffectiveUnitCost(line);
                 return TableRow(
+                  decoration: BoxDecoration(
+                    color: reportPreviewRowColor(entry.key),
+                  ),
                   children: [
                     _Cell(item?['description']?.toString() ?? '-'),
                     _Cell('${line['received_quantity'] ?? 0}'),
@@ -296,11 +352,30 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                     ),
                     _Cell(_date(line['expiry_date'])),
                     _Cell(line['quality_status']?.toString() ?? 'accepted'),
+                    _Cell(
+                      costing == null
+                          ? 'Cost missing'
+                          : 'Rs. ${costing.effectiveUnitCost.toStringAsFixed(2)}',
+                    ),
+                    _Cell(
+                      costing?.expectedBatchProfitCents == null
+                          ? 'N/A'
+                          : _money(costing!.expectedBatchProfitCents!),
+                    ),
                   ],
                 );
               }),
             ],
           ),
+          const SizedBox(height: 12),
+          Text(
+            'Batch summary · ${_costTotals().units} units · Purchase cost ${_money(_costTotals().cost)} · Expected retail ${_costTotals().retail == null ? 'N/A' : _money(_costTotals().retail!)} · Expected profit ${_costTotals().profit == null ? 'N/A' : _money(_costTotals().profit!)}',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          if (_costTotals().missing > 0)
+            Text(
+              '${_costTotals().missing} line(s) lack cost or selling price.',
+            ),
           const SizedBox(height: 18),
           const Text(
             'Quality / condition note',

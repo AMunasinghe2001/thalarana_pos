@@ -30,6 +30,8 @@ class SalesReportPageState extends State<SalesReportPage> {
   String? _error;
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
+  RealizedProfitSummary? _realizedProfit;
+  String? _profitError;
 
   List<List<String>> get _itemRows => [
     for (final p in _topProducts)
@@ -48,7 +50,26 @@ class SalesReportPageState extends State<SalesReportPage> {
     ('Net sales after discounts', money(report.sales)),
     ('Completed orders', '${report.orderCount}'),
     ('Avg net order value', money(report.averageBill)),
+    if (_realizedProfit != null) ...[
+      ('Known sale cost', money(_realizedProfit!.knownCostCents)),
+      (
+        _realizedProfit!.unknownLines == 0
+            ? 'Gross margin from saved costs'
+            : 'Gross margin (cost missing on ${_realizedProfit!.unknownLines} line(s))',
+        _realizedProfit!.profitCents == null
+            ? 'N/A'
+            : money(_realizedProfit!.profitCents!),
+      ),
+    ],
   ];
+
+  String? get _costNote =>
+      _profitError ??
+      (_realizedProfit?.unknownLines == 0
+          ? 'Gross margin uses sale-time item costs; default and recipe costs are estimates. Modifier costs and operating expenses are not included.'
+          : _realizedProfit == null
+          ? null
+          : 'Realized gross profit is unavailable until all sale lines have a known cost. Historical lines are not guessed from current prices.');
 
   @override
   void initState() {
@@ -62,14 +83,24 @@ class SalesReportPageState extends State<SalesReportPage> {
       _error = null;
     });
     try {
+      RealizedProfitSummary? realizedProfit;
+      String? profitError;
       final results = await Future.wait<Object>([
         _repo.fetch(_range),
         _repo.fetchTopProducts(_range),
       ]);
+      try {
+        realizedProfit = await _repo.fetchRealizedProfit(_range);
+      } catch (_) {
+        profitError =
+            'Sale cost snapshots are unavailable. Apply the costing migration.';
+      }
       if (!mounted) return;
       setState(() {
         _report = results[0] as BusinessReport;
         _topProducts = results[1] as List<ProductSales>;
+        _realizedProfit = realizedProfit;
+        _profitError = profitError;
         _loading = false;
       });
     } catch (e) {
@@ -97,6 +128,7 @@ class SalesReportPageState extends State<SalesReportPage> {
       ],
       tableRows: _itemRows,
       totalRow: _topProducts.isEmpty ? null : _itemTotal,
+      tableNote: _costNote,
       chartTitle: 'Sales by Payment Method',
       chartItems: _paymentChartItems(report),
     );
@@ -178,6 +210,7 @@ class SalesReportPageState extends State<SalesReportPage> {
               ],
               rows: _itemRows,
               totalRow: _topProducts.isEmpty ? null : _itemTotal,
+              tableNote: _costNote,
               chartTitle: 'Sales by Payment Method',
               chartItems: _paymentChartItems(report),
             )

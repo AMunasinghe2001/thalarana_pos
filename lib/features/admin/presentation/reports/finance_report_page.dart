@@ -16,40 +16,43 @@ class FinanceReportPage extends StatefulWidget {
   State<FinanceReportPage> createState() => FinanceReportPageState();
 }
 
-/// Each ledger row always has the four cells expected by the report table.
+/// Each side of the ledger has date, description, and amount cells.
 List<List<String>> financeLedgerRows(BusinessReport report) {
   final incomeRows = <List<String>>[
-    ['POS sales', money(report.sales)],
+    ['-', 'POS sales (period total)', money(report.sales)],
     for (final entry in report.entries.where(
       (entry) => entry.type == 'income' && !entry.voided,
     ))
-      [entry.category, money(entry.amountCents)],
+      [BusinessDate.iso(entry.date), entry.category, money(entry.amountCents)],
   ];
   final expenseRows = <List<String>>[
     for (final entry in report.entries.where(
       (entry) => entry.type == 'expense' && !entry.voided,
     ))
-      [entry.category, money(entry.amountCents)],
+      [BusinessDate.iso(entry.date), entry.category, money(entry.amountCents)],
   ];
   return List.generate(
     incomeRows.length > expenseRows.length
         ? incomeRows.length
         : expenseRows.length,
     (index) => [
-      ...(index < incomeRows.length ? incomeRows[index] : const ['', '']),
-      ...(index < expenseRows.length ? expenseRows[index] : const ['', '']),
+      ...(index < incomeRows.length ? incomeRows[index] : const ['', '', '']),
+      ...(index < expenseRows.length ? expenseRows[index] : const ['', '', '']),
     ],
   );
 }
 
 List<String> financeLedgerTotals(BusinessReport report) => [
+  '',
   'Total income (period)',
   money(report.sales + report.income),
+  '',
   'Total expenses (period)',
   money(report.expense),
 ];
 
 List<String> financeLedgerBalance(BusinessReport report) => [
+  '',
   report.net < 0
       ? 'Loss / Deficit (period)'
       : report.net == 0
@@ -58,7 +61,11 @@ List<String> financeLedgerBalance(BusinessReport report) => [
   money(report.net),
   '',
   '',
+  '',
 ];
+
+const financeLedgerNote =
+    'POS sales is the period total. The ledger shows up to 100 recent entries; totals include all non-voided entries in the selected period.';
 
 class IncomeExpensePaperPreview extends StatelessWidget {
   const IncomeExpensePaperPreview({
@@ -227,20 +234,21 @@ class _LedgerTable extends StatelessWidget {
               ),
             ],
           ),
-          for (final row in rows)
+          for (var rowIndex = 0; rowIndex < rows.length; rowIndex++)
             TableRow(
+              decoration: BoxDecoration(color: reportPreviewRowColor(rowIndex)),
               children: [
                 Padding(
                   padding: const EdgeInsets.all(7),
                   child: Text(
-                    row[0],
+                    rows[rowIndex][0],
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(7),
-                  child: Text(row[1], textAlign: TextAlign.right),
+                  child: Text(rows[rowIndex][1], textAlign: TextAlign.right),
                 ),
               ],
             ),
@@ -330,12 +338,15 @@ class FinanceReportPageState extends State<FinanceReportPage> {
       ],
       chartSections: _financeChartSections(report),
       tableHeaders: const [
+        'Date',
         'Income details',
         'Amount',
+        'Date',
         'Expense details',
         'Amount',
       ],
       tableRows: ledgerRows,
+      tableNote: financeLedgerNote,
       totalRow: financeLedgerTotals(report),
       balanceRow: financeLedgerBalance(report),
       balanceIsLoss: report.net < 0,
@@ -412,12 +423,15 @@ class FinanceReportPageState extends State<FinanceReportPage> {
                 (report.net >= 0 ? 'Profit' : 'Loss', money(report.net.abs())),
               ],
               columns: const [
+                'Date',
                 'Income details',
                 'Amount',
+                'Date',
                 'Expense details',
                 'Amount',
               ],
               rows: financeLedgerRows(report),
+              tableNote: financeLedgerNote,
               totalRow: financeLedgerTotals(report),
               balanceRow: financeLedgerBalance(report),
               balanceIsLoss: report.net < 0,

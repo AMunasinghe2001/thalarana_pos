@@ -481,6 +481,7 @@ class _InventoryFormState extends State<_InventoryForm> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _price = TextEditingController();
+  final _defaultCost = TextEditingController();
   final _partySurcharge = TextEditingController(text: '0.00');
   final _quantity = TextEditingController();
   final _stockUnitsPerSale = TextEditingController(text: '1');
@@ -498,6 +499,7 @@ class _InventoryFormState extends State<_InventoryForm> {
     _name.text = widget.editingCategory?.name ?? existingItem?.name ?? '';
     if (existingItem != null) {
       _price.text = existingItem.price.toStringAsFixed(2);
+      _defaultCost.text = existingItem.defaultCost?.toStringAsFixed(2) ?? '';
       _partySurcharge.text = existingItem.partySurcharge.toStringAsFixed(2);
       _category = existingItem.categoryId;
       _trackStock =
@@ -514,6 +516,7 @@ class _InventoryFormState extends State<_InventoryForm> {
   void dispose() {
     _name.dispose();
     _price.dispose();
+    _defaultCost.dispose();
     _partySurcharge.dispose();
     _quantity.dispose();
     _stockUnitsPerSale.dispose();
@@ -553,6 +556,9 @@ class _InventoryFormState extends State<_InventoryForm> {
               name: _name.text,
               categoryId: _category!,
               price: double.parse(_price.text.trim()),
+              defaultCost: _defaultCost.text.trim().isEmpty
+                  ? null
+                  : double.parse(_defaultCost.text.trim()),
               partySurcharge: double.parse(_partySurcharge.text.trim()),
               stock: stock,
               stockSourceItemId: _useSharedStock ? _stockSourceItemId : null,
@@ -566,6 +572,9 @@ class _InventoryFormState extends State<_InventoryForm> {
               name: _name.text,
               categoryId: _category!,
               price: double.parse(_price.text.trim()),
+              defaultCost: _defaultCost.text.trim().isEmpty
+                  ? null
+                  : double.parse(_defaultCost.text.trim()),
               partySurcharge: double.parse(_partySurcharge.text.trim()),
               stock: stock,
               stockSourceItemId: _useSharedStock ? _stockSourceItemId : null,
@@ -719,6 +728,32 @@ class _InventoryFormState extends State<_InventoryForm> {
                                   r'^\d+(\.\d{1,2})?$',
                                 ).hasMatch(v!.trim())
                             ? 'Enter a valid price with up to 2 decimals'
+                            : null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _defaultCost,
+                      enabled: !_saving,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Default / estimated unit cost (optional)',
+                        helperText:
+                            'Used when no supplier cost is available; for prepared items enter a recipe estimate.',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) return null;
+                        final amount = double.tryParse(text);
+                        return amount == null ||
+                                !amount.isFinite ||
+                                amount < 0 ||
+                                amount > 99999999.99 ||
+                                !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
+                            ? 'Enter a valid cost with up to 2 decimals'
                             : null;
                       },
                     ),
@@ -1090,8 +1125,8 @@ class _StockValuationDialogState extends State<_StockValuationDialog> {
                         Colors.lightBlueAccent,
                       ),
                       _total(
-                        'Potential margin',
-                        _money(retail - cost),
+                        'Potential margin on stock',
+                        unknown == 0 ? _money(retail - cost) : 'N/A',
                         Colors.orangeAccent,
                       ),
                     ],
@@ -1099,7 +1134,7 @@ class _StockValuationDialogState extends State<_StockValuationDialog> {
                   if (unknown > 0) ...[
                     const SizedBox(height: 14),
                     Text(
-                      '$unknown item units have no supplier cost record and are excluded from Cost value.',
+                      '$unknown stock units have no known cost. Cost value includes known units only; potential profit is unavailable.',
                       style: const TextStyle(
                         color: Colors.orangeAccent,
                         fontSize: 12,
@@ -1151,7 +1186,13 @@ class _StockValuationDialogState extends State<_StockValuationDialog> {
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
-                                      Text('Cost  ${_money(line.costValue)}'),
+                                      Text(
+                                        line.costUnknownQuantity == 0
+                                            ? 'Cost  ${_money(line.costValue)}'
+                                            : line.costKnownQuantity == 0
+                                            ? 'Cost missing'
+                                            : 'Known cost  ${_money(line.costValue)}',
+                                      ),
                                       const SizedBox(height: 3),
                                       Text(
                                         'Retail  ${_money(line.retailValue)}',

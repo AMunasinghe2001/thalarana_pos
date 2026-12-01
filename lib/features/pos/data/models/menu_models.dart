@@ -16,6 +16,7 @@ class MenuItem {
     required this.categoryId,
     required this.name,
     required this.price,
+    this.defaultCost,
     this.partySurcharge = 0,
     this.stockQuantity,
     this.stockSourceItemId,
@@ -30,6 +31,7 @@ class MenuItem {
   final String categoryId;
   final String name;
   final double price;
+  final double? defaultCost;
   final double partySurcharge;
   final bool isAvailable;
 
@@ -67,6 +69,7 @@ class MenuItem {
       categoryId: json['category_id'] as String,
       name: json['name'] as String,
       price: (json['price'] as num).toDouble(),
+      defaultCost: (json['default_cost'] as num?)?.toDouble(),
       partySurcharge: (json['party_surcharge'] as num?)?.toDouble() ?? 0,
       stockSourceItemId: json['stock_source_item_id'] as String?,
       stockSourceName: stockSource?['name'] as String?,
