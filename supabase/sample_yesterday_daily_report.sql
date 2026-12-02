@@ -19,6 +19,7 @@ declare
   v_o3 uuid := gen_random_uuid();
   v_o_void uuid := gen_random_uuid();
   v_purchase_id uuid;
+  v_supplier_id uuid;
   v_supplier_name text;
   v_invoice text;
   v_pay_id uuid := gen_random_uuid();
@@ -69,9 +70,9 @@ begin
     (gen_random_uuid(), gen_random_uuid(), v_yesterday, 'expense', 3500.00, 'Vegetables & Provisions', 'Morning market purchase', v_ts_morning),
     (gen_random_uuid(), gen_random_uuid(), v_yesterday, 'expense', 2200.00, 'Cooking gas', 'Kitchen gas refill', v_ts_evening);
 
-  -- 4. Supplier Payment (if an unpaid/existing supplier purchase exists)
-  select p.id, s.name, p.supplier_invoice
-    into v_purchase_id, v_supplier_name, v_invoice
+  -- 4. Supplier Payment & Supplier Return (if an existing supplier purchase exists)
+  select p.id, p.supplier_id, s.name, p.supplier_invoice
+    into v_purchase_id, v_supplier_id, v_supplier_name, v_invoice
   from public.supplier_purchases p
   join public.suppliers s on s.id = p.supplier_id
   order by p.purchase_date desc
@@ -91,6 +92,17 @@ begin
       'Supplier payment',
       concat_ws(' · ', 'Supplier: ' || v_supplier_name, nullif('Invoice ' || nullif(v_invoice, ''), 'Invoice '), 'Yesterday partial supplier payout'),
       v_pay_id,
+      v_ts_evening
+    );
+
+    insert into public.supplier_returns (id, supplier_id, purchase_id, return_date, total_amount, note, created_at)
+    values (
+      gen_random_uuid(),
+      v_supplier_id,
+      v_purchase_id,
+      v_yesterday,
+      1200.00,
+      'Damaged items returned to supplier',
       v_ts_evening
     );
   end if;

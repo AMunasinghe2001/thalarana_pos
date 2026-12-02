@@ -58,11 +58,41 @@ class DailySupplierPayment {
   final String note;
 }
 
-/// Single-day supplementary operational snapshot (supplier payments, voids, cash drawer).
+/// A voided / returned customer bill recorded on the selected business day.
+class DailyVoidedOrder {
+  const DailyVoidedOrder({
+    required this.amountCents,
+    required this.method,
+    required this.reason,
+  });
+
+  final int amountCents;
+  final String method;
+  final String reason;
+}
+
+/// A supplier stock return recorded on the selected business day.
+class DailySupplierReturn {
+  const DailySupplierReturn({
+    required this.supplierName,
+    required this.returnNumber,
+    required this.amountCents,
+    this.note = '',
+  });
+
+  final String supplierName;
+  final int returnNumber;
+  final int amountCents;
+  final String note;
+}
+
+/// Single-day supplementary operational snapshot (supplier payments, returns, voids, cash drawer).
 class DailyExtrasSummary {
   const DailyExtrasSummary({
     this.profit = DailyProfitSummary.unavailable,
     this.supplierPayments = const [],
+    this.supplierReturns = const [],
+    this.voidedOrders = const [],
     this.voidCount = 0,
     this.shiftCount = 0,
     this.openingCashCents = 0,
@@ -74,6 +104,8 @@ class DailyExtrasSummary {
 
   final DailyProfitSummary profit;
   final List<DailySupplierPayment> supplierPayments;
+  final List<DailySupplierReturn> supplierReturns;
+  final List<DailyVoidedOrder> voidedOrders;
   final int voidCount;
   final int shiftCount;
   final int openingCashCents;
@@ -82,6 +114,8 @@ class DailyExtrasSummary {
 
   int get supplierPaymentsTotalCents =>
       supplierPayments.fold(0, (sum, p) => sum + p.amountCents);
+  int get supplierReturnsTotalCents =>
+      supplierReturns.fold(0, (sum, r) => sum + r.amountCents);
 }
 
 /// Dedicated single-day owner/operator report: what came in, what was paid out,
@@ -175,11 +209,40 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     final voidsFuture = _safe(() async {
       final rows = await client
           .from('order_voids')
-          .select('id')
+          .select('reason,receipt_snapshot')
           .gte('voided_at', startTs)
-          .lte('voided_at', endTs);
-      return (rows as List).length;
-    }, 0);
+          .lte('voided_at', endTs)
+          .order('voided_at', ascending: false);
+      return (rows as List).map((raw) {
+        final r = Map<String, dynamic>.from(raw as Map);
+        final snap = r['receipt_snapshot'] as Map?;
+        return DailyVoidedOrder(
+          amountCents: (((snap?['total_amount'] as num?)?.toDouble() ?? 0) * 100)
+              .round(),
+          method: snap?['payment_method']?.toString() ?? 'cash',
+          reason: r['reason']?.toString().trim() ?? 'Voided',
+        );
+      }).toList(growable: false);
+    }, const <DailyVoidedOrder>[]);
+
+    final supplierReturnsFuture = _safe(() async {
+      final rows = await client
+          .from('supplier_returns')
+          .select('return_number,total_amount,note,supplier:suppliers(name)')
+          .eq('return_date', dayIso)
+          .order('created_at', ascending: false);
+      return (rows as List).map((raw) {
+        final r = Map<String, dynamic>.from(raw as Map);
+        final supplier = r['supplier'] as Map?;
+        return DailySupplierReturn(
+          supplierName: supplier?['name']?.toString() ?? 'Supplier',
+          returnNumber: (r['return_number'] as num?)?.toInt() ?? 0,
+          amountCents:
+              (((r['total_amount'] as num?)?.toDouble() ?? 0) * 100).round(),
+          note: r['note']?.toString().trim() ?? '',
+        );
+      }).toList(growable: false);
+    }, const <DailySupplierReturn>[]);
 
     final shiftsFuture = _safe(() async {
       final rows = await client
@@ -197,9 +260,12 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
       supplierPaymentsFuture,
       voidsFuture,
       shiftsFuture,
+      supplierReturnsFuture,
     ]);
 
+    final voidedOrders = results[2] as List<DailyVoidedOrder>;
     final shifts = results[3] as List<Map<String, dynamic>>;
+    final supplierReturns = results[4] as List<DailySupplierReturn>;
     final openingCash = shifts.fold<int>(
       0,
       (s, r) => s + ((r['opening_cash_cents'] as num?)?.toInt() ?? 0),
@@ -219,7 +285,9 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     return DailyExtrasSummary(
       profit: results[0] as DailyProfitSummary,
       supplierPayments: results[1] as List<DailySupplierPayment>,
-      voidCount: results[2] as int,
+      supplierReturns: supplierReturns,
+      voidedOrders: voidedOrders,
+      voidCount: voidedOrders.length,
       shiftCount: shifts.length,
       openingCashCents: openingCash,
       expectedCashCents: expectedCash,
@@ -273,6 +341,20 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
             sp.supplierName,
             'Purchase #${sp.purchaseNumber} · ${_label(sp.method)}',
             money(sp.amountCents),
+          ],
+        for (final sr in extras.supplierReturns)
+          [
+            'Supplier Return',
+            sr.supplierName,
+            'Return #${sr.returnNumber}${sr.note.isEmpty ? '' : ' · ${sr.note}'}',
+            money(sr.amountCents),
+          ],
+        for (final v in extras.voidedOrders)
+          [
+            'Voided Bill',
+            _label(v.method),
+            v.reason,
+            money(v.amountCents),
           ],
         for (final e in expenseEntries)
           [
@@ -377,6 +459,8 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
             ),
             const SizedBox(height: 18),
             _operationsAndDrawerSection(report, extras),
+            const SizedBox(height: 18),
+            _returnsAndVoidsSection(extras),
             const SizedBox(height: 18),
             _soldItemsSection(),
           ],
@@ -747,6 +831,68 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
             fontSize: 15,
           ),
         ),
+      ],
+    ),
+  );
+
+  Widget _returnsAndVoidsSection(DailyExtrasSummary extras) => DashboardPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Returns & voids on this day',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Supplier stock returns and voided customer bills recorded on this day',
+          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+        if (extras.supplierReturns.isEmpty && extras.voidedOrders.isEmpty)
+          const Text(
+            'No stock returns or voided bills on this day.',
+            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          )
+        else ...[
+          if (extras.supplierReturns.isNotEmpty) ...[
+            const Text(
+              'SUPPLIER STOCK RETURNS',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Colors.amberAccent,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final sr in extras.supplierReturns)
+              _lineRow(
+                '${sr.supplierName} · Return #${sr.returnNumber}',
+                sr.note.isEmpty ? 'Stock returned to supplier' : sr.note,
+                money(sr.amountCents),
+                Colors.amberAccent,
+              ),
+            if (extras.voidedOrders.isNotEmpty) const SizedBox(height: 14),
+          ],
+          if (extras.voidedOrders.isNotEmpty) ...[
+            const Text(
+              'VOIDED / RETURNED BILLS',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Colors.redAccent,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final v in extras.voidedOrders)
+              _lineRow(
+                'Voided (${_label(v.method)})',
+                v.reason,
+                money(v.amountCents),
+                Colors.redAccent,
+              ),
+          ],
+        ],
       ],
     ),
   );

@@ -102,6 +102,21 @@ void main() {
                       amountCents: 45000,
                     ),
                   ],
+                  supplierReturns: [
+                    DailySupplierReturn(
+                      supplierName: 'Highland Dairy',
+                      returnNumber: 4,
+                      amountCents: 12000,
+                      note: 'Damaged cartons',
+                    ),
+                  ],
+                  voidedOrders: [
+                    DailyVoidedOrder(
+                      amountCents: 85000,
+                      method: 'cash',
+                      reason: 'Customer changed order',
+                    ),
+                  ],
                   voidCount: 1,
                   shiftCount: 1,
                   openingCashCents: 100000,
@@ -124,6 +139,9 @@ void main() {
       );
       expect(find.text('Highland Dairy'), findsOneWidget);
       expect(find.text('Day operations & cash drawer'), findsOneWidget);
+      expect(find.text('Returns & voids on this day'), findsOneWidget);
+      expect(find.text('Highland Dairy · Return #4'), findsOneWidget);
+      expect(find.text('Customer changed order'), findsOneWidget);
       expect(find.text('Rs. 600.00'), findsOneWidget);
       expect(find.text('Chicken Fried Rice'), findsOneWidget);
     },
