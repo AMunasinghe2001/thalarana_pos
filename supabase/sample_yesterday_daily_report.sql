@@ -11,9 +11,9 @@ declare
   v_ts_evening timestamptz := (v_yesterday::text || ' 19:45:00+05:30')::timestamptz;
   v_ts_close   timestamptz := (v_yesterday::text || ' 22:30:00+05:30')::timestamptz;
 
-  v_item1 uuid;
-  v_item2 uuid;
-  v_item3 uuid;
+  v_item1 uuid; v_name1 text; v_price1 numeric(10,2);
+  v_item2 uuid; v_name2 text; v_price2 numeric(10,2);
+  v_item3 uuid; v_name3 text; v_price3 numeric(10,2);
   v_o1 uuid := gen_random_uuid();
   v_o2 uuid := gen_random_uuid();
   v_o3 uuid := gen_random_uuid();
@@ -23,29 +23,32 @@ declare
   v_invoice text;
   v_pay_id uuid := gen_random_uuid();
 begin
-  -- Pick up to 3 available menu items
-  select id into v_item1 from public.items where is_available = true order by name limit 1;
-  select id into v_item2 from public.items where is_available = true order by name offset 1 limit 1;
-  select id into v_item3 from public.items where is_available = true order by name offset 2 limit 1;
-  if v_item2 is null then v_item2 := v_item1; end if;
-  if v_item3 is null then v_item3 := v_item1; end if;
+  -- Pick up to 3 available untracked menu items with their actual prices
+  select id, name, price into v_item1, v_name1, v_price1
+  from public.items where is_available = true and stock_quantity is null order by name limit 1;
+  select id, name, price into v_item2, v_name2, v_price2
+  from public.items where is_available = true and stock_quantity is null order by name offset 1 limit 1;
+  select id, name, price into v_item3, v_name3, v_price3
+  from public.items where is_available = true and stock_quantity is null order by name offset 2 limit 1;
 
   if v_item1 is null then
-    raise exception 'No menu items found in public.items';
+    raise exception 'No untracked menu items found in public.items';
   end if;
+  if v_item2 is null then v_item2 := v_item1; v_name2 := v_name1; v_price2 := v_price1; end if;
+  if v_item3 is null then v_item3 := v_item1; v_name3 := v_name1; v_price3 := v_price1; end if;
 
   -- 1. Completed Orders (Cash Takeaway, Card Dining, Bank Transfer Party)
   insert into public.orders (id, total_amount, discount_amount, payment_method, order_type, status, created_at)
   values
-    (v_o1, 2400.00, 100.00, 'cash', 'takeaway', 'completed', v_ts_morning),
-    (v_o2, 3200.00, 0.00, 'card', 'dining', 'completed', v_ts_lunch),
-    (v_o3, 4500.00, 200.00, 'transfer', 'party', 'completed', v_ts_evening);
+    (v_o1, greatest(0, v_price1 * 2 - 100.00), 100.00, 'cash', 'takeaway', 'completed', v_ts_morning),
+    (v_o2, v_price2 * 2, 0.00, 'card', 'dining', 'completed', v_ts_lunch),
+    (v_o3, greatest(0, v_price3 * 3 - 200.00), 200.00, 'transfer', 'party', 'completed', v_ts_evening);
 
   insert into public.order_items (order_id, item_id, item_name, quantity, unit_price, subtotal, unit_cost_at_sale)
   values
-    (v_o1, v_item1, 'Sample Item 1', 2, 1250.00, 2500.00, 750.00),
-    (v_o2, v_item2, 'Sample Item 2', 2, 1600.00, 3200.00, 950.00),
-    (v_o3, v_item3, 'Sample Item 3', 3, 1566.67, 4700.00, 900.00);
+    (v_o1, v_item1, v_name1, 2, v_price1, v_price1 * 2, round(v_price1 * 0.60, 2)),
+    (v_o2, v_item2, v_name2, 2, v_price2, v_price2 * 2, round(v_price2 * 0.60, 2)),
+    (v_o3, v_item3, v_name3, 3, v_price3, v_price3 * 3, round(v_price3 * 0.60, 2));
 
   -- 2. Voided Order
   insert into public.orders (id, total_amount, discount_amount, payment_method, order_type, status, created_at)
