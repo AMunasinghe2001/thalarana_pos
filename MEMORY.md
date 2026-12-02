@@ -317,3 +317,25 @@ Read this file before project work and update it after each task that changes th
   cashier shift, finance-link, daily-rollover and split-payment scripts;
   remote application is not verified. Past stored close snapshots are not
   rewritten. `flutter analyze` passed; 12 focused shift/report tests passed.
+- GRN Stock Report now searches the full paginated GRN history by number,
+  supplier, invoice, PO and date. Preview/PDF share one 12-column line
+  formatter with FOC units, saleable estimate, readable quality status,
+  consistent blank-field placeholders, cost and batch profit. Linked tracked
+  purchase lines are sellable; unlinked legacy purchase lines are classified
+  as supplies and excluded from sellable retail/profit, with this inference
+  stated in the report. The batch summary separates known purchase cost,
+  supply cost, sellable retail/profit, and separate missing purchase cost,
+  unit conversion and selling-price counts. Fractional legacy supply lines
+  retain known invoice subtotal even without a valid stock-unit conversion.
+  Saleable estimate excludes damaged/short/rejected units but retains full
+  invoice cost; GRN quality annotations do not themselves adjust recorded
+  stock or supplier invoice. Preview scrolls horizontally and PDF uses small
+  text on landscape A4. `flutter analyze` and 11 focused GRN/report tests
+  passed. A persistent explicit sellable/supply flag and inventory correction
+  for quality discrepancies are not present in the current schema.
+- Report settings now exist only as an embedded panel at the top of the
+  Reports landing page. Removed the redundant Report Settings sidebar entry
+  and standalone sub-page; legacy in-app `settings` section selection resolves
+  to the Reports landing page. The settings persistence and shared
+  preview/PDF configuration were unchanged. `flutter analyze` and five
+  focused report settings/table tests passed.

@@ -4,14 +4,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/theme/app_theme.dart';
 import 'report_widgets.dart';
 
-class ReportSettingsPage extends StatefulWidget {
-  const ReportSettingsPage({super.key, this.embedded = false});
-  final bool embedded;
+class ReportSettingsPanel extends StatefulWidget {
+  const ReportSettingsPanel({super.key});
   @override
-  State<ReportSettingsPage> createState() => _ReportSettingsPageState();
+  State<ReportSettingsPanel> createState() => _ReportSettingsPanelState();
 }
 
-class _ReportSettingsPageState extends State<ReportSettingsPage> {
+class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
   bool _loading = true, _saving = false, _charts = true, _logo = true;
   String _placement = 'inline';
   final _title = TextEditingController();
@@ -205,9 +204,7 @@ class _ReportSettingsPageState extends State<ReportSettingsPage> {
                 ),
               ],
             );
-            return widget.embedded
-                ? content
-                : SingleChildScrollView(child: content);
+            return content;
           },
         );
 }

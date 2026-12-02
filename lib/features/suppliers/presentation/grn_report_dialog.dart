@@ -26,34 +26,75 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
   String? _selectedId, _error;
   List<Map<String, dynamic>> _lines = const [];
   bool _loadingLines = false;
+  String _query = '';
 
   String _money(int cents) =>
       '${cents < 0 ? '-' : ''}Rs. ${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
 
-  ({int units, int cost, int? retail, int? profit, int missing}) _costTotals() {
-    var units = 0, cost = 0, retail = 0, missing = 0;
-    for (final line in _lines) {
-      final resolved = getEffectiveUnitCost(line);
-      if (resolved == null) {
-        missing++;
-        units += (line['received_quantity'] as num?)?.toInt() ?? 0;
-        continue;
-      }
-      units += resolved.totalUnits;
-      cost += resolved.lineCostCents;
-      if (resolved.batchRetailCents == null) {
-        missing++;
-      } else {
-        retail += resolved.batchRetailCents!;
-      }
-    }
-    return (
-      units: units,
-      cost: cost,
-      retail: missing == 0 ? retail : null,
-      profit: missing == 0 ? retail - cost : null,
-      missing: missing,
-    );
+  List<GrnReportLine> get _reportLines =>
+      _lines.map(GrnReportLine.new).toList(growable: false);
+  GrnReportSummary get _summary => GrnReportSummary(_reportLines);
+
+  static const _headers = [
+    'Item',
+    'Received',
+    'Accepted',
+    'Damaged',
+    'Short',
+    'FOC',
+    'Saleable*',
+    'Batch',
+    'Expiry',
+    'Status',
+    'Unit Cost',
+    'Batch Profit',
+  ];
+  String _optional(Object? value) {
+    final text = value?.toString().trim() ?? '';
+    return text.isEmpty ? '-' : text;
+  }
+
+  List<String> _cells(GrnReportLine line) => [
+    line.sellable ? line.itemName : '${line.itemName} (Supply)',
+    '${line.received}',
+    '${line.accepted}',
+    '${line.damaged}',
+    '${line.short}',
+    '${line.free}',
+    line.sellable ? '${line.saleableUnits}' : 'Supply',
+    _optional(line.source['batch_number']),
+    _date(line.source['expiry_date']),
+    line.status,
+    line.cost == null
+        ? line.purchaseCostCents == null
+              ? 'Cost missing'
+              : 'N/A (No unit conversion)'
+        : 'Rs. ${line.cost!.effectiveUnitCost.toStringAsFixed(2)}',
+    !line.sellable
+        ? 'N/A (Non-sellable)'
+        : line.expectedProfitCents == null
+        ? 'N/A (Missing data)'
+        : _money(line.expectedProfitCents!),
+  ];
+  String get _summaryText {
+    final s = _summary;
+    return 'Batch summary · Received ${s.received} · Accepted ${s.accepted} · '
+        'Damaged ${s.damaged} · Short ${s.short} · FOC ${s.free} · '
+        'Saleable estimate ${s.saleable} · Purchase cost (known) ${_money(s.knownPurchaseCost)} · '
+        'Supply cost ${_money(s.supplyCost)} · Sellable expected retail '
+        '${s.missingPrice > 0 ? 'N/A' : _money(s.sellableRetail)} · '
+        'Sellable expected profit ${s.sellableProfit == null ? 'N/A' : _money(s.sellableProfit!)}';
+  }
+
+  String get _qualityNote {
+    final s = _summary;
+    return '${s.supplies} supply line(s); ${s.missingCost} line(s) missing purchase cost; '
+        '${s.missingUnitCost} line(s) without unit conversion; '
+        '${s.missingPrice} sellable line(s) missing price. '
+        'Unlinked purchase lines are treated as supplies; verify legacy lines. '
+        '*Saleable estimate = min(accepted, received - damaged - short). '
+        'The invoice purchase cost includes all paid packs; FOC units lower effective unit cost. '
+        'Damaged/short units reduce potential retail, but GRN quality fields do not change stock or invoice cost.';
   }
 
   void refresh() {
@@ -149,59 +190,30 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
               pw.Text('GRN No: ${grn['grn_number']}'),
               pw.Text('Received: ${_date(grn['received_at'])}'),
               pw.Text('Supplier: ${_supplier(grn)}'),
-              pw.Text('PO No: ${grn['po_number'] ?? '-'}'),
+              pw.Text('PO No: ${_optional(grn['po_number'])}'),
               pw.Text('Invoice: ${_invoice(grn)}'),
-              pw.Text('Received by: ${grn['receiver_name'] ?? '-'}'),
+              pw.Text('Received by: ${_optional(grn['receiver_name'])}'),
             ],
           ),
           pw.SizedBox(height: 14),
           pw.Table.fromTextArray(
-            headers: const [
-              'Item',
-              'Received',
-              'Accepted',
-              'Damaged',
-              'Short',
-              'Batch',
-              'Expiry',
-              'Status',
-              'Unit Cost',
-              'Batch Profit',
-            ],
-            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            headers: _headers,
+            cellStyle: const pw.TextStyle(fontSize: 7),
+            headerStyle: pw.TextStyle(
+              fontSize: 7,
+              fontWeight: pw.FontWeight.bold,
+            ),
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
             rowDecoration: pw.BoxDecoration(color: reportPdfRowColor(0)),
             oddRowDecoration: pw.BoxDecoration(color: reportPdfRowColor(1)),
-            data: _lines.map((line) {
-              final item = line['purchase_item'] as Map?;
-              final costing = getEffectiveUnitCost(line);
-              return [
-                item?['description']?.toString() ?? '-',
-                '${line['received_quantity'] ?? 0}',
-                '${line['accepted_quantity'] ?? 0}',
-                '${line['damaged_quantity'] ?? 0}',
-                '${line['short_quantity'] ?? 0}',
-                line['batch_number']?.toString() ?? '',
-                _date(line['expiry_date']),
-                line['quality_status']?.toString() ?? 'accepted',
-                costing == null
-                    ? 'Cost missing'
-                    : 'Rs. ${costing.effectiveUnitCost.toStringAsFixed(2)}',
-                costing?.expectedBatchProfitCents == null
-                    ? 'N/A'
-                    : _money(costing!.expectedBatchProfitCents!),
-              ];
-            }).toList(),
+            data: _reportLines.map(_cells).toList(),
           ),
           pw.SizedBox(height: 12),
           pw.Text(
-            'Batch summary · ${_costTotals().units} units · Purchase cost ${_money(_costTotals().cost)} · Expected retail ${_costTotals().retail == null ? 'N/A' : _money(_costTotals().retail!)} · Expected profit ${_costTotals().profit == null ? 'N/A' : _money(_costTotals().profit!)}',
+            _summaryText,
             style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
           ),
-          if (_costTotals().missing > 0)
-            pw.Text(
-              '${_costTotals().missing} line(s) lack cost or selling price.',
-            ),
+          pw.Text(_qualityNote, style: const pw.TextStyle(fontSize: 8)),
           pw.SizedBox(height: 14),
           pw.Text(
             'Quality / condition note',
@@ -306,76 +318,45 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
               Text('GRN No: ${grn['grn_number']}'),
               Text('Received: ${_date(grn['received_at'])}'),
               Text('Supplier: ${_supplier(grn)}'),
-              Text('PO No: ${grn['po_number'] ?? '-'}'),
+              Text('PO No: ${_optional(grn['po_number'])}'),
               Text('Invoice: ${_invoice(grn)}'),
-              Text('Received by: ${grn['receiver_name'] ?? '-'}'),
+              Text('Received by: ${_optional(grn['receiver_name'])}'),
             ],
           ),
           const SizedBox(height: 18),
-          Table(
-            border: TableBorder.all(color: const Color(0xFF9BA59E)),
-            columnWidths: const {0: FlexColumnWidth(2.5)},
-            children: [
-              const TableRow(
-                decoration: BoxDecoration(color: Color(0xFFE5E9E5)),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: 1500,
+              child: Table(
+                border: TableBorder.all(color: const Color(0xFF9BA59E)),
+                columnWidths: const {0: FlexColumnWidth(2.5)},
                 children: [
-                  _Cell('Item', bold: true),
-                  _Cell('Received', bold: true),
-                  _Cell('Accepted', bold: true),
-                  _Cell('Damaged', bold: true),
-                  _Cell('Short', bold: true),
-                  _Cell('Batch', bold: true),
-                  _Cell('Expiry', bold: true),
-                  _Cell('Status', bold: true),
-                  _Cell('Unit Cost', bold: true),
-                  _Cell('Batch Profit', bold: true),
+                  TableRow(
+                    decoration: const BoxDecoration(color: Color(0xFFE5E9E5)),
+                    children: [
+                      for (final header in _headers) _Cell(header, bold: true),
+                    ],
+                  ),
+                  for (final entry in _reportLines.asMap().entries)
+                    TableRow(
+                      decoration: BoxDecoration(
+                        color: reportPreviewRowColor(entry.key),
+                      ),
+                      children: [
+                        for (final cell in _cells(entry.value)) _Cell(cell),
+                      ],
+                    ),
                 ],
               ),
-              ..._lines.asMap().entries.map((entry) {
-                final line = entry.value;
-                final item = line['purchase_item'] as Map?;
-                final costing = getEffectiveUnitCost(line);
-                return TableRow(
-                  decoration: BoxDecoration(
-                    color: reportPreviewRowColor(entry.key),
-                  ),
-                  children: [
-                    _Cell(item?['description']?.toString() ?? '-'),
-                    _Cell('${line['received_quantity'] ?? 0}'),
-                    _Cell('${line['accepted_quantity'] ?? 0}'),
-                    _Cell('${line['damaged_quantity'] ?? 0}'),
-                    _Cell('${line['short_quantity'] ?? 0}'),
-                    _Cell(
-                      line['batch_number']?.toString().isEmpty ?? true
-                          ? '-'
-                          : line['batch_number'].toString(),
-                    ),
-                    _Cell(_date(line['expiry_date'])),
-                    _Cell(line['quality_status']?.toString() ?? 'accepted'),
-                    _Cell(
-                      costing == null
-                          ? 'Cost missing'
-                          : 'Rs. ${costing.effectiveUnitCost.toStringAsFixed(2)}',
-                    ),
-                    _Cell(
-                      costing?.expectedBatchProfitCents == null
-                          ? 'N/A'
-                          : _money(costing!.expectedBatchProfitCents!),
-                    ),
-                  ],
-                );
-              }),
-            ],
+            ),
           ),
           const SizedBox(height: 12),
           Text(
-            'Batch summary · ${_costTotals().units} units · Purchase cost ${_money(_costTotals().cost)} · Expected retail ${_costTotals().retail == null ? 'N/A' : _money(_costTotals().retail!)} · Expected profit ${_costTotals().profit == null ? 'N/A' : _money(_costTotals().profit!)}',
+            _summaryText,
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
-          if (_costTotals().missing > 0)
-            Text(
-              '${_costTotals().missing} line(s) lack cost or selling price.',
-            ),
+          Text(_qualityNote, style: const TextStyle(fontSize: 10)),
           const SizedBox(height: 18),
           const Text(
             'Quality / condition note',
@@ -449,6 +430,21 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                         .where((row) => row['id'] == _selectedId)
                         .cast<Map<String, dynamic>>()
                         .firstOrNull;
+                    final query = _query.trim().toLowerCase();
+                    final filteredRows = query.isEmpty
+                        ? rows
+                        : rows
+                              .where((row) {
+                                final haystack = [
+                                  row['grn_number'],
+                                  _supplier(row),
+                                  _invoice(row),
+                                  row['po_number'],
+                                  _date(row['received_at']),
+                                ].join(' ').toLowerCase();
+                                return haystack.contains(query);
+                              })
+                              .toList(growable: false);
                     final menu = Container(
                       width: wide ? 300 : null,
                       padding: const EdgeInsets.all(12),
@@ -481,18 +477,35 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                               ),
                             ),
                           ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: TextField(
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.search),
+                                hintText: 'Search GRN, supplier, invoice, date',
+                                isDense: true,
+                              ),
+                              onChanged: (value) =>
+                                  setState(() => _query = value),
+                            ),
+                          ),
                           Expanded(
-                            child: ListView.separated(
-                              itemCount: rows.length,
+                            child: filteredRows.isEmpty
+                                ? const Center(child: Text('No matching GRNs'))
+                                : ListView.separated(
+                              itemCount: filteredRows.length,
                               separatorBuilder: (_, _) =>
                                   const Divider(height: 1),
                               itemBuilder: (_, index) {
-                                final row = rows[index];
+                                final row = filteredRows[index];
                                 return ListTile(
                                   selected: row['id'] == _selectedId,
                                   title: Text('GRN #${row['grn_number']}'),
                                   subtitle: Text(
-                                    '${_supplier(row)}\n${_date(row['received_at'])} · PO ${row['po_number'] ?? '-'}',
+                                    '${_supplier(row)}\n${_date(row['received_at'])} · PO ${_optional(row['po_number'])}',
                                   ),
                                   isThreeLine: true,
                                   onTap: () => _select(row),
@@ -503,7 +516,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                         ],
                       ),
                     );
-                    final detail = _selectedId == null
+                    final detail = _selectedId == null || selected == null
                         ? const Center(
                             child: Text(
                               'Select a GRN to see the report preview.',
@@ -520,7 +533,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'GRN Stock Report · #${selected!['grn_number']}',
+                                      'GRN Stock Report · #${selected['grn_number']}',
                                       style: const TextStyle(
                                         fontSize: 20,
                                         fontWeight: FontWeight.w800,

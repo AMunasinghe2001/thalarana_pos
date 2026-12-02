@@ -5,21 +5,27 @@ class GrnRepository {
   final SupabaseClient client;
 
   Future<List<Map<String, dynamic>>> history() async {
-    final rows = await client
-        .from('goods_received_notes')
-        .select(
-          'id,grn_number,received_at,po_number,receiver_name,quality_note,purchase:supplier_purchases(purchase_number,supplier_invoice,supplier:suppliers(name))',
-        )
-        .order('received_at', ascending: false)
-        .limit(100);
-    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+    final result = <Map<String, dynamic>>[];
+    for (var offset = 0; ; offset += 500) {
+      final page = await client
+          .from('goods_received_notes')
+          .select(
+            'id,grn_number,received_at,po_number,receiver_name,quality_note,purchase:supplier_purchases(purchase_number,supplier_invoice,supplier:suppliers(name))',
+          )
+          .order('received_at', ascending: false)
+          .order('id', ascending: false)
+          .range(offset, offset + 499);
+      result.addAll(page.map((row) => Map<String, dynamic>.from(row)));
+      if (page.length < 500) break;
+    }
+    return result;
   }
 
   Future<List<Map<String, dynamic>>> lines(String grnId) async {
     final rows = await client
         .from('goods_received_note_lines')
         .select(
-          'received_quantity,accepted_quantity,damaged_quantity,short_quantity,batch_number,expiry_date,quality_status,quality_note,purchase_item:supplier_purchase_items(description,quantity,units_per_purchase_unit,free_stock_units,unit_cost,subtotal,selling_price,stock_units)',
+          'received_quantity,accepted_quantity,damaged_quantity,short_quantity,batch_number,expiry_date,quality_status,quality_note,purchase_item:supplier_purchase_items(description,item_id,quantity,units_per_purchase_unit,free_stock_units,unit_cost,subtotal,selling_price,stock_units)',
         )
         .eq('grn_id', grnId);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
@@ -90,4 +96,127 @@ GrnLineCost? getEffectiveUnitCost(Map<String, dynamic> line) {
         ? null
         : retailCents - exactCostCents,
   );
+}
+
+/// A GRN's quality fields are annotations: the legacy write path does not
+/// alter stock or invoice cost when damaged/short quantities are entered.
+/// This estimate excludes those units from potential retail while retaining
+/// the complete invoiced cost. It must not be used as current stock balance.
+class GrnReportLine {
+  GrnReportLine(Map<String, dynamic> line)
+    : source = line,
+      cost = getEffectiveUnitCost(line),
+      sellable = _sellable(line),
+      received = _int(line['received_quantity']),
+      accepted = _int(line['accepted_quantity']),
+      damaged = _int(line['damaged_quantity']),
+      short = _int(line['short_quantity']),
+      free = _int((line['purchase_item'] as Map?)?['free_stock_units']);
+
+  final Map<String, dynamic> source;
+  final GrnLineCost? cost;
+  final bool sellable;
+  final int received, accepted, damaged, short, free;
+
+  static int _int(Object? value) => (value as num?)?.toInt() ?? 0;
+  static bool _sellable(Map<String, dynamic> line) {
+    final purchase = line['purchase_item'];
+    if (purchase is! Map) return true; // Unknown is not proof of a supply.
+    if (purchase['is_sellable'] is bool) return purchase['is_sellable'] as bool;
+    return purchase['item_id'] != null;
+  }
+
+  String get itemName {
+    final value = (source['purchase_item'] as Map?)?['description']
+        ?.toString()
+        .trim();
+    return value == null || value.isEmpty ? 'Unnamed item' : value;
+  }
+
+  int get saleableUnits {
+    if (source['quality_status']?.toString().toLowerCase() == 'rejected') {
+      return 0;
+    }
+    final afterQuality = received - damaged - short;
+    if (afterQuality <= 0) return 0;
+    return accepted < afterQuality ? accepted : afterQuality;
+  }
+
+  int? get purchaseCostCents {
+    if (cost != null) return cost!.lineCostCents;
+    final subtotal = (source['purchase_item'] as Map?)?['subtotal'] as num?;
+    return subtotal == null ? null : (subtotal.toDouble() * 100).round();
+  }
+
+  int? get expectedRetailCents {
+    if (!sellable) return null;
+    final price = (source['purchase_item'] as Map?)?['selling_price'] as num?;
+    return price == null
+        ? null
+        : (saleableUnits * price.toDouble() * 100).round();
+  }
+
+  int? get expectedProfitCents {
+    final retail = expectedRetailCents;
+    final purchase = purchaseCostCents;
+    return retail == null || purchase == null ? null : retail - purchase;
+  }
+
+  String get status {
+    final raw = source['quality_status']?.toString().trim().toLowerCase();
+    return switch (raw) {
+      'accepted' => 'Accepted',
+      'partial' => 'Partial',
+      'rejected' => 'Rejected',
+      null || '' => 'Not recorded',
+      _ => '${raw[0].toUpperCase()}${raw.substring(1)}',
+    };
+  }
+}
+
+class GrnReportSummary {
+  GrnReportSummary(List<GrnReportLine> lines)
+    : received = lines.fold(0, (sum, line) => sum + line.received),
+      accepted = lines.fold(0, (sum, line) => sum + line.accepted),
+      damaged = lines.fold(0, (sum, line) => sum + line.damaged),
+      short = lines.fold(0, (sum, line) => sum + line.short),
+      free = lines.fold(0, (sum, line) => sum + line.free),
+      saleable = lines
+          .where((line) => line.sellable)
+          .fold(0, (sum, line) => sum + line.saleableUnits),
+      knownPurchaseCost = lines.fold(
+        0,
+        (sum, line) => sum + (line.purchaseCostCents ?? 0),
+      ),
+      supplyCost = lines
+          .where((line) => !line.sellable)
+          .fold(0, (sum, line) => sum + (line.purchaseCostCents ?? 0)),
+      sellableRetail = lines
+          .where((line) => line.sellable)
+          .fold(0, (sum, line) => sum + (line.expectedRetailCents ?? 0)),
+      sellableCost = lines
+          .where((line) => line.sellable)
+          .fold(0, (sum, line) => sum + (line.purchaseCostCents ?? 0)),
+      missingCost = lines
+          .where((line) => line.purchaseCostCents == null)
+          .length,
+      missingUnitCost = lines.where((line) => line.cost == null).length,
+      missingSellableCost = lines
+          .where((line) => line.sellable && line.purchaseCostCents == null)
+          .length,
+      missingPrice = lines
+          .where((line) => line.sellable && line.expectedRetailCents == null)
+          .length,
+      supplies = lines.where((line) => !line.sellable).length;
+
+  final int received, accepted, damaged, short, free, saleable;
+  final int knownPurchaseCost, supplyCost, sellableRetail, sellableCost;
+  final int missingCost,
+      missingUnitCost,
+      missingSellableCost,
+      missingPrice,
+      supplies;
+  int? get sellableProfit => missingSellableCost > 0 || missingPrice > 0
+      ? null
+      : sellableRetail - sellableCost;
 }

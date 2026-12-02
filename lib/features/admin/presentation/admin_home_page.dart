@@ -311,7 +311,6 @@ class _AdminHomePageState extends State<AdminHomePage> {
     ('suppliers', 'Supplier Dues', Icons.storefront_outlined),
     ('cash_drawer', 'Cashier Shifts', Icons.point_of_sale_outlined),
     ('grn', 'GRN Stock Report', Icons.receipt_long_outlined),
-    ('settings', 'Report Settings', Icons.tune_rounded),
   ];
 
   String _reportLabel(String key) => _reportSubItems

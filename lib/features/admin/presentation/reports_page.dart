@@ -7,7 +7,7 @@ import 'reports/finance_report_page.dart';
 import 'reports/inventory_report_page.dart';
 import 'reports/sales_report_page.dart';
 import 'reports/supplier_report_page.dart';
-import 'reports/report_settings_page.dart';
+import 'reports/report_settings_panel.dart';
 
 /// Reports landing page. Each report gets its own sub-page from here.
 class ReportsPage extends StatefulWidget {
@@ -34,13 +34,19 @@ class ReportsPageState extends State<ReportsPage> {
   final _cashDrawerKey = GlobalKey<CashDrawerReportPageState>();
   String? _internalSection;
 
-  String? get section => widget.selectedSection ?? _internalSection;
+  // Older navigation may still request the former settings sub-page.
+  // Settings now live at the top of the Reports landing page.
+  String? get section {
+    final selected = widget.selectedSection ?? _internalSection;
+    return selected == 'settings' ? null : selected;
+  }
 
   void setSection(String? sec) {
+    final target = sec == 'settings' ? null : sec;
     if (widget.onSelectSection != null) {
-      widget.onSelectSection!(sec);
+      widget.onSelectSection!(target);
     } else {
-      setState(() => _internalSection = sec);
+      setState(() => _internalSection = target);
     }
   }
 
@@ -68,7 +74,6 @@ class ReportsPageState extends State<ReportsPage> {
     'suppliers' => SupplierReportPage(key: _supplierKey),
     'cash_drawer' => CashDrawerReportPage(key: _cashDrawerKey),
     'grn' => GrnStockReportPage(key: _grnKey, subPage: true),
-    'settings' => const ReportSettingsPage(),
     _ => null,
   };
 
@@ -158,7 +163,7 @@ class ReportsPageState extends State<ReportsPage> {
             style: TextStyle(color: Color(0xFF99A69B)),
           ),
           const SizedBox(height: 24),
-          const ReportSettingsPage(embedded: true),
+          const ReportSettingsPanel(),
           const SizedBox(height: 28),
           const Text(
             'Available reports',
