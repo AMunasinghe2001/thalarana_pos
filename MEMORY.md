@@ -1,6 +1,6 @@
 # Thalarana POS — project memory
 
-Last updated: 2026-12-01 (Asia/Colombo).
+Last updated: 2026-12-02 (Asia/Colombo).
 
 ## Working agreement
 
@@ -58,6 +58,8 @@ Read this file before project work and update it after each task that changes th
 - Root widget test now verifies navigation/cutout safe areas in both orientations without requiring a live backend. Optional repository/home injection supports full-page offline layout tests.
 
 ## Latest update
+
+- Dashboard Action needed alerts now distinguish a missing cash shift from a negative expected balance, count pending handovers from the same local fulfillment entries plus unissued unpaid-bill batches shown in POS, count only expiring GRN lines with remaining linked FIFO batch stock, and label expiry with the configured lookahead. Failed alert queries show Unavailable and a warning instead of zero; stock cost/retail now come from one valuation RPC result. Added shared pending-count and dashboard helpers plus four focused tests. `flutter analyze` and the new helper/dashboard panel tests passed (7 tests). No remote SQL changes were made or runtime Supabase results verified. Local handovers remain device-specific; GRN expiry accuracy depends on linked supplier price batches.
 
 - Fixed the checkout stock comparison in both `supabase/item_modifiers.sql` and `supabase/offline_order_sync.sql`: tracked stock is insufficient only when remaining quantity is **less than** the aggregate ordered quantity. The previous `<>` comparison rejected a one-unit Cigarette sale with 100 units in stock, so checkout aborted before receipt printing. Added the repeatable, function-only `supabase/fix_checkout_stock_comparison.sql` migration for existing Supabase installs and documented the required SQL Editor step in README. It has **not** been applied to the live Supabase project; the publishable client key cannot deploy SQL. The screenshot shows COM4 reported connected, but physical test-print/receipt output remains unverified.
 - Verified in isolated PGlite: reproduced the false stock error, applied the migration, sold 1 of 100 units (99 remain), rejected an oversell of 100 without changing stock, and re-ran the migration successfully. `flutter analyze --no-pub` reports no issues. No live order was placed during this check.
@@ -175,6 +177,7 @@ Read this file before project work and update it after each task that changes th
 - Added Admin Dashboard `Action needed` summary panel, `Item-wise` & `Category-wise` sales movement analysis, hourly `Today` chart (`6 AM–11 PM`), and `Supplier payment reminders` (`SupplierDueAlertsPanel` with 3-day payment terms, Overdue / Due today / X days left badges, net of payments, returns & applied credits, plus direct navigation to the supplier's purchase history).
 - Extended `AdminProfile` & `AdminProfilePage` (`supabase/admin_settings_extended.sql`) with configurable Alerts & Thresholds (`lowStockThreshold`, `expiryWarningDays`, `supplierCreditDays`), POS & Checkout defaults (`defaultOrderType`, `defaultPaymentMethod`, `askCashTender`, `autoPrintKot`), Daily Email Report content toggles (`sendSales`, `sendExpenses`, `sendInventory`), and custom 4-digit `adminPin` wired into `adminPinVerifier`.
 - Expanded Admin `ReportsPage` (`lib/features/admin/presentation/reports/`) and Admin sidebar sub-navigation into a full 6-report center with charts, `DataTable` views, KPI summaries, and PDF export: `Sales & Revenue Report`, `Income & Expenses (P&L)`, `Inventory & Stock Valuation`, `Supplier Dues & Purchases`, `Cashier Shifts & Drawer`, and `GRN Stock Report`.
+- Replaced the `Daily report` dashboard clone in `AdminHomePage` with a dedicated single-day `DailyReportPanel` (`lib/features/admin/presentation/daily_report_panel.dart`) focused on what came in, what was paid out, realized gross profit via `get_realized_profit_report` (surfacing `N/A` if any lines lack sale-time cost snapshots), net balance, sold items, and single-day PDF export.
 # Report presentation settings
 
 - Admin Reports now has a **Report Settings** sub-page (`settings`) alongside
@@ -339,3 +342,16 @@ Read this file before project work and update it after each task that changes th
   to the Reports landing page. The settings persistence and shared
   preview/PDF configuration were unchanged. `flutter analyze` and five
   focused report settings/table tests passed.
+- Historical query completeness: Audit Log now requests Colombo-date,
+  category, and search filters from a new `get_business_audit_log_page` RPC,
+  then loads 100 events per keyset page. Apply `supabase/audit_log_paged.sql`
+  after the existing audit SQL scripts; it has not been applied remotely.
+  P&L preview and PDF now fetch every non-voided finance entry for the
+  selected period in 500-row pages instead of using the overview RPC's
+  100-entry sample. The overview RPC remains limited and explicitly labeled
+  as recent on dashboard/accounts screens. Unpaid bill POS/history queries
+  now page all matching rows instead of relying on the default PostgREST cap
+  or a 500-row limit. `flutter analyze` and focused paging, finance ledger,
+  and order-history tests passed. Offset-paged queries may shift if records
+  are concurrently inserted during a long fetch; no remote runtime check was
+  performed.

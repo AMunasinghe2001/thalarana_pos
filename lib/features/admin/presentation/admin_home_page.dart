@@ -16,6 +16,7 @@ import '../../orders/presentation/order_history_page.dart';
 import '../../orders/data/order_history_repository.dart';
 import 'admin_dashboard.dart';
 import 'audit_log_page.dart';
+import 'daily_report_panel.dart';
 import '../../suppliers/data/supplier_repository.dart';
 import '../../suppliers/presentation/suppliers_page.dart';
 import 'reports_page.dart';
@@ -892,6 +893,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                   onManageCategories: () {
                                     setState(() => _financeCategories = true);
                                   },
+                                )
+                              else if (_dailyReport)
+                                DailyReportPanel(
+                                  date: _range.start,
+                                  report: _report!,
+                                  topProducts: _topProducts,
                                 )
                               else
                                 AdminDashboard(
