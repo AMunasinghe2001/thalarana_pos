@@ -54,8 +54,13 @@ begin
   insert into public.orders (id, total_amount, discount_amount, payment_method, order_type, status, created_at)
   values (v_o_void, 850.00, 0.00, 'cash', 'takeaway', 'voided', v_ts_lunch);
 
-  insert into public.order_voids (order_id, reason, voided_at)
-  values (v_o_void, 'Customer changed order', v_ts_lunch + interval '5 minutes');
+  insert into public.order_voids (order_id, receipt_snapshot, reason, voided_at)
+  values (
+    v_o_void,
+    jsonb_build_object('total_amount', 850.00, 'payment_method', 'cash', 'order_type', 'takeaway'),
+    'Customer changed order',
+    v_ts_lunch + interval '5 minutes'
+  );
 
   -- 3. Other Income & General Expenses
   insert into public.finance_entries (id, request_id, entry_date, entry_type, amount, category, note, created_at)
