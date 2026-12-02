@@ -305,3 +305,15 @@ Read this file before project work and update it after each task that changes th
   dates stop at today; due dates can be selected into the future. Date field,
   supplier filter, summary, chart and PDF behavior remain linked to the same
   selected range. `flutter analyze` and six focused supplier tests passed.
+- Cashier Shifts & Drawer report now separates open, auto-closed uncounted, and
+  counted closed shifts; shows cashier ID, honest close status/time, over/short,
+  filtered totals and a per-shift cash reconciliation table in both preview
+  and PDF. Counted actual/variance exclude uncounted shifts, and the PDF uses
+  the same summary as preview. Negative expected cash remains visible with its
+  inflow/outflow components rather than being clamped. The new
+  `supabase/cashier_shift_report_reconciliation.sql` migration extends the
+  existing tally to include split-payment cash, preserves linked-expense
+  deduplication, and exposes closed-shift breakdowns. Apply it after the
+  cashier shift, finance-link, daily-rollover and split-payment scripts;
+  remote application is not verified. Past stored close snapshots are not
+  rewritten. `flutter analyze` passed; 12 focused shift/report tests passed.

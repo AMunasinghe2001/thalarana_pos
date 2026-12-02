@@ -1,0 +1,78 @@
+import '../../../accounts/data/business_report.dart';
+
+int shiftCents(Object? value) => (value as num?)?.toInt() ?? 0;
+
+class ShiftReportRow {
+  const ShiftReportRow(this.data, [this.breakdown]);
+
+  final Map<String, dynamic> data;
+  final Map<String, dynamic>? breakdown;
+
+  DateTime get openedAt => DateTime.parse(data['opened_at'] as String);
+  DateTime? get closedAt => DateTime.tryParse('${data['closed_at'] ?? ''}');
+  bool get autoClosed => data['auto_closed'] == true;
+  bool get counted => closedAt != null && data['actual_cash_cents'] != null;
+  String get status => closedAt == null
+      ? 'Open'
+      : autoClosed && !counted
+      ? 'Auto-closed · uncounted'
+      : counted
+      ? 'Closed · counted'
+      : 'Closed · uncounted';
+  String get cashier {
+    final id = (data['opened_by'] ?? '').toString();
+    return id.isEmpty
+        ? 'Unassigned'
+        : id.length <= 8
+        ? id
+        : id.substring(0, 8);
+  }
+
+  int get opening => shiftCents(data['opening_cash_cents']);
+  int get expected => shiftCents(
+    data['expected_cash_cents'] ?? breakdown?['expected_cash_cents'],
+  );
+  int? get actual => counted ? shiftCents(data['actual_cash_cents']) : null;
+  int? get variance => counted ? actual! - expected : null;
+  int get cashSales => shiftCents(breakdown?['cash_sales_cents']);
+  int get paidIn => shiftCents(breakdown?['paid_in_cents']);
+  int get supplierOut => shiftCents(breakdown?['supplier_cash_out_cents']);
+  int get expenseOut => shiftCents(breakdown?['expense_cash_out_cents']);
+  int get paidOut => shiftCents(breakdown?['paid_out_cents']);
+  int? get calculatedExpected => breakdown == null
+      ? null
+      : opening + cashSales + paidIn - supplierOut - expenseOut - paidOut;
+  bool get hasBreakdown => breakdown != null;
+}
+
+class ShiftReportSummary {
+  ShiftReportSummary(List<ShiftReportRow> rows)
+    : totalShifts = rows.length,
+      openShifts = rows.where((r) => r.closedAt == null).length,
+      uncountedShifts = rows
+          .where((r) => r.closedAt != null && !r.counted)
+          .length,
+      expectedAll = rows.fold(0, (sum, r) => sum + r.expected),
+      expectedCounted = rows
+          .where((r) => r.counted)
+          .fold(0, (sum, r) => sum + r.expected),
+      actualCounted = rows
+          .where((r) => r.counted)
+          .fold(0, (sum, r) => sum + r.actual!),
+      varianceCounted = rows
+          .where((r) => r.counted)
+          .fold(0, (sum, r) => sum + r.variance!);
+
+  final int totalShifts, openShifts, uncountedShifts;
+  final int expectedAll, expectedCounted, actualCounted, varianceCounted;
+}
+
+List<ShiftReportRow> filterShiftReportRows(
+  List<ShiftReportRow> rows,
+  ReportRange range,
+) => rows
+    .where((row) {
+      final date = BusinessDate.today(row.openedAt);
+      return !date.isBefore(range.start) && !date.isAfter(range.end);
+    })
+    .toList(growable: false);

@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import '../../../accounts/data/business_report.dart';
 import '../../../accounts/presentation/business_date_controls.dart';
+import 'cash_drawer_report_data.dart';
 import 'report_widgets.dart';
 
 class CashDrawerReportPage extends StatefulWidget {
   const CashDrawerReportPage({super.key});
-
   @override
   State<CashDrawerReportPage> createState() => CashDrawerReportPageState();
 }
@@ -20,9 +20,9 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
-  final bool _pdfPreview = true;
   String? _error;
-  List<Map<String, dynamic>> _shifts = const [];
+  List<ShiftReportRow> _shifts = const [];
+  int _request = 0;
 
   @override
   void initState() {
@@ -31,94 +31,190 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
   }
 
   Future<void> refresh() async {
+    final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final start = '${BusinessDate.iso(_range.start)}T00:00:00+05:30';
-      final end = '${BusinessDate.iso(_range.end)}T23:59:59+05:30';
-      final rows = await Supabase.instance.client
-          .from('cashier_shifts')
-          .select()
-          .gte('opened_at', start)
-          .lte('opened_at', end)
-          .order('opened_at', ascending: false);
-      if (!mounted) return;
+      final end =
+          '${BusinessDate.iso(_range.end.add(const Duration(days: 1)))}T00:00:00+05:30';
+      final client = Supabase.instance.client;
+      final rows = <Map<String, dynamic>>[];
+      for (var offset = 0; ; offset += 500) {
+        final page = await client
+            .from('cashier_shifts')
+            .select()
+            .gte('opened_at', start)
+            .lt('opened_at', end)
+            .order('opened_at', ascending: false)
+            .order('id', ascending: false)
+            .range(offset, offset + 499);
+        rows.addAll(page.map((value) => Map<String, dynamic>.from(value)));
+        if (page.length < 500) break;
+      }
+      final shifts = <ShiftReportRow>[];
+      for (final raw in rows) {
+        final row = Map<String, dynamic>.from(raw);
+        Map<String, dynamic>? breakdown;
+        try {
+          final asOf =
+              row['closed_at'] ?? DateTime.now().toUtc().toIso8601String();
+          final value = await client.rpc(
+            '_cashier_shift_totals',
+            params: {'p_shift_id': row['id'], 'p_as_of': asOf},
+          );
+          if (value is Map) breakdown = Map<String, dynamic>.from(value);
+        } catch (_) {
+          // Close snapshots still render if the breakdown RPC is unavailable.
+        }
+        shifts.add(ShiftReportRow(row, breakdown));
+      }
+      if (!mounted || request != _request) return;
       setState(() {
-        _shifts = (rows as List)
-            .map((r) => Map<String, dynamic>.from(r as Map))
-            .toList(growable: false);
+        _shifts = shifts;
         _loading = false;
       });
-    } catch (e) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted || request != _request) return;
       setState(() {
-        _error = '$e';
+        _error = '$error';
         _loading = false;
       });
     }
   }
 
-  int _cents(Object? v) => (v as num?)?.toInt() ?? 0;
-
-  String _fmtDate(Object? v) {
-    final dt = DateTime.tryParse(v?.toString() ?? '')?.toLocal();
-    if (dt == null) return '-';
-    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
-        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  String _date(DateTime? date, {String missing = '-'}) {
+    if (date == null) return missing;
+    final d = date.toLocal();
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} '
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
 
+  String _variance(ShiftReportRow row) {
+    if (!row.counted) return 'Not counted';
+    final value = row.variance!;
+    return value > 0
+        ? 'Over ${money(value)}'
+        : value < 0
+        ? 'Short ${money(-value)}'
+        : 'Balanced';
+  }
+
+  static const _columns = [
+    'Cashier ID',
+    'Status',
+    'Opened',
+    'Closed',
+    'Opening Float',
+    'Expected Cash',
+    'Counted Cash',
+    'Over / Short',
+  ];
+  List<List<String>> get _rows => [
+    for (final row in _shifts)
+      [
+        row.cashier,
+        row.status,
+        _date(row.openedAt),
+        _date(row.closedAt, missing: 'In progress'),
+        money(row.opening),
+        money(row.expected),
+        row.actual == null ? 'Not counted' : money(row.actual!),
+        _variance(row),
+      ],
+  ];
+  List<String> _totalRow(ShiftReportSummary summary) => [
+    'Total (${summary.totalShifts} shifts)',
+    '',
+    '',
+    '',
+    money(_shifts.fold(0, (sum, row) => sum + row.opening)),
+    money(summary.expectedAll),
+    money(summary.actualCounted),
+    summary.varianceCounted < 0
+        ? 'Short ${money(-summary.varianceCounted)}'
+        : summary.varianceCounted > 0
+        ? 'Over ${money(summary.varianceCounted)}'
+        : 'Balanced',
+  ];
+  List<ReportExtraTable> get _detailTables => [
+    ReportExtraTable(
+      title: 'Cash reconciliation by shift',
+      columns: const [
+        'Opened',
+        'Cash sales',
+        'Paid in',
+        'Supplier out',
+        'Cash expenses',
+        'Drawer out',
+        'Calculated',
+        'Snapshot difference',
+      ],
+      rows: [
+        for (final row in _shifts)
+          [
+            _date(row.openedAt),
+            row.hasBreakdown ? money(row.cashSales) : 'Unavailable',
+            row.hasBreakdown ? money(row.paidIn) : 'Unavailable',
+            row.hasBreakdown ? money(row.supplierOut) : 'Unavailable',
+            row.hasBreakdown ? money(row.expenseOut) : 'Unavailable',
+            row.hasBreakdown ? money(row.paidOut) : 'Unavailable',
+            row.calculatedExpected == null
+                ? 'Unavailable'
+                : money(row.calculatedExpected!),
+            row.calculatedExpected == null || row.closedAt == null
+                ? '-'
+                : money(row.expected - row.calculatedExpected!),
+          ],
+      ],
+    ),
+  ];
+  String get _subtitle =>
+      'Opened: ${BusinessDate.iso(_range.start)} to '
+      '${BusinessDate.iso(_range.end)} · Asia/Colombo';
+  String get _note =>
+      'Expected = opening float + cash sales + paid in - supplier cash payments '
+      '- cash expenses - drawer paid out. Counted cash and over/short include only shifts '
+      'closed with an actual count; open and auto-closed uncounted shifts are excluded. '
+      'A negative expected balance means recorded cash out exceeds available cash. '
+      'Cash refunds/drops must be recorded as drawer paid out to appear here. '
+      'Cashier ID shows the first 8 characters of the recorded auth ID; '
+      'Unassigned means no identity was saved.';
+  List<(String, String)> _kpis(ShiftReportSummary summary) => [
+    (
+      'Total shifts',
+      '${summary.totalShifts} (${summary.openShifts} open, ${summary.uncountedShifts} uncounted)',
+    ),
+    ('Expected cash · all', money(summary.expectedAll)),
+    ('Expected · counted', money(summary.expectedCounted)),
+    ('Actual · counted', money(summary.actualCounted)),
+    (
+      'Net over / short · counted',
+      summary.varianceCounted < 0
+          ? 'Short ${money(-summary.varianceCounted)}'
+          : summary.varianceCounted > 0
+          ? 'Over ${money(summary.varianceCounted)}'
+          : 'Balanced',
+    ),
+  ];
+
   Future<void> _exportPdf() async {
-    final totalExpected = _shifts.fold<int>(
-      0,
-      (s, r) => s + _cents(r['expected_cash_cents']),
-    );
-    final totalActual = _shifts.fold<int>(
-      0,
-      (s, r) => s + _cents(r['actual_cash_cents']),
-    );
-    final totalVariance = totalActual - totalExpected;
+    final summary = ShiftReportSummary(_shifts);
     final path = await exportReportPdf(
       filePrefix: 'cash_drawer_report',
       title: 'Cashier Shifts & Drawer Report',
-      subtitle:
-          'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
-      kpis: [
-        ('Total Shifts', '${_shifts.length}'),
-        ('Expected Cash', money(totalExpected)),
-        ('Actual Cash', money(totalActual)),
-        ('Net Variance', money(totalVariance)),
-      ],
-      tableHeaders: const [
-        'Opened',
-        'Closed',
-        'Opening',
-        'Expected',
-        'Actual',
-        'Variance',
-      ],
-      tableRows: [
-        for (final s in _shifts)
-          [
-            _fmtDate(s['opened_at']),
-            _fmtDate(s['closed_at']),
-            money(_cents(s['opening_cash_cents'])),
-            money(_cents(s['expected_cash_cents'])),
-            s['actual_cash_cents'] == null
-                ? 'Open'
-                : money(_cents(s['actual_cash_cents'])),
-            s['actual_cash_cents'] == null
-                ? '-'
-                : money(
-                    _cents(s['actual_cash_cents']) -
-                        _cents(s['expected_cash_cents']),
-                  ),
-          ],
-      ],
+      subtitle: _subtitle,
+      kpis: _kpis(summary),
+      tableHeaders: _columns,
+      tableRows: _rows,
+      totalRow: _totalRow(summary),
+      tableNote: _note,
+      extraTables: _detailTables,
+      pageFormat: PdfPageFormat.a4.landscape,
     );
-    if (path == null) return;
-    if (!mounted) return;
+    if (path == null || !mounted) return;
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text('PDF saved: $path')));
@@ -126,21 +222,7 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final totalExpected = _shifts.fold<int>(
-      0,
-      (s, r) => s + _cents(r['expected_cash_cents']),
-    );
-    final totalActual = _shifts.fold<int>(
-      0,
-      (s, r) => s + _cents(r['actual_cash_cents']),
-    );
-    final closedCount = _shifts.where((s) => s['closed_at'] != null).length;
-    final variance = _shifts.fold<int>(0, (s, r) {
-      if (r['actual_cash_cents'] == null) return s;
-      return s +
-          (_cents(r['actual_cash_cents']) - _cents(r['expected_cash_cents']));
-    });
-
+    final summary = ShiftReportSummary(_shifts);
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,7 +236,9 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
                 ),
               ),
               FilledButton.icon(
-                onPressed: _shifts.isEmpty ? null : _exportPdf,
+                onPressed: _loading || _error != null || _shifts.isEmpty
+                    ? null
+                    : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                 label: const Text('Export PDF'),
               ),
@@ -182,104 +266,17 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
             )
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
-          else if (_pdfPreview)
+          else
             ReportPaperPreview(
               reportTitle: 'Cashier Shifts & Drawer Report',
-              subtitle:
-                  'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
-              kpis: [
-                ('Total Shifts', '${_shifts.length}'),
-                ('Expected Cash', money(totalExpected)),
-                ('Actual Cash', money(totalActual)),
-                ('Net Variance', money(variance)),
-              ],
-              columns: const [
-                'Opened',
-                'Closed',
-                'Opening Float',
-                'Expected Cash',
-                'Actual Cash',
-                'Variance',
-              ],
-              rows: [
-                for (final s in _shifts)
-                  [
-                    _fmtDate(s['opened_at']),
-                    _fmtDate(s['closed_at']),
-                    money(_cents(s['opening_cash_cents'])),
-                    money(_cents(s['expected_cash_cents'])),
-                    s['actual_cash_cents'] == null
-                        ? 'Open'
-                        : money(_cents(s['actual_cash_cents'])),
-                    s['actual_cash_cents'] == null
-                        ? '-'
-                        : money(
-                            _cents(s['actual_cash_cents']) -
-                                _cents(s['expected_cash_cents']),
-                          ),
-                  ],
-              ],
-            )
-          else ...[
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                ReportKpiCard(
-                  label: 'Total Shifts ($closedCount closed)',
-                  value: '${_shifts.length}',
-                  icon: Icons.point_of_sale_outlined,
-                ),
-                ReportKpiCard(
-                  label: 'Expected Cash',
-                  value: money(totalExpected),
-                  icon: Icons.calculate_outlined,
-                  color: Colors.lightBlueAccent,
-                ),
-                ReportKpiCard(
-                  label: 'Actual Cash',
-                  value: money(totalActual),
-                  icon: Icons.payments_outlined,
-                ),
-                ReportKpiCard(
-                  label: 'Net Variance',
-                  value: money(variance),
-                  icon: Icons.balance_rounded,
-                  color: variance < 0 ? Colors.redAccent : AppTheme.posGreen,
-                ),
-              ],
+              subtitle: _subtitle,
+              kpis: _kpis(summary),
+              columns: _columns,
+              rows: _rows,
+              totalRow: _totalRow(summary),
+              tableNote: _note,
+              extraTables: _detailTables,
             ),
-            const SizedBox(height: 18),
-            ReportTableCard(
-              title: 'Shift Reconciliation Table',
-              columns: const [
-                'Opened',
-                'Closed',
-                'Opening Float',
-                'Expected Cash',
-                'Actual Cash',
-                'Variance',
-              ],
-              rows: [
-                for (final s in _shifts)
-                  [
-                    _fmtDate(s['opened_at']),
-                    _fmtDate(s['closed_at']),
-                    money(_cents(s['opening_cash_cents'])),
-                    money(_cents(s['expected_cash_cents'])),
-                    s['actual_cash_cents'] == null
-                        ? 'Open'
-                        : money(_cents(s['actual_cash_cents'])),
-                    s['actual_cash_cents'] == null
-                        ? '-'
-                        : money(
-                            _cents(s['actual_cash_cents']) -
-                                _cents(s['expected_cash_cents']),
-                          ),
-                  ],
-              ],
-            ),
-          ],
         ],
       ),
     );
