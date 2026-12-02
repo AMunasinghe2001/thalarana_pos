@@ -95,8 +95,9 @@ begin
       v_ts_evening
     );
 
-    insert into public.supplier_returns (id, supplier_id, purchase_id, return_date, total_amount, note, created_at)
+    insert into public.supplier_returns (id, client_return_id, supplier_id, purchase_id, return_date, total_amount, note, created_at)
     values (
+      gen_random_uuid(),
       gen_random_uuid(),
       v_supplier_id,
       v_purchase_id,
