@@ -64,51 +64,70 @@ void main() {
     expect(incomplete.realizedProfitCents, isNull);
   });
 
-  testWidgets('DailyReportPanel renders single-day sections without dashboard alerts', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'DailyReportPanel renders supplier payments, cash drawer, and profit',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.pos,
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: DailyReportPanel(
-              date: DateTime.utc(2026, 12, 2),
-              report: sampleDayReport(),
-              topProducts: [
-                ProductSales.fromJson({
-                  'item_name': 'Chicken Fried Rice',
-                  'quantity_sold': 2,
-                  'amount_cents': 150000,
-                }),
-              ],
-              profitSummary: const DailyProfitSummary(
-                knownCostCents: 90000,
-                unknownLines: 0,
-                realizedProfitCents: 60000,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.pos,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DailyReportPanel(
+                date: DateTime.utc(2026, 12, 2),
+                report: sampleDayReport(),
+                topProducts: [
+                  ProductSales.fromJson({
+                    'item_name': 'Chicken Fried Rice',
+                    'quantity_sold': 2,
+                    'amount_cents': 150000,
+                  }),
+                ],
+                extrasSummary: const DailyExtrasSummary(
+                  profit: DailyProfitSummary(
+                    knownCostCents: 90000,
+                    unknownLines: 0,
+                    realizedProfitCents: 60000,
+                  ),
+                  supplierPayments: [
+                    DailySupplierPayment(
+                      supplierName: 'Highland Dairy',
+                      purchaseNumber: 17,
+                      invoice: 'HD-9207',
+                      method: 'cash',
+                      amountCents: 45000,
+                    ),
+                  ],
+                  voidCount: 1,
+                  shiftCount: 1,
+                  openingCashCents: 100000,
+                  expectedCashCents: 165000,
+                  actualCashCents: 165000,
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Action needed'), findsNothing);
-    expect(find.text('Supplier payment reminders'), findsNothing);
-    expect(find.text('Daily summary · 2026-12-02'), findsOneWidget);
-    expect(find.text('What came in'), findsOneWidget);
-    expect(find.text('What was paid out'), findsOneWidget);
-    expect(find.text('Items sold on this day'), findsOneWidget);
-    expect(find.text('Rs. 600.00'), findsOneWidget);
-    expect(find.text('Paid Highland Dairy'), findsOneWidget);
-    expect(find.text('Chicken Fried Rice'), findsOneWidget);
-  });
+      expect(find.text('Action needed'), findsNothing);
+      expect(find.text('Supplier payment reminders'), findsNothing);
+      expect(find.text('Daily summary · 2026-12-02'), findsOneWidget);
+      expect(
+        find.text('SUPPLIER PAYMENTS (INCLUDED IN EXPENSES)'),
+        findsOneWidget,
+      );
+      expect(find.text('Highland Dairy'), findsOneWidget);
+      expect(find.text('Day operations & cash drawer'), findsOneWidget);
+      expect(find.text('Rs. 600.00'), findsOneWidget);
+      expect(find.text('Chicken Fried Rice'), findsOneWidget);
+    },
+  );
 
   testWidgets('DailyReportPanel surfaces N/A when cost snapshots are missing', (
     tester,
@@ -121,10 +140,12 @@ void main() {
             child: DailyReportPanel(
               date: DateTime.utc(2026, 12, 2),
               report: sampleDayReport(),
-              profitSummary: const DailyProfitSummary(
-                knownCostCents: 50000,
-                unknownLines: 2,
-                realizedProfitCents: null,
+              extrasSummary: const DailyExtrasSummary(
+                profit: DailyProfitSummary(
+                  knownCostCents: 50000,
+                  unknownLines: 2,
+                  realizedProfitCents: null,
+                ),
               ),
             ),
           ),

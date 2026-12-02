@@ -39,55 +39,105 @@ class DailyProfitSummary {
   }
 }
 
+/// A single supplier payment recorded on the selected business day.
+class DailySupplierPayment {
+  const DailySupplierPayment({
+    required this.supplierName,
+    required this.purchaseNumber,
+    required this.invoice,
+    required this.method,
+    required this.amountCents,
+    this.note = '',
+  });
+
+  final String supplierName;
+  final int purchaseNumber;
+  final String invoice;
+  final String method;
+  final int amountCents;
+  final String note;
+}
+
+/// Single-day supplementary operational snapshot (supplier payments, voids, cash drawer).
+class DailyExtrasSummary {
+  const DailyExtrasSummary({
+    this.profit = DailyProfitSummary.unavailable,
+    this.supplierPayments = const [],
+    this.voidCount = 0,
+    this.shiftCount = 0,
+    this.openingCashCents = 0,
+    this.expectedCashCents = 0,
+    this.actualCashCents,
+  });
+
+  static const empty = DailyExtrasSummary();
+
+  final DailyProfitSummary profit;
+  final List<DailySupplierPayment> supplierPayments;
+  final int voidCount;
+  final int shiftCount;
+  final int openingCashCents;
+  final int expectedCashCents;
+  final int? actualCashCents;
+
+  int get supplierPaymentsTotalCents =>
+      supplierPayments.fold(0, (sum, p) => sum + p.amountCents);
+}
+
 /// Dedicated single-day owner/operator report: what came in, what was paid out,
-/// and realized profit vs net accounting balance.
+/// supplier payments, cash drawer snapshot, and realized profit vs net balance.
 class DailyReportPanel extends StatefulWidget {
   const DailyReportPanel({
     super.key,
     required this.date,
     required this.report,
     this.topProducts = const [],
-    this.profitSummary,
-    this.profitLoader,
+    this.extrasSummary,
+    this.extrasLoader,
   });
 
   final DateTime date;
   final BusinessReport report;
   final List<ProductSales> topProducts;
-  final DailyProfitSummary? profitSummary;
-  final Future<DailyProfitSummary> Function(DateTime date)? profitLoader;
+  final DailyExtrasSummary? extrasSummary;
+  final Future<DailyExtrasSummary> Function(DateTime date)? extrasLoader;
 
   @override
   State<DailyReportPanel> createState() => _DailyReportPanelState();
 }
 
 class _DailyReportPanelState extends State<DailyReportPanel> {
-  late Future<DailyProfitSummary> _profitFuture;
+  late Future<DailyExtrasSummary> _extrasFuture;
 
   @override
   void initState() {
     super.initState();
-    _profitFuture = _loadProfit();
+    _extrasFuture = _loadExtras();
   }
 
   @override
   void didUpdateWidget(covariant DailyReportPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.date != widget.date ||
-        oldWidget.profitSummary != widget.profitSummary ||
+        oldWidget.extrasSummary != widget.extrasSummary ||
         oldWidget.report != widget.report) {
-      _profitFuture = _loadProfit();
+      _extrasFuture = _loadExtras();
     }
   }
 
-  Future<DailyProfitSummary> _loadProfit() async {
-    if (widget.profitSummary != null) return widget.profitSummary!;
-    try {
-      if (widget.profitLoader != null) {
-        return await widget.profitLoader!(widget.date);
-      }
-      final dayIso = BusinessDate.iso(widget.date);
-      final res = await Supabase.instance.client.rpc(
+  Future<DailyExtrasSummary> _loadExtras() async {
+    if (widget.extrasSummary != null) return widget.extrasSummary!;
+    if (widget.extrasLoader != null) {
+      return await widget.extrasLoader!(widget.date);
+    }
+
+    final dayIso = BusinessDate.iso(widget.date);
+    final startTs = '$dayIso 00:00:00+05:30';
+    final endTs = '$dayIso 23:59:59+05:30';
+    final client = Supabase.instance.client;
+
+    final profitFuture = _safe(() async {
+      final res = await client.rpc(
         'get_realized_profit_report',
         params: {'p_start': dayIso, 'p_end': dayIso},
       );
@@ -96,15 +146,99 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
           Map<String, dynamic>.from(res.first as Map),
         );
       }
-    } catch (_) {
-      // Missing RPC or offline mode: surface N/A instead of faking profit.
-    }
-    return DailyProfitSummary.unavailable;
+      return DailyProfitSummary.unavailable;
+    }, DailyProfitSummary.unavailable);
+
+    final supplierPaymentsFuture = _safe(() async {
+      final rows = await client
+          .from('supplier_payments')
+          .select(
+            'amount,payment_method,note,purchase:supplier_purchases(purchase_number,supplier_invoice,supplier:suppliers(name))',
+          )
+          .eq('payment_date', dayIso)
+          .order('created_at', ascending: false);
+      return (rows as List).map((raw) {
+        final r = Map<String, dynamic>.from(raw as Map);
+        final purchase = r['purchase'] as Map?;
+        final supplier = purchase?['supplier'] as Map?;
+        return DailySupplierPayment(
+          supplierName: supplier?['name']?.toString() ?? 'Supplier',
+          purchaseNumber: (purchase?['purchase_number'] as num?)?.toInt() ?? 0,
+          invoice: purchase?['supplier_invoice']?.toString().trim() ?? '',
+          method: r['payment_method']?.toString() ?? 'cash',
+          amountCents: (((r['amount'] as num?)?.toDouble() ?? 0) * 100).round(),
+          note: r['note']?.toString().trim() ?? '',
+        );
+      }).toList(growable: false);
+    }, const <DailySupplierPayment>[]);
+
+    final voidsFuture = _safe(() async {
+      final rows = await client
+          .from('order_voids')
+          .select('id')
+          .gte('voided_at', startTs)
+          .lte('voided_at', endTs);
+      return (rows as List).length;
+    }, 0);
+
+    final shiftsFuture = _safe(() async {
+      final rows = await client
+          .from('cashier_shifts')
+          .select('opening_cash_cents,expected_cash_cents,actual_cash_cents')
+          .gte('opened_at', startTs)
+          .lte('opened_at', endTs);
+      return (rows as List)
+          .map((r) => Map<String, dynamic>.from(r as Map))
+          .toList(growable: false);
+    }, const <Map<String, dynamic>>[]);
+
+    final results = await Future.wait([
+      profitFuture,
+      supplierPaymentsFuture,
+      voidsFuture,
+      shiftsFuture,
+    ]);
+
+    final shifts = results[3] as List<Map<String, dynamic>>;
+    final openingCash = shifts.fold<int>(
+      0,
+      (s, r) => s + ((r['opening_cash_cents'] as num?)?.toInt() ?? 0),
+    );
+    final expectedCash = shifts.fold<int>(
+      0,
+      (s, r) => s + ((r['expected_cash_cents'] as num?)?.toInt() ?? 0),
+    );
+    final closedShifts = shifts.where((r) => r['actual_cash_cents'] != null);
+    final actualCash = closedShifts.isEmpty
+        ? null
+        : closedShifts.fold<int>(
+            0,
+            (s, r) => s + ((r['actual_cash_cents'] as num?)?.toInt() ?? 0),
+          );
+
+    return DailyExtrasSummary(
+      profit: results[0] as DailyProfitSummary,
+      supplierPayments: results[1] as List<DailySupplierPayment>,
+      voidCount: results[2] as int,
+      shiftCount: shifts.length,
+      openingCashCents: openingCash,
+      expectedCashCents: expectedCash,
+      actualCashCents: actualCash,
+    );
   }
 
-  Future<void> _exportPdf(DailyProfitSummary profit) async {
+  Future<T> _safe<T>(Future<T> Function() action, T fallback) async {
+    try {
+      return await action();
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  Future<void> _exportPdf(DailyExtrasSummary extras) async {
     final dayIso = BusinessDate.iso(widget.date);
     final report = widget.report;
+    final profit = extras.profit;
     final profitLabel = !profit.available
         ? 'N/A'
         : profit.realizedProfitCents != null
@@ -118,19 +252,28 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     final path = await exportReportPdf(
       filePrefix: 'daily_report_$dayIso',
       title: 'Daily Business Report — $dayIso',
-      subtitle: 'Single-day summary of income, payouts, and profit',
+      subtitle:
+          'Single-day summary · Voids: ${extras.voidCount} · Discounts: ${money(report.discount)}',
       kpis: [
         ('Net Sales (${report.orderCount} orders)', money(report.sales)),
         ('Other Income', money(report.income)),
         ('Total Inflows', money(report.sales + report.income)),
         ('Expenses / Paid Out', money(report.expense)),
+        ('Supplier Payments', money(extras.supplierPaymentsTotalCents)),
         ('Realized Gross Profit', profitLabel),
         ('Net Balance', money(report.net)),
       ],
-      tableHeaders: const ['Type', 'Category / Item', 'Note / Qty', 'Amount'],
+      tableHeaders: const ['Type', 'Category / Item', 'Details', 'Amount'],
       tableRows: [
         for (final p in report.payments)
           ['Payment', _label(p.label), '${p.count} orders', money(p.amountCents)],
+        for (final sp in extras.supplierPayments)
+          [
+            'Supplier Payment',
+            sp.supplierName,
+            'Purchase #${sp.purchaseNumber} · ${_label(sp.method)}',
+            money(sp.amountCents),
+          ],
         for (final e in expenseEntries)
           [
             'Expense',
@@ -156,7 +299,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
   String _label(String key) => switch (key) {
     'cash' => 'Cash',
     'card' => 'Card',
-    'transfer' => 'Bank transfer',
+    'transfer' || 'bank_transfer' => 'Bank transfer',
     'takeaway' => 'Takeaway',
     'dining' => 'Dining',
     'party' => 'Party',
@@ -174,11 +317,11 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
         .where((e) => e.type == 'expense' && !e.voided)
         .toList(growable: false);
 
-    return FutureBuilder<DailyProfitSummary>(
-      future: _profitFuture,
-      initialData: widget.profitSummary,
+    return FutureBuilder<DailyExtrasSummary>(
+      future: _extrasFuture,
+      initialData: widget.extrasSummary,
       builder: (context, snapshot) {
-        final profit = snapshot.data ?? DailyProfitSummary.unavailable;
+        final extras = snapshot.data ?? DailyExtrasSummary.empty;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -195,20 +338,24 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
                   ),
                 ),
                 FilledButton.icon(
-                  onPressed: () => _exportPdf(profit),
+                  onPressed: () => _exportPdf(extras),
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                   label: const Text('Export PDF'),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            _summaryCards(report, totalInflows, profit),
+            _summaryCards(report, totalInflows, extras.profit),
             const SizedBox(height: 18),
             LayoutBuilder(
               builder: (context, box) {
                 final sideBySide = box.maxWidth >= 820;
                 final incomeCard = _incomeSection(report, incomeEntries);
-                final expenseCard = _expenseSection(report, expenseEntries);
+                final expenseCard = _expenseSection(
+                  report,
+                  expenseEntries,
+                  extras.supplierPayments,
+                );
                 if (sideBySide) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,6 +376,8 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
               },
             ),
             const SizedBox(height: 18),
+            _operationsAndDrawerSection(report, extras),
+            const SizedBox(height: 18),
             _soldItemsSection(),
           ],
         );
@@ -247,7 +396,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
         ? money(profit.realizedProfitCents!)
         : 'N/A';
     final profitNote = !profit.available
-        ? 'Costing data unavailable'
+        ? 'Apply costing_profit_architecture.sql for cost snapshots'
         : profit.realizedProfitCents != null
         ? 'Known cost ${money(profit.knownCostCents)}'
         : '${profit.unknownLines} line(s) missing cost · Known ${money(profit.knownCostCents)}';
@@ -431,6 +580,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
   Widget _expenseSection(
     BusinessReport report,
     List<FinanceEntry> expenseEntries,
+    List<DailySupplierPayment> supplierPayments,
   ) => DashboardPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -441,7 +591,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Expenses and supplier/cash payouts recorded on this day',
+          'Expenses and supplier payments recorded on this day',
           style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
         ),
         const SizedBox(height: 16),
@@ -467,6 +617,25 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
               money(e.amountCents),
               AdminDashboard.orange,
             ),
+        if (supplierPayments.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text(
+            'SUPPLIER PAYMENTS (INCLUDED IN EXPENSES)',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Colors.amberAccent,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final sp in supplierPayments)
+            _lineRow(
+              sp.supplierName,
+              'Purchase #${sp.purchaseNumber}${sp.invoice.isEmpty ? '' : ' · Inv ${sp.invoice}'} · ${_label(sp.method)}',
+              money(sp.amountCents),
+              Colors.amberAccent,
+            ),
+        ],
         if (expenseEntries.isNotEmpty) ...[
           const SizedBox(height: 14),
           const Text(
@@ -486,6 +655,98 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
               AdminDashboard.orange,
             ),
         ],
+      ],
+    ),
+  );
+
+  Widget _operationsAndDrawerSection(
+    BusinessReport report,
+    DailyExtrasSummary extras,
+  ) => DashboardPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Day operations & cash drawer',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Voids, discounts, and cashier shift cash reconciliation for this day',
+          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 14,
+          runSpacing: 12,
+          children: [
+            _miniStat(
+              'Voided orders',
+              '${extras.voidCount}',
+              extras.voidCount > 0 ? Colors.orangeAccent : AppTheme.posGreen,
+            ),
+            _miniStat(
+              'Discounts given',
+              money(report.discount),
+              Colors.orangeAccent,
+            ),
+            _miniStat(
+              'Cashier shifts',
+              extras.shiftCount == 0
+                  ? 'No shift'
+                  : '${extras.shiftCount} shift(s)',
+              Colors.lightBlueAccent,
+            ),
+            if (extras.shiftCount > 0) ...[
+              _miniStat(
+                'Opening float',
+                money(extras.openingCashCents),
+                Colors.lightBlueAccent,
+              ),
+              _miniStat(
+                'Expected cash',
+                money(extras.expectedCashCents),
+                AppTheme.posGreen,
+              ),
+              _miniStat(
+                'Actual cash',
+                extras.actualCashCents == null
+                    ? 'Shift open'
+                    : money(extras.actualCashCents!),
+                extras.actualCashCents == null
+                    ? Colors.orangeAccent
+                    : AppTheme.posGreen,
+              ),
+            ],
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _miniStat(String label, String value, Color color) => Container(
+    width: 170,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
+        ),
       ],
     ),
   );
