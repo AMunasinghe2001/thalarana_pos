@@ -435,3 +435,17 @@ Read this file before project work and update it after each task that changes th
   and offline-bill dialogs use content-aware height caps with internal scrolling
   and compact viewport insets, including 320px screens. No SQL changed. The
   focused POS/dialog/tablet suite passed 59 widget tests.
+- Admin workspace now follows the persisted app Light/Dark/System theme, with
+  an Appearance menu and animated navigation hide/show button in the top bar.
+  Removed forced dark Theme wrappers from admin-linked reports, accounts,
+  inventory, supplier, and order-history screens. Dashboard KPI/panel/action
+  surfaces, chart grids, supplier reminders, date controls, and key forms use
+  theme palette colors; cards, icons, spacing and chart height are more compact.
+  Admin preview/insight, supplier/GRN/payment, inventory, and finance dialogs
+  use shared animated modal transitions and contextual headers/close actions.
+  Existing report queries, cash logic, drill-downs and SQL were unchanged.
+  Remaining report cards, inventory/history/supplier surfaces, and account
+  dashboard panels now inherit light/dark palette fills and borders. Correction
+  dialog tests assert the active theme instead of a forced dark surface.
+  `flutter analyze --no-pub` passed; the final admin/report/tablet suite passed
+  all 85 tests. Live device visual review remains useful.

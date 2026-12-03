@@ -48,7 +48,7 @@ class _UnpaidHistoryDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
       title: Text('Order #${order.number} · Unpaid'),
       content: SizedBox(
@@ -291,7 +291,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: Builder(
       builder: (context) => BlocBuilder<OrderHistoryCubit, OrderHistoryState>(
         bloc: _cubit,
@@ -452,14 +452,16 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                             }
                             final summary = snapshot.data!;
                             return Card(
-                              color: AppTheme.posPanel,
+                              color: PosPalette.of(context).panel,
                               child: Padding(
                                 padding: const EdgeInsets.all(14),
                                 child: Wrap(
                                   spacing: 24,
                                   runSpacing: 8,
                                   children: [
-                                    Text('${summary.count} unpaid bills (all dates)'),
+                                    Text(
+                                      '${summary.count} unpaid bills (all dates)',
+                                    ),
                                     Text(
                                       'Outstanding (all dates) ${money(summary.totalCents)}',
                                     ),
@@ -622,7 +624,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                       }
                       final order = state.orders[index];
                       return Card(
-                        color: AppTheme.posPanel,
+                        color: PosPalette.of(context).panel,
                         elevation: 0,
                         clipBehavior: Clip.antiAlias,
                         shape: RoundedRectangleBorder(

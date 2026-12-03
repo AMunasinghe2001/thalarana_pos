@@ -357,7 +357,7 @@ class _SupplierDueAlertsPanelState extends State<SupplierDueAlertsPanel> {
 
       return Container(
         margin: widget.margin,
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: headerAccent.withValues(alpha: .07),
           borderRadius: BorderRadius.circular(18),
@@ -380,6 +380,7 @@ class _SupplierDueAlertsPanelState extends State<SupplierDueAlertsPanel> {
                           ? Icons.notifications_active_outlined
                           : Icons.event_note_outlined,
                       color: headerAccent,
+                      size: 18,
                     ),
                     const SizedBox(width: 10),
                     Column(
@@ -393,10 +394,10 @@ class _SupplierDueAlertsPanelState extends State<SupplierDueAlertsPanel> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           '3-day payment rule from purchase date · Tap an invoice to open supplier & pay',
                           style: TextStyle(
-                            color: Color(0xFF99A69B),
+                            color: PosPalette.of(context).muted,
                             fontSize: 12,
                           ),
                         ),
@@ -509,21 +510,22 @@ class _AlertRow extends StatelessWidget {
     final invoicePart = alert.supplierInvoice.isEmpty
         ? ''
         : ' · Inv ${alert.supplierInvoice}';
+    final palette = PosPalette.of(context);
     final content = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: AppTheme.posPanel.withValues(alpha: .88),
+        color: palette.panel,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: alert.isUrgent
               ? accent.withValues(alpha: .38)
-              : Colors.white.withValues(alpha: .07),
+              : palette.border,
         ),
       ),
       child: Row(
         children: [
-          Icon(icon, color: accent, size: 22),
-          const SizedBox(width: 12),
+          Icon(icon, color: accent, size: 18),
+          const SizedBox(width: 9),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -540,10 +542,7 @@ class _AlertRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   'Purchased ${BusinessDate.iso(alert.purchaseDate)} · Due ${BusinessDate.iso(alert.dueDate)}',
-                  style: const TextStyle(
-                    color: Color(0xFFB8C4BB),
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: palette.muted, fontSize: 12),
                 ),
               ],
             ),
@@ -557,7 +556,9 @@ class _AlertRow extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 14,
-                  color: alert.isUrgent ? accent : Colors.white,
+                  color: alert.isUrgent
+                      ? accent
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 4),
@@ -580,7 +581,7 @@ class _AlertRow extends StatelessWidget {
           ),
           if (onTap != null) ...[
             const SizedBox(width: 8),
-            const Icon(Icons.chevron_right, size: 18, color: Color(0xFF99A69B)),
+            Icon(Icons.chevron_right, size: 18, color: palette.muted),
           ],
         ],
       ),

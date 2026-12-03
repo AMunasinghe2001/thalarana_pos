@@ -149,9 +149,9 @@ class _StockAdjustmentHistoryDialogState
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     return Theme(
-      data: AppTheme.pos,
+      data: Theme.of(context),
       child: Dialog(
-        backgroundColor: AppTheme.posPanel,
+        backgroundColor: PosPalette.of(context).panel,
         insetPadding: const EdgeInsets.all(20),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         child: SizedBox(
@@ -291,7 +291,7 @@ class _StockAdjustmentHistoryDialogState
                         final received = reason == 'supplier_purchase';
                         return Card(
                           margin: EdgeInsets.zero,
-                          color: const Color(0xFF19211C),
+                          color: PosPalette.of(context).panel,
                           child: ExpansionTile(
                             leading: Icon(
                               _reasonIcon(reason),

@@ -381,7 +381,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 900;
@@ -449,7 +449,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                       width: wide ? 300 : null,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppTheme.posPanel,
+                        color: PosPalette.of(context).panel,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
@@ -496,22 +496,24 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                             child: filteredRows.isEmpty
                                 ? const Center(child: Text('No matching GRNs'))
                                 : ListView.separated(
-                              itemCount: filteredRows.length,
-                              separatorBuilder: (_, _) =>
-                                  const Divider(height: 1),
-                              itemBuilder: (_, index) {
-                                final row = filteredRows[index];
-                                return ListTile(
-                                  selected: row['id'] == _selectedId,
-                                  title: Text('GRN #${row['grn_number']}'),
-                                  subtitle: Text(
-                                    '${_supplier(row)}\n${_date(row['received_at'])} · PO ${_optional(row['po_number'])}',
+                                    itemCount: filteredRows.length,
+                                    separatorBuilder: (_, _) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (_, index) {
+                                      final row = filteredRows[index];
+                                      return ListTile(
+                                        selected: row['id'] == _selectedId,
+                                        title: Text(
+                                          'GRN #${row['grn_number']}',
+                                        ),
+                                        subtitle: Text(
+                                          '${_supplier(row)}\n${_date(row['received_at'])} · PO ${_optional(row['po_number'])}',
+                                        ),
+                                        isThreeLine: true,
+                                        onTap: () => _select(row),
+                                      );
+                                    },
                                   ),
-                                  isThreeLine: true,
-                                  onTap: () => _select(row),
-                                );
-                              },
-                            ),
                           ),
                         ],
                       ),

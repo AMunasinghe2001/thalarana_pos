@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -54,11 +55,16 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
 
   Future<void> _add(String type) async {
     final controller = TextEditingController();
-    final name = await showDialog<String>(
+    final name = await showPosDialog<String>(
       context: context,
       barrierDismissible: true,
       builder: (context) => AlertDialog(
-        title: Text('Add ${type == 'income' ? 'income' : 'expense'} category'),
+        title: PosDialogHeader(
+          icon: Icons.category_outlined,
+          title: 'Add ${type == 'income' ? 'income' : 'expense'} category',
+          subtitle: 'Organize financial entries',
+          onClose: () => Navigator.pop(context),
+        ),
         content: TextField(
           controller: controller,
           autofocus: true,

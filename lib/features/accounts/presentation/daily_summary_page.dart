@@ -3,7 +3,6 @@ import '../../../core/data/app_data_sync.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/theme/app_theme.dart';
 import '../data/business_report.dart';
 import '../data/daily_summary_repository.dart';
 import 'daily_summary_cubit.dart';
@@ -62,7 +61,7 @@ class DailySummaryPageState extends State<DailySummaryPage> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: Builder(
       builder: (context) => BlocBuilder<DailySummaryCubit, DailySummaryState>(
         bloc: _cubit,

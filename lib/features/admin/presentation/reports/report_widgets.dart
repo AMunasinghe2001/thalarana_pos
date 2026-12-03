@@ -100,9 +100,9 @@ class ReportKpiCard extends StatelessWidget {
     width: 210,
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: AppTheme.posPanel,
+      color: PosPalette.of(context).panel,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.white.withValues(alpha: .06)),
+      border: Border.all(color: PosPalette.of(context).border),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,9 +182,9 @@ class ReportBarChartCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: AppTheme.posPanel,
+      color: PosPalette.of(context).panel,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.white.withValues(alpha: .06)),
+      border: Border.all(color: PosPalette.of(context).border),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -232,7 +232,7 @@ class ReportBarChartCard extends StatelessWidget {
               value: item.fraction.clamp(0.0, 1.0),
               minHeight: 7,
               borderRadius: BorderRadius.circular(6),
-              backgroundColor: Colors.white.withValues(alpha: .06),
+              backgroundColor: PosPalette.of(context).border,
               valueColor: AlwaysStoppedAnimation<Color>(item.color),
             ),
             const SizedBox(height: 12),
@@ -260,9 +260,9 @@ class ReportTableCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: AppTheme.posPanel,
+      color: PosPalette.of(context).panel,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.white.withValues(alpha: .06)),
+      border: Border.all(color: PosPalette.of(context).border),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

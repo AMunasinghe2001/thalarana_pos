@@ -123,16 +123,22 @@ class BusinessDateControls extends StatelessWidget {
             children: [
               Text(
                 BusinessDate.iso(range.start),
-                style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+                style: TextStyle(
+                  color: PosPalette.of(context).muted,
+                  fontSize: 12,
+                ),
               ),
-              const Icon(
+              Icon(
                 Icons.arrow_forward_rounded,
                 size: 14,
-                color: Color(0xFF99A69B),
+                color: PosPalette.of(context).muted,
               ),
               Text(
                 BusinessDate.iso(range.end),
-                style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+                style: TextStyle(
+                  color: PosPalette.of(context).muted,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),

@@ -91,9 +91,11 @@ class ReportsPageState extends State<ReportsPage> {
   Widget build(BuildContext context) {
     final subPage = _buildSubPage();
     return Theme(
-      data: AppTheme.pos,
+      data: Theme.of(context),
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(
+          MediaQuery.sizeOf(context).width < 900 ? 16 : 24,
+        ),
         child: subPage != null
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

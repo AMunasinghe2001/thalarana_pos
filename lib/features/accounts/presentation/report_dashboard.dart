@@ -12,14 +12,16 @@ class ReportDashboard extends StatelessWidget {
   final BusinessReport report;
   final bool monthly;
   final ValueChanged<FinanceEntry>? onVoid;
-  Widget _panel(Widget child) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: AppTheme.posPanel,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.white.withValues(alpha: .07)),
+  Widget _panel(Widget child) => Builder(
+    builder: (context) => Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: PosPalette.of(context).panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: PosPalette.of(context).border),
+      ),
+      child: child,
     ),
-    child: child,
   );
   @override
   Widget build(BuildContext context) => Column(

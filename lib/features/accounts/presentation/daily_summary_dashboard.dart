@@ -6,14 +6,16 @@ import '../data/daily_summary_repository.dart';
 class DailySummaryDashboard extends StatelessWidget {
   const DailySummaryDashboard({super.key, required this.summary});
   final DailySalesSummary summary;
-  Widget _panel(Widget child) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: AppTheme.posPanel,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.white.withValues(alpha: .07)),
+  Widget _panel(Widget child) => Builder(
+    builder: (context) => Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: PosPalette.of(context).panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: PosPalette.of(context).border),
+      ),
+      child: child,
     ),
-    child: child,
   );
   String _label(String key) => switch (key) {
     'cash' => 'Cash sales',

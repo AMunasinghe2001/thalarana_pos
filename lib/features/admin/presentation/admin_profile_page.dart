@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/data/business_report.dart';
 import '../data/admin_profile_model.dart';
@@ -173,20 +174,18 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   Future<void> _previewReportDialog() async {
     final today = BusinessDate.today();
     final range = ReportRange(today, today);
-    showDialog<void>(
+    showPosDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.posPanel,
-        title: Row(
-          children: [
-            const Icon(Icons.preview_outlined, color: AppTheme.posGreen),
-            const SizedBox(width: 10),
-            Text('Daily Report Preview (${BusinessDate.iso(today)})'),
-          ],
+        title: PosDialogHeader(
+          icon: Icons.preview_outlined,
+          title: 'Daily Report Preview',
+          subtitle: BusinessDate.iso(today),
+          onClose: () => Navigator.pop(ctx),
         ),
         content: SizedBox(
           width: 580,
-          height: 480,
+          height: (MediaQuery.sizeOf(ctx).height * .55).clamp(180.0, 440.0),
           child: FutureBuilder<List<dynamic>>(
             future: Future.wait([
               _accountsRepo.fetch(range),
@@ -249,7 +248,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                     _previewRow(
                       'Completed Orders:',
                       '${report.orderCount}',
-                      Colors.white,
+                      Theme.of(context).colorScheme.onSurface,
                     ),
                     _previewRow(
                       'Total Expenses:',
@@ -614,8 +613,14 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                             labelText: 'Default Payment Method',
                           ),
                           items: const [
-                            DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                            DropdownMenuItem(value: 'card', child: Text('Card')),
+                            DropdownMenuItem(
+                              value: 'cash',
+                              child: Text('Cash'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'card',
+                              child: Text('Card'),
+                            ),
                             DropdownMenuItem(
                               value: 'transfer',
                               child: Text('Bank transfer'),
@@ -878,11 +883,11 @@ class AdminProfilePageState extends State<AdminProfilePage> {
     required Widget child,
   }) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.posPanel,
+        color: PosPalette.of(context).panel,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: .06)),
+        border: Border.all(color: PosPalette.of(context).border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

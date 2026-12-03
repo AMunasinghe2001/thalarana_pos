@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../accounts/data/business_report.dart';
 
 /// Currency series use the left axis; completed-order counts use the right.
@@ -25,7 +26,7 @@ class BusinessTrendChart extends StatefulWidget {
 
 class _BusinessTrendChartState extends State<BusinessTrendChart> {
   int? _selected;
-  static const _height = 240.0;
+  static const _height = 198.0;
   static const _inset = 8.0;
   @override
   void didUpdateWidget(covariant BusinessTrendChart oldWidget) {
@@ -115,14 +116,17 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
               ),
             ),
           const SizedBox(height: 18),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'Amount (Rs.)',
-                style: TextStyle(color: Color(0xFF99A69B), fontSize: 10),
+                style: TextStyle(
+                  color: PosPalette.of(context).muted,
+                  fontSize: 10,
+                ),
               ),
-              Text(
+              const Text(
                 'Orders',
                 style: TextStyle(
                   color: BusinessTrendChart.ordersColor,
@@ -183,6 +187,7 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
                                     hasOrders,
                                     _selected,
                                     indices,
+                                    gridColor: PosPalette.of(context).border,
                                   ),
                                 ),
                               ),
@@ -202,7 +207,7 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
                                       ),
                                       padding: const EdgeInsets.all(10),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFF131C17),
+                                        color: PosPalette.of(context).panel,
                                         borderRadius: BorderRadius.circular(12),
                                         border: Border.all(
                                           color: AppTheme.posGreen.withValues(
@@ -309,9 +314,9 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
                               hourly: widget.hourly,
                             ),
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
-                              color: Color(0xFF99A69B),
+                              color: PosPalette.of(context).muted,
                             ),
                           ),
                         ),
@@ -336,9 +341,9 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
                       ? 'Tap or hover a date to view details'
                       : _date(points[_selected!].date, locale),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFFB9C6BC),
+                    color: PosPalette.of(context).muted,
                   ),
                 ),
               ),
@@ -376,11 +381,16 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
     style: TextStyle(color: color, fontSize: 11, height: 1.45),
   );
 
-  Future<void> _showDetails(TrendPoint point) => showDialog<void>(
+  Future<void> _showDetails(TrendPoint point) => showPosDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
-      title: Text(_date(point.date, MaterialLocalizations.of(context))),
+      title: PosDialogHeader(
+        icon: Icons.insights_outlined,
+        title: _date(point.date, MaterialLocalizations.of(context)),
+        subtitle: 'Sales and orders in this period',
+        onClose: () => Navigator.pop(context),
+      ),
       content: SizedBox(
         width: 340,
         child: Column(
@@ -480,7 +490,7 @@ class _Axis extends StatelessWidget {
                       fontSize: 10,
                       color: right
                           ? BusinessTrendChart.ordersColor
-                          : const Color(0xFF99A69B),
+                          : PosPalette.of(context).muted,
                     ),
                   ),
                 ),
@@ -551,17 +561,19 @@ class _BusinessTrendPainter extends CustomPainter {
     this.ordersMax,
     this.hasOrders,
     this.selected,
-    this.ticks,
-  );
+    this.ticks, {
+    required this.gridColor,
+  });
   final List<TrendPoint> points;
   final int moneyMax, ordersMax;
   final bool hasOrders;
   final int? selected;
   final List<int> ticks;
+  final Color gridColor;
   @override
   void paint(Canvas canvas, Size size) {
     final grid = Paint()
-      ..color = Colors.white.withValues(alpha: .06)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var i = 0; i < 5; i++) {
       final y = 8 + (size.height - 16) * i / 4;
@@ -577,7 +589,7 @@ class _BusinessTrendPainter extends CustomPainter {
         Offset(x, 8),
         Offset(x, size.height - 8),
         Paint()
-          ..color = Colors.white.withValues(alpha: .35)
+          ..color = gridColor.withValues(alpha: .8)
           ..strokeWidth = 1,
       );
     }
@@ -628,5 +640,6 @@ class _BusinessTrendPainter extends CustomPainter {
       moneyMax != old.moneyMax ||
       ordersMax != old.ordersMax ||
       hasOrders != old.hasOrders ||
+      gridColor != old.gridColor ||
       !listEquals(ticks, old.ticks);
 }

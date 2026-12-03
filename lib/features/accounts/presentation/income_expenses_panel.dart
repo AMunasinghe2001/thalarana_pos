@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../admin/presentation/admin_dashboard.dart';
@@ -58,7 +59,7 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
         );
         return;
       }
-      await showDialog<void>(
+      await showPosDialog<void>(
         context: context,
         barrierDismissible: true,
         builder: (_) => FinanceEntryDialog(
@@ -86,11 +87,17 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
 
   Future<void> _void(FinanceEntry entry) async {
     if (_voiding) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showPosDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text('Void this entry?'),
+        title: PosDialogHeader(
+          icon: Icons.block_outlined,
+          title: 'Void this entry?',
+          subtitle: 'This action changes totals',
+          accent: Colors.orangeAccent,
+          onClose: () => Navigator.pop(context, false),
+        ),
         content: Text(
           '${entry.category}: ${money(entry.amountCents)}\nThis entry stays in history but stops affecting totals.',
         ),
@@ -209,8 +216,7 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
                 onChanged: (value) => setState(() {
                   _search = value;
                   if (_selectedCategory != null &&
-                      value.toLowerCase() !=
-                          _selectedCategory!.toLowerCase()) {
+                      value.toLowerCase() != _selectedCategory!.toLowerCase()) {
                     _selectedCategory = null;
                   }
                 }),
@@ -260,9 +266,7 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   decoration: BoxDecoration(
                     border: Border(
-                      bottom: BorderSide(
-                        color: Colors.white.withValues(alpha: .06),
-                      ),
+                      bottom: BorderSide(color: PosPalette.of(context).border),
                     ),
                   ),
                   child: Row(

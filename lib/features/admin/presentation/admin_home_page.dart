@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import '../../../core/widgets/restaurant_logo.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
@@ -60,6 +61,7 @@ class AdminHomePage extends StatefulWidget {
 class _AdminHomePageState extends State<AdminHomePage> {
   late final AppAutoRefresh _autoRefresh;
   bool _opening = false, _loading = true, _refreshing = false;
+  bool _navigationVisible = true;
   ReportPeriod _period = ReportPeriod.day;
   BusinessReport? _report;
   List<ProductSales> _topProducts = const [];
@@ -348,10 +350,15 @@ class _AdminHomePageState extends State<AdminHomePage> {
   }
 
   Future<void> _openDashboardVoidsDiscounts() async {
-    await showDialog<void>(
+    await showPosDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Voids and discounts today'),
+        title: PosDialogHeader(
+          icon: Icons.fact_check_outlined,
+          title: 'Voids and discounts today',
+          subtitle: 'Choose what to review',
+          onClose: () => Navigator.pop(dialogContext),
+        ),
         content: const Text('Choose what to review.'),
         actions: [
           TextButton(
@@ -449,21 +456,21 @@ class _AdminHomePageState extends State<AdminHomePage> {
           (entry) => Padding(
             padding: EdgeInsets.only(
               left: _isSubItem(entry.$1) && !compact ? 18 : 0,
-              bottom: compact ? 0 : 8,
+              bottom: compact ? 0 : 4,
             ),
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 alignment: Alignment.centerLeft,
-                minimumSize: Size(_isSubItem(entry.$1) ? 42 : 48, 48),
+                minimumSize: Size(_isSubItem(entry.$1) ? 42 : 48, 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 14,
+                  vertical: 9,
                 ),
                 foregroundColor: _selected(entry.$1)
-                    ? AppTheme.posGreen
-                    : const Color(0xFFB9C6BC),
+                    ? PosPalette.of(context).accent
+                    : Theme.of(context).colorScheme.onSurface,
                 backgroundColor: _selected(entry.$1)
-                    ? AppTheme.posGreen.withValues(alpha: .13)
+                    ? PosPalette.of(context).accent.withValues(alpha: .13)
                     : Colors.transparent,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -710,429 +717,482 @@ class _AdminHomePageState extends State<AdminHomePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
-    child: Builder(
-      builder: (context) => LayoutBuilder(
-        builder: (context, box) {
-          final wide = box.maxWidth >= 1100;
-          return Scaffold(
-            appBar: AppBar(
-              leading: IconButton(
-                tooltip: 'Back to POS',
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-              ),
-              title: Row(
-                children: [
-                  if (!wide) ...[
-                    const RestaurantLogo(size: 36),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Text(
-                      _profile
-                          ? 'ADMIN · PROFILE & REPORTS'
-                          : _dailyReport
-                          ? 'ADMIN · DAILY REPORT'
-                          : _receiptDesign
-                          ? 'ADMIN · RECEIPT DESIGN'
-                          : _reports
-                          ? (_reportsSection != null
-                                ? 'ADMIN · ${_reportLabel(_reportsSection!).toUpperCase()}'
-                                : 'ADMIN REPORTS')
-                          : _suppliers
-                          ? 'ADMIN · SUPPLIERS'
-                          : _inventory
-                          ? 'ADMIN · INVENTORY & MENU'
-                          : _cashDrawer
-                          ? 'ADMIN · CASH DRAWER'
-                          : _history
-                          ? 'ADMIN · ORDER HISTORY'
-                          : _financeCategories
-                          ? 'FINANCE CATEGORIES'
-                          : _finance
-                          ? 'ADMIN · INCOME & EXPENSES'
-                          : 'ADMIN DASHBOARD',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                IconButton(
-                  tooltip: _profile
-                      ? 'Reload profile'
-                      : _dailyReport
-                      ? 'Refresh daily report'
-                      : _cashDrawer
-                      ? 'Refresh cash drawer'
-                      : _receiptDesign
-                      ? 'Reload receipt design'
-                      : _reports
-                      ? 'Refresh reports'
-                      : _suppliers
-                      ? 'Refresh suppliers'
-                      : _audit
-                      ? 'Refresh audit log'
-                      : _inventory
-                      ? 'Refresh inventory'
-                      : _history
-                      ? 'Refresh orders'
-                      : _financeCategories
-                      ? 'Refresh categories'
-                      : _finance
-                      ? 'Refresh entries'
-                      : 'Refresh dashboard',
-                  onPressed: _profile
-                      ? () => _profileKey.currentState?.refresh()
-                      : _cashDrawer
-                      ? () => _cashDrawerKey.currentState?.refresh()
-                      : _receiptDesign
-                      ? () => _receiptDesignKey.currentState?.refresh()
-                      : _reports
-                      ? () => _reportsKey.currentState?.refresh()
-                      : _suppliers
-                      ? () => _suppliersKey.currentState?.refresh()
-                      : _audit
-                      ? () => _auditKey.currentState?.refresh()
-                      : _inventory
-                      ? () => _inventoryKey.currentState?.refresh()
-                      : _history
-                      ? () => _historyKey.currentState?.refresh()
-                      : _financeCategories
-                      ? () => _financeCategoriesKey.currentState?.refresh()
-                      : _loading || _refreshing
-                      ? null
-                      : _load,
-                  icon: const Icon(Icons.refresh),
-                ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final palette = PosPalette.of(context);
+      final wide = box.maxWidth >= 1100;
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: _navigationVisible ? 'Hide navigation' : 'Show navigation',
+            onPressed: () =>
+                setState(() => _navigationVisible = !_navigationVisible),
+            icon: Icon(
+              _navigationVisible ? Icons.menu_open_rounded : Icons.menu_rounded,
+            ),
+          ),
+          title: Row(
+            children: [
+              if (!wide) ...[
+                const RestaurantLogo(size: 36),
                 const SizedBox(width: 12),
               ],
-            ),
-            body: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (wide)
-                  Container(
-                    width: 230,
-                    margin: const EdgeInsets.fromLTRB(16, 16, 0, 16),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.posPanel,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Column(
+              Expanded(
+                child: Text(
+                  _profile
+                      ? 'ADMIN · PROFILE & REPORTS'
+                      : _dailyReport
+                      ? 'ADMIN · DAILY REPORT'
+                      : _receiptDesign
+                      ? 'ADMIN · RECEIPT DESIGN'
+                      : _reports
+                      ? (_reportsSection != null
+                            ? 'ADMIN · ${_reportLabel(_reportsSection!).toUpperCase()}'
+                            : 'ADMIN REPORTS')
+                      : _suppliers
+                      ? 'ADMIN · SUPPLIERS'
+                      : _inventory
+                      ? 'ADMIN · INVENTORY & MENU'
+                      : _cashDrawer
+                      ? 'ADMIN · CASH DRAWER'
+                      : _history
+                      ? 'ADMIN · ORDER HISTORY'
+                      : _financeCategories
+                      ? 'FINANCE CATEGORIES'
+                      : _finance
+                      ? 'ADMIN · INCOME & EXPENSES'
+                      : 'ADMIN DASHBOARD',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            PopupMenuButton<ThemeMode>(
+              tooltip: 'Appearance',
+              icon: const Icon(Icons.brightness_6_outlined),
+              onSelected: AppThemeMode.set,
+              itemBuilder: (context) => [
+                for (final mode in ThemeMode.values)
+                  PopupMenuItem(
+                    value: mode,
+                    child: Row(
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 24,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              RestaurantLogo(size: 96),
-                              SizedBox(height: 16),
-                              Text(
-                                'THALARANA',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                              SizedBox(height: 6),
-                              Text(
-                                'ADMIN WORKSPACE',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Color(0xFF99A69B),
-                                  fontSize: 10,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ],
-                          ),
+                        Icon(
+                          mode == AppThemeMode.selected.value
+                              ? Icons.check_circle_outline
+                              : Icons.circle_outlined,
+                          size: 18,
                         ),
-                        const SizedBox(height: 12),
-                        Expanded(
-                          child: ListView(
-                            padding: EdgeInsets.zero,
-                            children: [_navigation(compact: false)],
-                          ),
-                        ),
-                        const Divider(height: 32),
-                        TextButton.icon(
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.point_of_sale),
-                          label: const Text('Return to POS'),
-                        ),
+                        const SizedBox(width: 10),
+                        Text(switch (mode) {
+                          ThemeMode.system => 'System',
+                          ThemeMode.light => 'Light',
+                          ThemeMode.dark => 'Dark',
+                        }),
                       ],
                     ),
                   ),
-                Expanded(
-                  child: IndexedStack(
-                    index: _financeCategories
-                        ? 4
-                        : _profile
-                        ? 8
-                        : _reports
-                        ? 9
-                        : _receiptDesign
-                        ? 7
-                        : _inventory
-                        ? 2
-                        : _suppliers
-                        ? 3
-                        : _audit
-                        ? 5
-                        : _cashDrawer
-                        ? 6
-                        : _history
-                        ? 1
-                        : 0,
-                    sizing: StackFit.expand,
-                    children: [
-                      SingleChildScrollView(
-                        key: PageStorageKey(
-                          _dailyReport
-                              ? 'admin-daily-report'
-                              : _finance
-                              ? 'admin-ledger'
-                              : 'admin-dashboard',
-                        ),
-                        padding: EdgeInsets.all(wide ? 24 : 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              _dailyReport
-                                  ? 'Daily business report'
-                                  : _finance
-                                  ? 'Income & Expenses'
-                                  : 'Your restaurant, at a glance.',
-                              style: const TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Thalarana Rice & Koththu  •  ${BusinessDate.iso(_dailyReport ? _range.start : BusinessDate.today())}',
-                              style: const TextStyle(
-                                color: Color(0xFF99A69B),
-                                fontSize: 12,
-                              ),
-                            ),
-                            if (!wide) ...[
-                              const SizedBox(height: 20),
-                              _navigation(compact: true),
-                            ],
-                            const SizedBox(height: 24),
-                            if (_dailyReport)
-                              _DailyReportDateControls(
-                                date: _range.start,
-                                onChanged: (date) {
-                                  setState(() {
-                                    _period = ReportPeriod.day;
-                                    _range = ReportRange(date, date);
-                                  });
-                                  _load();
-                                },
-                              )
-                            else
-                              BusinessDateControls(
-                                period: _period,
-                                range: _range,
-                                onChanged: (period, range) {
-                                  setState(() {
-                                    _period = period;
-                                    _range = range;
-                                  });
-                                  _load();
-                                },
-                              ),
-                            const SizedBox(height: 20),
-                            if (_loading && _report == null)
-                              const Padding(
-                                padding: EdgeInsets.all(56),
-                                child: Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                              )
-                            else if (_error != null)
-                              DashboardPanel(
-                                child: Column(
-                                  children: [
-                                    const Icon(
-                                      Icons.cloud_off_outlined,
-                                      color: Colors.orangeAccent,
-                                      size: 32,
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(_error!, textAlign: TextAlign.center),
-                                    TextButton.icon(
-                                      onPressed: _load,
-                                      icon: const Icon(Icons.refresh),
-                                      label: const Text('Retry'),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else if (_report != null)
-                              if (_finance)
-                                IncomeExpensesPanel(
-                                  report: _report!,
-                                  repository: widget.repository,
-                                  onChanged: _load,
-                                  hourly: _range.bucket == 'hour',
-                                  monthly: _range.bucket == 'month',
-                                  onManageCategories: () {
-                                    setState(() => _financeCategories = true);
-                                  },
-                                )
-                              else if (_dailyReport)
-                                DailyReportPanel(
-                                  date: _range.start,
-                                  report: _report!,
-                                  topProducts: _topProducts,
-                                )
-                              else
-                                AdminDashboard(
-                                  report: _report!,
-                                  monthly: _range.bucket == 'month',
-                                  hourly: _range.bucket == 'hour',
-                                  topProducts: _topProducts,
-                                  topProductsError: _topProductsError,
-                                  itemMovement: _itemMovement,
-                                  categoryMovement: _categoryMovement,
-                                  salesMovementError: _salesMovementError,
-                                  onOpenSuppliers: () => _openSuppliers(),
-                                  onOpenSupplier: (supplierId, purchaseDate) =>
-                                      _openSuppliers(
-                                        supplierId: supplierId,
-                                        purchaseDate: purchaseDate,
-                                      ),
-                                  onOpenLowStock: () => _openDashboardReport(
-                                    'inventory',
-                                    lowStockOnly: true,
-                                  ),
-                                  onOpenExpiry: (days) =>
-                                      showExpiryAlertsDialog(
-                                        context,
-                                        Supabase.instance.client,
-                                        days: days,
-                                      ),
-                                  onOpenWastage: () =>
-                                      _openDashboardReport('wastage'),
-                                  onOpenValuation: () =>
-                                      _openDashboardReport('inventory'),
-                                  onOpenUnpaidBills: _openDashboardUnpaidBills,
-                                  onOpenCashDrawer: _openDashboardCashDrawer,
-                                  onOpenVoidsDiscounts:
-                                      _openDashboardVoidsDiscounts,
-                                  onOpenPendingHandovers: _openDashboardPending,
-                                ),
-                          ],
-                        ),
-                      ),
-                      if (_historyOpened)
-                        OrderHistoryPage(
-                          key: _historyKey,
-                          embedded: true,
-                          repository: widget.historyRepository,
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      if (_inventoryOpened)
-                        InventoryPage(
-                          key: _inventoryKey,
-                          embedded: true,
-                          repository: widget.inventoryRepository,
-                          menuRepository: widget.menuRepository,
-                          onViewAdjustments: () =>
-                              _showAuditLog(stockOnly: true),
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      if (_suppliersOpened)
-                        SuppliersPage(
-                          key: _suppliersKey,
-                          embedded: true,
-                          repository: widget.supplierRepository,
-                          inventoryRepository: widget.inventoryRepository,
-                          initialSupplierId: _initialSupplierId,
-                          initialPurchaseDate: _initialSupplierPurchaseDate,
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      FinanceCategoriesPage(
-                        key: _financeCategoriesKey,
-                        repository: widget.repository,
-                        navigation: wide ? null : _navigation(compact: true),
-                      ),
-                      if (_auditOpened)
-                        AuditLogPage(
-                          key: _auditKey,
-                          embedded: true,
-                          stockOnly: _auditStockOnly,
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      if (_cashDrawerOpened)
-                        CashDrawerPage(
-                          key: _cashDrawerKey,
-                          adminView: true,
-                          embedded: true,
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      if (_receiptDesignOpened)
-                        ReceiptDesignPage(
-                          key: _receiptDesignKey,
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      if (_profileOpened)
-                        AdminProfilePage(
-                          key: _profileKey,
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      if (_reportsOpened)
-                        ReportsPage(
-                          key: _reportsKey,
-                          selectedSection: _reportsSection,
-                          inventoryLowStockOnly: _reportLowStockOnly,
-                          onSelectSection: (sec) {
-                            setState(() => _reportsSection = sec);
-                          },
-                          navigation: wide ? null : _navigation(compact: true),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                    ],
-                  ),
-                ),
               ],
             ),
-          );
-        },
-      ),
-    ),
+            IconButton(
+              tooltip: _profile
+                  ? 'Reload profile'
+                  : _dailyReport
+                  ? 'Refresh daily report'
+                  : _cashDrawer
+                  ? 'Refresh cash drawer'
+                  : _receiptDesign
+                  ? 'Reload receipt design'
+                  : _reports
+                  ? 'Refresh reports'
+                  : _suppliers
+                  ? 'Refresh suppliers'
+                  : _audit
+                  ? 'Refresh audit log'
+                  : _inventory
+                  ? 'Refresh inventory'
+                  : _history
+                  ? 'Refresh orders'
+                  : _financeCategories
+                  ? 'Refresh categories'
+                  : _finance
+                  ? 'Refresh entries'
+                  : 'Refresh dashboard',
+              onPressed: _profile
+                  ? () => _profileKey.currentState?.refresh()
+                  : _cashDrawer
+                  ? () => _cashDrawerKey.currentState?.refresh()
+                  : _receiptDesign
+                  ? () => _receiptDesignKey.currentState?.refresh()
+                  : _reports
+                  ? () => _reportsKey.currentState?.refresh()
+                  : _suppliers
+                  ? () => _suppliersKey.currentState?.refresh()
+                  : _audit
+                  ? () => _auditKey.currentState?.refresh()
+                  : _inventory
+                  ? () => _inventoryKey.currentState?.refresh()
+                  : _history
+                  ? () => _historyKey.currentState?.refresh()
+                  : _financeCategories
+                  ? () => _financeCategoriesKey.currentState?.refresh()
+                  : _loading || _refreshing
+                  ? null
+                  : _load,
+              icon: const Icon(Icons.refresh),
+            ),
+            IconButton(
+              tooltip: 'Back to POS',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.point_of_sale_outlined),
+            ),
+          ],
+        ),
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (wide)
+              AnimatedSize(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? const Duration(milliseconds: 1)
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.centerLeft,
+                child: _navigationVisible
+                    ? Container(
+                        width: 218,
+                        margin: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: palette.panel,
+                          border: Border.all(color: palette.border),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 24,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  RestaurantLogo(size: 36),
+                                  SizedBox(height: 9),
+                                  Text(
+                                    'THALARANA',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.5,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'ADMIN WORKSPACE',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      letterSpacing: 1,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Expanded(
+                              child: ListView(
+                                padding: EdgeInsets.zero,
+                                children: [_navigation(compact: false)],
+                              ),
+                            ),
+                            const Divider(height: 32),
+                            TextButton.icon(
+                              onPressed: () => Navigator.pop(context),
+                              icon: const Icon(Icons.point_of_sale),
+                              label: const Text('Return to POS'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: _financeCategories
+                    ? 4
+                    : _profile
+                    ? 8
+                    : _reports
+                    ? 9
+                    : _receiptDesign
+                    ? 7
+                    : _inventory
+                    ? 2
+                    : _suppliers
+                    ? 3
+                    : _audit
+                    ? 5
+                    : _cashDrawer
+                    ? 6
+                    : _history
+                    ? 1
+                    : 0,
+                sizing: StackFit.expand,
+                children: [
+                  SingleChildScrollView(
+                    key: PageStorageKey(
+                      _dailyReport
+                          ? 'admin-daily-report'
+                          : _finance
+                          ? 'admin-ledger'
+                          : 'admin-dashboard',
+                    ),
+                    padding: EdgeInsets.all(wide ? 24 : 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _dailyReport
+                              ? 'Daily business report'
+                              : _finance
+                              ? 'Income & Expenses'
+                              : 'Your restaurant, at a glance.',
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Thalarana Rice & Koththu  •  ${BusinessDate.iso(_dailyReport ? _range.start : BusinessDate.today())}',
+                          style: TextStyle(color: palette.muted, fontSize: 12),
+                        ),
+                        if (!wide && _navigationVisible) ...[
+                          const SizedBox(height: 12),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 200),
+                            child: _navigation(compact: true),
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                        if (_dailyReport)
+                          _DailyReportDateControls(
+                            date: _range.start,
+                            onChanged: (date) {
+                              setState(() {
+                                _period = ReportPeriod.day;
+                                _range = ReportRange(date, date);
+                              });
+                              _load();
+                            },
+                          )
+                        else
+                          BusinessDateControls(
+                            period: _period,
+                            range: _range,
+                            onChanged: (period, range) {
+                              setState(() {
+                                _period = period;
+                                _range = range;
+                              });
+                              _load();
+                            },
+                          ),
+                        const SizedBox(height: 20),
+                        if (_loading && _report == null)
+                          const Padding(
+                            padding: EdgeInsets.all(56),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_error != null)
+                          DashboardPanel(
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.cloud_off_outlined,
+                                  color: Colors.orangeAccent,
+                                  size: 32,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(_error!, textAlign: TextAlign.center),
+                                TextButton.icon(
+                                  onPressed: _load,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (_report != null)
+                          if (_finance)
+                            IncomeExpensesPanel(
+                              report: _report!,
+                              repository: widget.repository,
+                              onChanged: _load,
+                              hourly: _range.bucket == 'hour',
+                              monthly: _range.bucket == 'month',
+                              onManageCategories: () {
+                                setState(() => _financeCategories = true);
+                              },
+                            )
+                          else if (_dailyReport)
+                            DailyReportPanel(
+                              date: _range.start,
+                              report: _report!,
+                              topProducts: _topProducts,
+                            )
+                          else
+                            AdminDashboard(
+                              report: _report!,
+                              monthly: _range.bucket == 'month',
+                              hourly: _range.bucket == 'hour',
+                              topProducts: _topProducts,
+                              topProductsError: _topProductsError,
+                              itemMovement: _itemMovement,
+                              categoryMovement: _categoryMovement,
+                              salesMovementError: _salesMovementError,
+                              onOpenSuppliers: () => _openSuppliers(),
+                              onOpenSupplier: (supplierId, purchaseDate) =>
+                                  _openSuppliers(
+                                    supplierId: supplierId,
+                                    purchaseDate: purchaseDate,
+                                  ),
+                              onOpenLowStock: () => _openDashboardReport(
+                                'inventory',
+                                lowStockOnly: true,
+                              ),
+                              onOpenExpiry: (days) => showExpiryAlertsDialog(
+                                context,
+                                Supabase.instance.client,
+                                days: days,
+                              ),
+                              onOpenWastage: () =>
+                                  _openDashboardReport('wastage'),
+                              onOpenValuation: () =>
+                                  _openDashboardReport('inventory'),
+                              onOpenUnpaidBills: _openDashboardUnpaidBills,
+                              onOpenCashDrawer: _openDashboardCashDrawer,
+                              onOpenVoidsDiscounts:
+                                  _openDashboardVoidsDiscounts,
+                              onOpenPendingHandovers: _openDashboardPending,
+                            ),
+                      ],
+                    ),
+                  ),
+                  if (_historyOpened)
+                    OrderHistoryPage(
+                      key: _historyKey,
+                      embedded: true,
+                      repository: widget.historyRepository,
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_inventoryOpened)
+                    InventoryPage(
+                      key: _inventoryKey,
+                      embedded: true,
+                      repository: widget.inventoryRepository,
+                      menuRepository: widget.menuRepository,
+                      onViewAdjustments: () => _showAuditLog(stockOnly: true),
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_suppliersOpened)
+                    SuppliersPage(
+                      key: _suppliersKey,
+                      embedded: true,
+                      repository: widget.supplierRepository,
+                      inventoryRepository: widget.inventoryRepository,
+                      initialSupplierId: _initialSupplierId,
+                      initialPurchaseDate: _initialSupplierPurchaseDate,
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  FinanceCategoriesPage(
+                    key: _financeCategoriesKey,
+                    repository: widget.repository,
+                    navigation: wide || !_navigationVisible
+                        ? null
+                        : _navigation(compact: true),
+                  ),
+                  if (_auditOpened)
+                    AuditLogPage(
+                      key: _auditKey,
+                      embedded: true,
+                      stockOnly: _auditStockOnly,
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_cashDrawerOpened)
+                    CashDrawerPage(
+                      key: _cashDrawerKey,
+                      adminView: true,
+                      embedded: true,
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_receiptDesignOpened)
+                    ReceiptDesignPage(
+                      key: _receiptDesignKey,
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_profileOpened)
+                    AdminProfilePage(
+                      key: _profileKey,
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_reportsOpened)
+                    ReportsPage(
+                      key: _reportsKey,
+                      selectedSection: _reportsSection,
+                      inventoryLowStockOnly: _reportLowStockOnly,
+                      onSelectSection: (sec) {
+                        setState(() => _reportsSection = sec);
+                      },
+                      navigation: wide || !_navigationVisible
+                          ? null
+                          : _navigation(compact: true),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 
@@ -1165,7 +1225,7 @@ class _DailyReportDateControls extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         alignment: WrapAlignment.spaceBetween,
         children: [
-          const Column(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1176,7 +1236,10 @@ class _DailyReportDateControls extends StatelessWidget {
               SizedBox(height: 4),
               Text(
                 'Sales, income and expenses recorded for one day',
-                style: TextStyle(fontSize: 11, color: Color(0xFF99A69B)),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: PosPalette.of(context).muted,
+                ),
               ),
             ],
           ),

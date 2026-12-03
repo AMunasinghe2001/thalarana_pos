@@ -202,10 +202,10 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
     required Widget content,
     required List<Widget> actions,
   }) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
       scrollable: true,
-      backgroundColor: AppTheme.posPanel,
+      backgroundColor: PosPalette.of(context).panel,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
@@ -389,7 +389,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFF17211B),
+                color: PosPalette.of(context).field,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -519,7 +519,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
       if (!didPop) _cancel();
     },
     child: Theme(
-      data: AppTheme.pos,
+      data: Theme.of(context),
       child: BlocBuilder<CartCubit, CartState>(
         bloc: _cart,
         builder: (_, cart) => PosWorkspace(

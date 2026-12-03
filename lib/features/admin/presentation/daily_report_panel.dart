@@ -191,19 +191,23 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
           )
           .eq('payment_date', dayIso)
           .order('created_at', ascending: false);
-      return (rows as List).map((raw) {
-        final r = Map<String, dynamic>.from(raw as Map);
-        final purchase = r['purchase'] as Map?;
-        final supplier = purchase?['supplier'] as Map?;
-        return DailySupplierPayment(
-          supplierName: supplier?['name']?.toString() ?? 'Supplier',
-          purchaseNumber: (purchase?['purchase_number'] as num?)?.toInt() ?? 0,
-          invoice: purchase?['supplier_invoice']?.toString().trim() ?? '',
-          method: r['payment_method']?.toString() ?? 'cash',
-          amountCents: (((r['amount'] as num?)?.toDouble() ?? 0) * 100).round(),
-          note: r['note']?.toString().trim() ?? '',
-        );
-      }).toList(growable: false);
+      return (rows as List)
+          .map((raw) {
+            final r = Map<String, dynamic>.from(raw as Map);
+            final purchase = r['purchase'] as Map?;
+            final supplier = purchase?['supplier'] as Map?;
+            return DailySupplierPayment(
+              supplierName: supplier?['name']?.toString() ?? 'Supplier',
+              purchaseNumber:
+                  (purchase?['purchase_number'] as num?)?.toInt() ?? 0,
+              invoice: purchase?['supplier_invoice']?.toString().trim() ?? '',
+              method: r['payment_method']?.toString() ?? 'cash',
+              amountCents: (((r['amount'] as num?)?.toDouble() ?? 0) * 100)
+                  .round(),
+              note: r['note']?.toString().trim() ?? '',
+            );
+          })
+          .toList(growable: false);
     }, const <DailySupplierPayment>[]);
 
     final voidsFuture = _safe(() async {
@@ -213,16 +217,19 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
           .gte('voided_at', startTs)
           .lte('voided_at', endTs)
           .order('voided_at', ascending: false);
-      return (rows as List).map((raw) {
-        final r = Map<String, dynamic>.from(raw as Map);
-        final snap = r['receipt_snapshot'] as Map?;
-        return DailyVoidedOrder(
-          amountCents: (((snap?['total_amount'] as num?)?.toDouble() ?? 0) * 100)
-              .round(),
-          method: snap?['payment_method']?.toString() ?? 'cash',
-          reason: r['reason']?.toString().trim() ?? 'Voided',
-        );
-      }).toList(growable: false);
+      return (rows as List)
+          .map((raw) {
+            final r = Map<String, dynamic>.from(raw as Map);
+            final snap = r['receipt_snapshot'] as Map?;
+            return DailyVoidedOrder(
+              amountCents:
+                  (((snap?['total_amount'] as num?)?.toDouble() ?? 0) * 100)
+                      .round(),
+              method: snap?['payment_method']?.toString() ?? 'cash',
+              reason: r['reason']?.toString().trim() ?? 'Voided',
+            );
+          })
+          .toList(growable: false);
     }, const <DailyVoidedOrder>[]);
 
     final supplierReturnsFuture = _safe(() async {
@@ -231,17 +238,20 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
           .select('return_number,total_amount,note,supplier:suppliers(name)')
           .eq('return_date', dayIso)
           .order('created_at', ascending: false);
-      return (rows as List).map((raw) {
-        final r = Map<String, dynamic>.from(raw as Map);
-        final supplier = r['supplier'] as Map?;
-        return DailySupplierReturn(
-          supplierName: supplier?['name']?.toString() ?? 'Supplier',
-          returnNumber: (r['return_number'] as num?)?.toInt() ?? 0,
-          amountCents:
-              (((r['total_amount'] as num?)?.toDouble() ?? 0) * 100).round(),
-          note: r['note']?.toString().trim() ?? '',
-        );
-      }).toList(growable: false);
+      return (rows as List)
+          .map((raw) {
+            final r = Map<String, dynamic>.from(raw as Map);
+            final supplier = r['supplier'] as Map?;
+            return DailySupplierReturn(
+              supplierName: supplier?['name']?.toString() ?? 'Supplier',
+              returnNumber: (r['return_number'] as num?)?.toInt() ?? 0,
+              amountCents:
+                  (((r['total_amount'] as num?)?.toDouble() ?? 0) * 100)
+                      .round(),
+              note: r['note']?.toString().trim() ?? '',
+            );
+          })
+          .toList(growable: false);
     }, const <DailySupplierReturn>[]);
 
     final shiftsFuture = _safe(() async {
@@ -334,7 +344,12 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
       tableHeaders: const ['Type', 'Category / Item', 'Details', 'Amount'],
       tableRows: [
         for (final p in report.payments)
-          ['Payment', _label(p.label), '${p.count} orders', money(p.amountCents)],
+          [
+            'Payment',
+            _label(p.label),
+            '${p.count} orders',
+            money(p.amountCents),
+          ],
         for (final sp in extras.supplierPayments)
           [
             'Supplier Payment',
@@ -350,12 +365,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
             money(sr.amountCents),
           ],
         for (final v in extras.voidedOrders)
-          [
-            'Voided Bill',
-            _label(v.method),
-            v.reason,
-            money(v.amountCents),
-          ],
+          ['Voided Bill', _label(v.method), v.reason, money(v.amountCents)],
         for (final e in expenseEntries)
           [
             'Expense',
@@ -412,17 +422,17 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
                 Expanded(
                   child: Text(
                     'Daily summary · ${BusinessDate.iso(widget.date)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFB8C4BB),
+                      color: PosPalette.of(context).muted,
                     ),
                   ),
                 ),
                 FilledButton.icon(
                   onPressed: () => _exportPdf(extras),
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: const Text('Export PDF'),
+                  label: Text('Export PDF'),
                 ),
               ],
             ),
@@ -540,9 +550,9 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
                   const SizedBox(height: 12),
                   Text(
                     c.$1,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF99A69B),
+                      color: PosPalette.of(context).muted,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -563,9 +573,9 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
                     c.$3,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: Color(0xFF99A69B),
+                      color: PosPalette.of(context).muted,
                     ),
                   ),
                 ],
@@ -583,17 +593,17 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'What came in',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Payment methods, service types, and other income on this day',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
         ),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           'BY PAYMENT METHOD',
           style: TextStyle(
             fontSize: 11,
@@ -603,9 +613,9 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
         ),
         const SizedBox(height: 8),
         if (report.payments.isEmpty)
-          const Text(
+          Text(
             'No completed sales on this day.',
-            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
           )
         else
           for (final p in report.payments)
@@ -616,7 +626,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
               AppTheme.posGreen,
             ),
         const SizedBox(height: 14),
-        const Text(
+        Text(
           'BY SERVICE TYPE',
           style: TextStyle(
             fontSize: 11,
@@ -626,9 +636,9 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
         ),
         const SizedBox(height: 8),
         if (report.orderTypes.isEmpty)
-          const Text(
+          Text(
             'No service breakdown recorded.',
-            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
           )
         else
           for (final s in report.orderTypes)
@@ -640,7 +650,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
             ),
         if (incomeEntries.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'OTHER INCOME ENTRIES',
             style: TextStyle(
               fontSize: 11,
@@ -669,17 +679,17 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'What was paid out',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Expenses and supplier payments recorded on this day',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
         ),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           'BY CATEGORY',
           style: TextStyle(
             fontSize: 11,
@@ -689,9 +699,9 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
         ),
         const SizedBox(height: 8),
         if (report.expenses.isEmpty)
-          const Text(
+          Text(
             'No expenses recorded on this day.',
-            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
           )
         else
           for (final e in report.expenses)
@@ -703,7 +713,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
             ),
         if (supplierPayments.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'SUPPLIER PAYMENTS (INCLUDED IN EXPENSES)',
             style: TextStyle(
               fontSize: 11,
@@ -722,7 +732,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
         ],
         if (expenseEntries.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'ITEMIZED PAYOUTS',
             style: TextStyle(
               fontSize: 11,
@@ -750,14 +760,14 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Day operations & cash drawer',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Voids, discounts, and cashier shift cash reconciliation for this day',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
         ),
         const SizedBox(height: 14),
         Wrap(
@@ -809,18 +819,19 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
   );
 
   Widget _miniStat(String label, String value, Color color) => Container(
-    width: 170,
-    padding: const EdgeInsets.all(12),
+    width: 154,
+    padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(12),
+      color: PosPalette.of(context).panel,
+      border: Border.all(color: PosPalette.of(context).border),
+      borderRadius: BorderRadius.circular(10),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 11),
         ),
         const SizedBox(height: 4),
         Text(
@@ -839,24 +850,24 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Returns & voids on this day',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Supplier stock returns and voided customer bills recorded on this day',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
         ),
         const SizedBox(height: 14),
         if (extras.supplierReturns.isEmpty && extras.voidedOrders.isEmpty)
-          const Text(
+          Text(
             'No stock returns or voided bills on this day.',
-            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
           )
         else ...[
           if (extras.supplierReturns.isNotEmpty) ...[
-            const Text(
+            Text(
               'SUPPLIER STOCK RETURNS',
               style: TextStyle(
                 fontSize: 11,
@@ -875,7 +886,7 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
             if (extras.voidedOrders.isNotEmpty) const SizedBox(height: 14),
           ],
           if (extras.voidedOrders.isNotEmpty) ...[
-            const Text(
+            Text(
               'VOIDED / RETURNED BILLS',
               style: TextStyle(
                 fontSize: 11,
@@ -901,20 +912,20 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Items sold on this day',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Menu items sold during the selected business day',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
         ),
         const SizedBox(height: 14),
         if (widget.topProducts.isEmpty)
-          const Text(
+          Text(
             'No items sold on this day.',
-            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
           )
         else
           for (final item in widget.topProducts)
@@ -941,14 +952,14 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF99A69B),
+                    style: TextStyle(
+                      color: PosPalette.of(context).muted,
                       fontSize: 11,
                     ),
                   ),

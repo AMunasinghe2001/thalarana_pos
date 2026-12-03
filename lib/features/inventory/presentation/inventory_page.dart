@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../../core/data/app_data_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../pos/data/models/menu_models.dart';
@@ -113,11 +114,11 @@ class InventoryPageState extends State<InventoryPage> {
         (item == null || item.stockQuantity == null)) {
       return;
     }
-    final saved = await showDialog<bool>(
+    final saved = await showPosDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (_) => Theme(
-        data: AppTheme.pos,
+        data: Theme.of(context),
         child: _InventoryForm(
           mode: mode,
           item: item,
@@ -140,7 +141,7 @@ class InventoryPageState extends State<InventoryPage> {
 
   Future<void> _adjustStock(MenuItem item) async {
     if (item.stockQuantity == null) return;
-    final saved = await showDialog<bool>(
+    final saved = await showPosDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (_) =>
@@ -160,7 +161,7 @@ class InventoryPageState extends State<InventoryPage> {
       widget.onViewAdjustments!();
       return;
     }
-    await showDialog<void>(
+    await showPosDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (_) => StockAdjustmentHistoryDialog(repository: _repository),
@@ -168,10 +169,10 @@ class InventoryPageState extends State<InventoryPage> {
   }
 
   Future<void> _viewStockValuation() async {
-    await showDialog<void>(
+    await showPosDialog<void>(
       context: context,
       builder: (_) => Theme(
-        data: AppTheme.pos,
+        data: Theme.of(context),
         child: _StockValuationDialog(repository: _repository),
       ),
     );
@@ -207,10 +208,10 @@ class InventoryPageState extends State<InventoryPage> {
           );
     final formKey = GlobalKey<FormState>();
     try {
-      final amount = await showDialog<double>(
+      final amount = await showPosDialog<double>(
         context: context,
         builder: (dialogContext) => Theme(
-          data: AppTheme.pos,
+          data: Theme.of(context),
           child: AlertDialog(
             title: Text('Party surcharge · ${item.name}'),
             content: SizedBox(
@@ -295,12 +296,12 @@ class InventoryPageState extends State<InventoryPage> {
       error = 'Could not load add-ons: $e';
     }
     if (!mounted) return;
-    await showDialog<void>(
+    await showPosDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => Theme(
-          data: AppTheme.pos,
+          data: Theme.of(context),
           child: AlertDialog(
             title: Text('Add-ons · ${item.name}'),
             content: SizedBox(
@@ -638,8 +639,9 @@ class _InventoryFormState extends State<_InventoryForm> {
     return PopScope(
       canPop: true,
       child: AlertDialog(
-        title: Text(
-          stock
+        title: PosDialogHeader(
+          icon: stock ? Icons.inventory_2_outlined : Icons.edit_note_outlined,
+          title: stock
               ? 'Add stock · ${widget.item!.name}'
               : item
               ? editingItem
@@ -648,6 +650,10 @@ class _InventoryFormState extends State<_InventoryForm> {
               : widget.editingCategory != null
               ? 'Edit category'
               : 'New category',
+          subtitle: stock
+              ? 'Update available quantity'
+              : 'Inventory and menu details',
+          onClose: () => Navigator.pop(context),
         ),
         content: SizedBox(
           width: widget.mode == _FormMode.category ? 560 : 460,
@@ -787,13 +793,11 @@ class _InventoryFormState extends State<_InventoryForm> {
                     ),
                     const SizedBox(height: 18),
                     Material(
-                      color: const Color(0xFF151C18),
+                      color: PosPalette.of(context).field,
                       clipBehavior: Clip.antiAlias,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: Colors.white.withValues(alpha: .10),
-                        ),
+                        side: BorderSide(color: PosPalette.of(context).border),
                       ),
                       child: SwitchListTile(
                         contentPadding: const EdgeInsets.symmetric(
@@ -832,13 +836,11 @@ class _InventoryFormState extends State<_InventoryForm> {
                     ),
                     const SizedBox(height: 10),
                     Material(
-                      color: const Color(0xFF151C18),
+                      color: PosPalette.of(context).field,
                       clipBehavior: Clip.antiAlias,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: Colors.white.withValues(alpha: .10),
-                        ),
+                        side: BorderSide(color: PosPalette.of(context).border),
                       ),
                       child: SwitchListTile(
                         contentPadding: const EdgeInsets.symmetric(
@@ -1080,16 +1082,15 @@ class _StockValuationDialogState extends State<_StockValuationDialog> {
     final unknown =
         lines?.fold<int>(0, (sum, line) => sum + line.costUnknownQuantity) ?? 0;
     return AlertDialog(
-      title: const Row(
-        children: [
-          Icon(Icons.assessment_outlined, color: AppTheme.posGreen),
-          SizedBox(width: 10),
-          Text('Stock valuation'),
-        ],
+      title: PosDialogHeader(
+        icon: Icons.assessment_outlined,
+        title: 'Stock valuation',
+        subtitle: 'Current tracked inventory value',
+        onClose: () => Navigator.pop(context),
       ),
       content: SizedBox(
         width: 980,
-        height: 600,
+        height: (MediaQuery.sizeOf(context).height * .62).clamp(190.0, 560.0),
         child: lines == null && _error == null
             ? const Center(child: CircularProgressIndicator())
             : _error != null

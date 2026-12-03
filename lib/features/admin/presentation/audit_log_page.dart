@@ -210,7 +210,7 @@ class AuditLogPageState extends State<AuditLogPage>
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: Scaffold(
       appBar: widget.embedded
           ? null
@@ -395,7 +395,7 @@ class AuditLogPageState extends State<AuditLogPage>
     final noteLine = _eventNoteLine(type, details);
     final trailingValue = _eventTrailingValue(type, details);
     return Card(
-      color: AppTheme.posPanel,
+      color: PosPalette.of(context).panel,
       elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(16),

@@ -19,12 +19,16 @@ class DashboardPanel extends StatelessWidget {
   final Widget child;
   final Color? color;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(22),
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? const Duration(milliseconds: 1)
+        : const Duration(milliseconds: 180),
+    curve: Curves.easeOutCubic,
+    padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: color ?? AppTheme.posPanel,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: Colors.white.withValues(alpha: .06)),
+      color: color ?? PosPalette.of(context).panel,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: PosPalette.of(context).border),
     ),
     child: child,
   );
@@ -70,6 +74,7 @@ class AdminDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final palette = PosPalette.of(context);
       final columns = box.maxWidth >= 850
           ? 3
           : box.maxWidth >= 520
@@ -81,37 +86,39 @@ class AdminDashboard extends StatelessWidget {
           'Net sales',
           money(report.sales),
           Icons.payments_outlined,
-          AppTheme.posGreen,
+          palette.accent,
         ),
         (
           'Other income',
           money(report.income),
           Icons.add_circle_outline,
-          Colors.lightBlueAccent,
+          palette.dark ? Colors.lightBlueAccent : const Color(0xFF0879A6),
         ),
         (
           'Total income',
           money(report.sales + report.income),
           Icons.account_balance_wallet_outlined,
-          AppTheme.posGreen,
+          palette.accent,
         ),
         (
           'Completed orders',
           '${report.orderCount}',
           Icons.receipt_long_outlined,
-          Colors.lightBlueAccent,
+          palette.dark ? Colors.lightBlueAccent : const Color(0xFF0879A6),
         ),
         (
           'Expenses',
           money(report.expense),
           Icons.account_balance_wallet_outlined,
-          orange,
+          palette.dark ? orange : const Color(0xFFB65A1D),
         ),
         (
           'Net balance',
           money(report.net),
           Icons.balance_rounded,
-          report.net < 0 ? Colors.redAccent : AppTheme.posGreen,
+          report.net < 0
+              ? (palette.dark ? Colors.redAccent : const Color(0xFFB42318))
+              : palette.accent,
         ),
       ];
       return Column(
@@ -141,42 +148,40 @@ class AdminDashboard extends StatelessWidget {
               hourly: hourly,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           _salesMovement(),
-          const SizedBox(height: 18),
-          _topExpenses(),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          _topExpenses(context),
+          const SizedBox(height: 14),
           Wrap(
-            spacing: 14,
-            runSpacing: 14,
+            spacing: 12,
+            runSpacing: 12,
             children: stats
                 .map(
                   (stat) => SizedBox(
                     width: width,
                     child: DashboardPanel(
-                      color: stat.$1 == 'Net sales'
-                          ? const Color(0xFFFFF3E4)
-                          : null,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            stat.$3,
-                            color: stat.$1 == 'Net sales'
-                                ? const Color(0xFFE87736)
-                                : stat.$4,
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: stat.$4.withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(stat.$3, size: 18, color: stat.$4),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 10),
                           Text(
                             stat.$1,
                             style: TextStyle(
                               fontSize: 12,
-                              color: stat.$1 == 'Net sales'
-                                  ? const Color(0xFF637268)
-                                  : const Color(0xFF99A69B),
+                              color: palette.muted,
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 5),
                           SizedBox(
                             width: double.infinity,
                             child: FittedBox(
@@ -185,11 +190,9 @@ class AdminDashboard extends StatelessWidget {
                               child: Text(
                                 stat.$2,
                                 style: TextStyle(
-                                  fontSize: 26,
+                                  fontSize: 22,
                                   fontWeight: FontWeight.w800,
-                                  color: stat.$1 == 'Net sales'
-                                      ? const Color(0xFF26362E)
-                                      : stat.$4,
+                                  color: stat.$4,
                                 ),
                               ),
                             ),
@@ -201,31 +204,27 @@ class AdminDashboard extends StatelessWidget {
                 )
                 .toList(),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           if (box.maxWidth >= 780)
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: _payments()),
-                  const SizedBox(width: 18),
-                  Expanded(child: _orders()),
+                  Expanded(child: _payments(context)),
+                  const SizedBox(width: 14),
+                  Expanded(child: _orders(context)),
                 ],
               ),
             )
           else ...[
-            _payments(),
-            const SizedBox(height: 18),
-            _orders(),
+            _payments(context),
+            const SizedBox(height: 14),
+            _orders(context),
           ],
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Net balance = completed net sales + other income − recorded expenses. This is not stock-cost profit.',
-            style: TextStyle(
-              color: Color(0xFF99A69B),
-              fontSize: 11,
-              height: 1.5,
-            ),
+            style: TextStyle(color: palette.muted, fontSize: 11, height: 1.5),
           ),
         ],
       );
@@ -259,7 +258,7 @@ class AdminDashboard extends StatelessWidget {
           : Column(children: [items, const SizedBox(height: 18), categories]);
     },
   );
-  Widget _topExpenses() => DashboardPanel(
+  Widget _topExpenses(BuildContext context) => DashboardPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -268,15 +267,15 @@ class AdminDashboard extends StatelessWidget {
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 5),
-        const Text(
+        Text(
           'Expense categories ranked by total spent in the selected period',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 11),
         ),
         const SizedBox(height: 18),
         if (report.expenses.isEmpty)
-          const Text(
+          Text(
             'No recorded expenses in this period.',
-            style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
           )
         else
           for (var i = 0; i < report.expenses.length; i++)
@@ -289,7 +288,7 @@ class AdminDashboard extends StatelessWidget {
     ),
   );
 
-  Widget _payments() => DashboardPanel(
+  Widget _payments(BuildContext context) => DashboardPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -297,14 +296,17 @@ class AdminDashboard extends StatelessWidget {
           'Payment mix',
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 14),
         SizedBox(
-          height: 144,
+          height: 120,
           child: Center(
             child: SizedBox.square(
-              dimension: 144,
+              dimension: 120,
               child: CustomPaint(
-                painter: _PaymentPainter(report.payments),
+                painter: _PaymentPainter(
+                  report.payments,
+                  trackColor: PosPalette.of(context).border,
+                ),
                 child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -322,10 +324,10 @@ class AdminDashboard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const Text(
+                      Text(
                         'orders',
                         style: TextStyle(
-                          color: Color(0xFF99A69B),
+                          color: PosPalette.of(context).muted,
                           fontSize: 11,
                         ),
                       ),
@@ -336,13 +338,13 @@ class AdminDashboard extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
         if (report.payments.isEmpty)
           const Text('No completed sales.')
         else
           for (var i = 0; i < report.payments.length; i++)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
+              padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 children: [
                   Icon(
@@ -362,9 +364,9 @@ class AdminDashboard extends StatelessWidget {
                         ),
                         Text(
                           '${report.payments[i].count} orders',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
-                            color: Color(0xFF99A69B),
+                            color: PosPalette.of(context).muted,
                           ),
                         ),
                       ],
@@ -386,7 +388,7 @@ class AdminDashboard extends StatelessWidget {
       ],
     ),
   );
-  Widget _orders() => DashboardPanel(
+  Widget _orders(BuildContext context) => DashboardPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -395,9 +397,9 @@ class AdminDashboard extends StatelessWidget {
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Completed orders in the selected period',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 11),
         ),
         const SizedBox(height: 18),
         if (report.orderTypes.isEmpty)
@@ -405,7 +407,7 @@ class AdminDashboard extends StatelessWidget {
         else
           for (final row in report.orderTypes)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(vertical: 7),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -419,8 +421,8 @@ class AdminDashboard extends StatelessWidget {
                       ),
                       Text(
                         '${row.count} orders',
-                        style: const TextStyle(
-                          color: Color(0xFF99A69B),
+                        style: TextStyle(
+                          color: PosPalette.of(context).muted,
                           fontSize: 12,
                         ),
                       ),
@@ -433,7 +435,7 @@ class AdminDashboard extends StatelessWidget {
                         : (row.count / report.orderCount).clamp(0, 1),
                     minHeight: 6,
                     borderRadius: BorderRadius.circular(6),
-                    backgroundColor: Colors.white.withValues(alpha: .06),
+                    backgroundColor: PosPalette.of(context).border,
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -779,7 +781,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
         ),
       ];
       return DashboardPanel(
-        color: const Color(0xFF173127),
+        color: PosPalette.of(context).bar,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -794,9 +796,12 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               ],
             ),
             const SizedBox(height: 5),
-            const Text(
+            Text(
               'Stock, expiry, dues and cash items that need attention.',
-              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+              style: TextStyle(
+                color: PosPalette.of(context).muted,
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: 16),
             if (data.errors.isNotEmpty) ...[
@@ -813,7 +818,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               spacing: 12,
               runSpacing: 12,
               children: tiles
-                  .map((tile) => SizedBox(width: 235, child: tile))
+                  .map((tile) => SizedBox(width: 218, child: tile))
                   .toList(),
             ),
           ],
@@ -877,16 +882,26 @@ class _ActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = PosPalette.of(context);
     final child = Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(12),
+        color: palette.panel,
+        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: [
-          Icon(icon, color: color),
-          const SizedBox(width: 10),
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: color, size: 17),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -900,17 +915,14 @@ class _ActionTile extends StatelessWidget {
                   value,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFB8C4BB),
-                    fontSize: 11,
-                  ),
+                  style: TextStyle(color: palette.muted, fontSize: 11),
                 ),
               ],
             ),
           ),
           if (onTap != null) ...[
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, size: 18, color: Color(0xFF99A69B)),
+            Icon(Icons.chevron_right, size: 18, color: palette.muted),
           ],
         ],
       ),
@@ -1010,9 +1022,12 @@ class _LowStockAlertsPanelState extends State<_LowStockAlertsPanel> {
               ],
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Items at 5 or fewer units. Replenish them from Inventory & Menu.',
-              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+              style: TextStyle(
+                color: PosPalette.of(context).muted,
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -1066,7 +1081,7 @@ class _ExpenseRankRow extends StatelessWidget {
               style: TextStyle(
                 color: rank == 1
                     ? AdminDashboard.orange
-                    : const Color(0xFF99A69B),
+                    : PosPalette.of(context).muted,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -1089,8 +1104,8 @@ class _ExpenseRankRow extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       '${expense.count} ${expense.count == 1 ? 'entry' : 'entries'} · ${(share * 100).toStringAsFixed(1)}%',
-                      style: const TextStyle(
-                        color: Color(0xFF99A69B),
+                      style: TextStyle(
+                        color: PosPalette.of(context).muted,
                         fontSize: 11,
                       ),
                     ),
@@ -1101,7 +1116,7 @@ class _ExpenseRankRow extends StatelessWidget {
                   value: share,
                   minHeight: 7,
                   borderRadius: BorderRadius.circular(8),
-                  backgroundColor: Colors.white.withValues(alpha: .06),
+                  backgroundColor: PosPalette.of(context).border,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     rank == 1 ? AdminDashboard.orange : const Color(0xFFD7864C),
                   ),
@@ -1154,7 +1169,7 @@ class _MovementPanel extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             description,
-            style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 11),
           ),
           const SizedBox(height: 16),
           if (values.isEmpty)
@@ -1162,7 +1177,10 @@ class _MovementPanel extends StatelessWidget {
               error == null
                   ? 'No menu sales found in this period.'
                   : 'Sales movement is unavailable. Apply supabase/sales_movement_analysis.sql.',
-              style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+              style: TextStyle(
+                color: PosPalette.of(context).muted,
+                fontSize: 12,
+              ),
             )
           else ...[
             const Text(
@@ -1241,7 +1259,7 @@ class _MovementRow extends StatelessWidget {
                     : (value.quantity / maximum).clamp(0, 1),
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(8),
-                backgroundColor: Colors.white.withValues(alpha: .06),
+                backgroundColor: PosPalette.of(context).border,
                 valueColor: AlwaysStoppedAnimation(
                   fast ? AppTheme.posGreen : Colors.orangeAccent,
                 ),
@@ -1261,8 +1279,9 @@ class _MovementRow extends StatelessWidget {
 }
 
 class _PaymentPainter extends CustomPainter {
-  _PaymentPainter(this.rows);
+  _PaymentPainter(this.rows, {required this.trackColor});
   final List<ReportBreakdown> rows;
+  final Color trackColor;
   static const colors = [
     AppTheme.posGreen,
     AdminDashboard.orange,
@@ -1275,13 +1294,7 @@ class _PaymentPainter extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 12;
-    canvas.drawArc(
-      ring,
-      0,
-      math.pi * 2,
-      false,
-      paint..color = Colors.white.withValues(alpha: .06),
-    );
+    canvas.drawArc(ring, 0, math.pi * 2, false, paint..color = trackColor);
     final total = rows.fold<int>(
       0,
       (sum, row) => sum + math.max(0, row.amountCents),
@@ -1302,5 +1315,6 @@ class _PaymentPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PaymentPainter old) => old.rows != rows;
+  bool shouldRepaint(covariant _PaymentPainter old) =>
+      old.rows != rows || old.trackColor != trackColor;
 }

@@ -67,16 +67,16 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
       'Uncategorised';
   Widget _panel(Widget child) => Container(
     decoration: BoxDecoration(
-      color: AppTheme.posPanel,
+      color: PosPalette.of(context).panel,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.white.withValues(alpha: .06)),
+      border: Border.all(color: PosPalette.of(context).border),
     ),
     child: child,
   );
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: Builder(
       builder: (context) => LayoutBuilder(
         builder: (context, box) {

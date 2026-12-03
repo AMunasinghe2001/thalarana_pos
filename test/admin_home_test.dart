@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:thalarana_pos/core/theme/app_theme.dart';
 import 'package:thalarana_pos/core/security/admin_pin_verifier.dart';
 import 'package:thalarana_pos/core/widgets/admin_passcode_dialog.dart';
 import 'package:thalarana_pos/features/admin/presentation/admin_home_page.dart';
@@ -64,6 +66,54 @@ AdminHomePage home() => AdminHomePage(
 );
 
 void main() {
+  testWidgets('Admin appearance and navigation work on tablet and desktop', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    AppThemeMode.selected.value = ThemeMode.dark;
+    addTearDown(() => AppThemeMode.selected.value = ThemeMode.dark);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ValueListenableBuilder<ThemeMode>(
+        valueListenable: AppThemeMode.selected,
+        builder: (_, mode, _) => MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.pos,
+          themeMode: mode,
+          home: home(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('ADMIN WORKSPACE'), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.byTooltip('Appearance'))).brightness,
+      Brightness.dark,
+    );
+    await tester.tap(find.byTooltip('Appearance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Light').last);
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byTooltip('Appearance'))).brightness,
+      Brightness.light,
+    );
+    expect(find.text('ADMIN WORKSPACE'), findsOneWidget);
+    await tester.tap(find.byTooltip('Hide navigation'));
+    await tester.pumpAndSettle();
+    expect(find.text('ADMIN WORKSPACE'), findsNothing);
+    await tester.tap(find.byTooltip('Show navigation'));
+    await tester.pumpAndSettle();
+    expect(find.text('ADMIN WORKSPACE'), findsOneWidget);
+    tester.view.physicalSize = const Size(800, 980);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Hide navigation'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('dashboard uses report totals and reloads selected periods', (
     tester,
   ) async {

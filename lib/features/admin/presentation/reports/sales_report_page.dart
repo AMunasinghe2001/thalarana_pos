@@ -247,9 +247,9 @@ class SalesReportPageState extends State<SalesReportPage> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppTheme.posPanel,
+                color: PosPalette.of(context).panel,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: .06)),
+                border: Border.all(color: PosPalette.of(context).border),
               ),
               child: BusinessTrendChart(
                 points: report.trend,

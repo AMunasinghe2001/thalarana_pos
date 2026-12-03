@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -288,7 +289,7 @@ class SuppliersPageState extends State<SuppliersPage> {
   }
 
   Future<void> _editSupplier([Map<String, dynamic>? supplier]) async {
-    final savedId = await showDialog<String>(
+    final savedId = await showPosDialog<String>(
       context: context,
       builder: (_) =>
           SupplierProfileDialog(repository: _repository, supplier: supplier),
@@ -322,7 +323,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       return;
     }
     if (!mounted) return;
-    final purchase = await showDialog<_PurchaseDraft>(
+    final purchase = await showPosDialog<_PurchaseDraft>(
       context: context,
       builder: (_) => SupplierPurchaseDialog(
         trackedItems: trackedItems,
@@ -358,7 +359,7 @@ class SuppliersPageState extends State<SuppliersPage> {
   }
 
   Future<void> _payPurchase(Map<String, dynamic> purchase) async {
-    final payment = await showDialog<_SupplierPaymentDraft>(
+    final payment = await showPosDialog<_SupplierPaymentDraft>(
       context: context,
       builder: (_) => SupplierPaymentDialog(
         outstandingCents: (purchase['balance_cents'] as num).toInt(),
@@ -399,7 +400,7 @@ class SuppliersPageState extends State<SuppliersPage> {
       _message('This supplier has no tracked stock available to return.');
       return;
     }
-    final supplierReturn = await showDialog<_SupplierReturnDraft>(
+    final supplierReturn = await showPosDialog<_SupplierReturnDraft>(
       context: context,
       builder: (_) => SupplierStockReturnDialog(items: stock),
     );
@@ -454,7 +455,7 @@ class SuppliersPageState extends State<SuppliersPage> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 850;
@@ -870,7 +871,7 @@ class SuppliersPageState extends State<SuppliersPage> {
                   OutlinedButton.icon(
                     onPressed: _loadingPurchases
                         ? null
-                        : () => showDialog<void>(
+                        : () => showPosDialog<void>(
                             context: context,
                             builder: (_) => SupplierActivityAnalysisDialog(
                               supplierName: supplier['name'] as String,
@@ -974,7 +975,7 @@ class SuppliersPageState extends State<SuppliersPage> {
     final balance = (purchase['balance_cents'] as num).toInt();
     return Card(
       margin: EdgeInsets.zero,
-      color: const Color(0xFF19211C),
+      color: PosPalette.of(context).panel,
       child: ExpansionTile(
         title: Text(
           'Purchase #${purchase['purchase_number']}',
@@ -1091,7 +1092,7 @@ class SuppliersPageState extends State<SuppliersPage> {
     final remaining = (supplierReturn['remaining_cents'] as num? ?? 0).toInt();
     return Card(
       margin: EdgeInsets.zero,
-      color: const Color(0xFF19211C),
+      color: PosPalette.of(context).panel,
       child: ExpansionTile(
         leading: const CircleAvatar(
           backgroundColor: Color(0x3328C77B),
@@ -1275,16 +1276,16 @@ class SuppliersPageState extends State<SuppliersPage> {
     constraints: const BoxConstraints(minWidth: 125),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
-      color: const Color(0xFF19211C),
+      color: PosPalette.of(context).panel,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: Colors.white.withValues(alpha: .06)),
+      border: Border.all(color: PosPalette.of(context).border),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 11),
         ),
         const SizedBox(height: 4),
         Text(
@@ -1296,9 +1297,9 @@ class SuppliersPageState extends State<SuppliersPage> {
   );
 
   BoxDecoration _panelDecoration() => BoxDecoration(
-    color: AppTheme.posPanel,
+    color: PosPalette.of(context).panel,
     borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: Colors.white.withValues(alpha: .07)),
+    border: Border.all(color: PosPalette.of(context).border),
   );
 
   Widget _errorPanel(String message) => Container(
@@ -1388,7 +1389,12 @@ class _SupplierProfileDialogState extends State<SupplierProfileDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.supplier == null ? 'New supplier' : 'Edit supplier'),
+    title: PosDialogHeader(
+      icon: Icons.storefront_outlined,
+      title: widget.supplier == null ? 'New supplier' : 'Edit supplier',
+      subtitle: 'Supplier details',
+      onClose: () => Navigator.pop(context),
+    ),
     content: SizedBox(
       width: 500,
       child: Form(
@@ -1746,7 +1752,12 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Record GRN / Stock In'),
+    title: PosDialogHeader(
+      icon: Icons.inventory_2_outlined,
+      title: 'Record GRN / Stock In',
+      subtitle: 'Supplier purchase and received stock',
+      onClose: () => Navigator.pop(context),
+    ),
     content: SizedBox(
       width: 620,
       child: SingleChildScrollView(
@@ -2358,7 +2369,12 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Return goods from current stock'),
+    title: PosDialogHeader(
+      icon: Icons.keyboard_return_outlined,
+      title: 'Return goods from current stock',
+      subtitle: 'Review items before saving',
+      onClose: () => Navigator.pop(context),
+    ),
     content: SizedBox(
       width: 680,
       child: SingleChildScrollView(
@@ -2631,7 +2647,12 @@ class SupplierReturnPurchaseDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Return goods'),
+    title: PosDialogHeader(
+      icon: Icons.keyboard_return_outlined,
+      title: 'Return goods',
+      subtitle: 'Supplier stock return',
+      onClose: () => Navigator.pop(context),
+    ),
     content: SizedBox(
       width: 680,
       height: 460,
@@ -2810,7 +2831,12 @@ class _SupplierReturnDialogState extends State<SupplierReturnDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Return goods · Purchase #${widget.purchaseNumber}'),
+    title: PosDialogHeader(
+      icon: Icons.keyboard_return_outlined,
+      title: 'Return goods · Purchase #${widget.purchaseNumber}',
+      subtitle: 'Select received items to return',
+      onClose: () => Navigator.pop(context),
+    ),
     content: SizedBox(
       width: 620,
       child: SingleChildScrollView(
@@ -2967,7 +2993,12 @@ class _SupplierPaymentDialogState extends State<SupplierPaymentDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Record supplier payment'),
+    title: PosDialogHeader(
+      icon: Icons.payments_outlined,
+      title: 'Record supplier payment',
+      subtitle: 'Allocate payment to this purchase',
+      onClose: () => Navigator.pop(context),
+    ),
     content: SizedBox(
       width: 440,
       child: Column(

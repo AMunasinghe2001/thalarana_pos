@@ -179,7 +179,7 @@ void main() {
       expect(find.text('Correct receipt #2395?'), findsOneWidget);
       expect(
         tester.widget<AlertDialog>(find.byType(AlertDialog)).backgroundColor,
-        AppTheme.posPanel,
+        PosPalette.of(tester.element(find.byType(AlertDialog))).panel,
       );
       await tester.tap(find.text('Save only'));
       await tester.pumpAndSettle();
@@ -379,7 +379,7 @@ void main() {
     expect(result!.message, contains('No printer is connected'));
   });
   testWidgets(
-    'leaving a correction uses dark confirmation and returns to POS',
+    'leaving a correction uses themed confirmation and returns to POS',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
@@ -425,7 +425,7 @@ void main() {
       expect(find.text('Leave this correction?'), findsOneWidget);
       expect(
         tester.widget<AlertDialog>(find.byType(AlertDialog)).backgroundColor,
-        AppTheme.posPanel,
+        PosPalette.of(tester.element(find.byType(AlertDialog))).panel,
       );
       await tester.tap(find.text('Keep editing'));
       await tester.pumpAndSettle();

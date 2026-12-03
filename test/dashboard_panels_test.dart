@@ -36,6 +36,40 @@ Finder panel(String title) => find
     .first;
 
 void main() {
+  for (final theme in [AppTheme.light, AppTheme.pos]) {
+    testWidgets('KPI surfaces follow ${theme.brightness} appearance', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AdminDashboard(report: report(1, 1)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = tester.widget<AnimatedContainer>(
+        find
+            .descendant(
+              of: panel('Net sales'),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      expect(
+        (card.decoration! as BoxDecoration).color,
+        PosPalette(dark: theme.brightness == Brightness.dark).panel,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final counts in [(4, 1), (1, 4), (0, 0)]) {
     testWidgets(
       'breakdown panels share bounds with ${counts.$1} payments and ${counts.$2} services',
