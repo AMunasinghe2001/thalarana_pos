@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../security/admin_pin_verifier.dart';
 import '../theme/app_theme.dart';
-import 'restaurant_logo.dart';
+import 'pos_dialog.dart';
 
 Future<bool> showAdminPasscodeDialog(
   BuildContext context, {
   AdminPinVerifier? verifier,
 }) async {
-  return await showDialog<bool>(
+  return await showPosDialog<bool>(
         context: context,
         barrierDismissible: true,
         builder: (_) =>
@@ -102,35 +102,21 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
   @override
   Widget build(BuildContext context) {
     final remaining = widget.verifier.remainingSeconds;
+    final palette = PosPalette.of(context);
     return Theme(
-      data: AppTheme.pos,
+      data: Theme.of(context),
       child: AlertDialog(
         scrollable: true,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
         contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
         actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-        title: const Row(
-          children: [
-            RestaurantLogo(size: 56),
-            SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Admin access',
-                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Thalarana Restaurant',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        title: PosDialogHeader(
+          icon: Icons.admin_panel_settings_outlined,
+          title: 'Admin access',
+          subtitle: 'Protected access to Thalarana Restaurant',
+          accent: const Color(0xFFED7836),
+          onClose: () => Navigator.pop(context, false),
         ),
         content: SizedBox(
           width: 380,
@@ -138,9 +124,9 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Enter your 4-digit PIN to continue.',
-                style: TextStyle(color: Color(0xFFB9C6BC), height: 1.5),
+                style: TextStyle(color: palette.muted, height: 1.5),
               ),
               const SizedBox(height: 20),
               const Text(
@@ -171,7 +157,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                   textAlign: TextAlign.center,
                   textAlignVertical: TextAlignVertical.center,
                   textDirection: TextDirection.ltr,
-                  cursorColor: AppTheme.posGreen,
+                  cursorColor: palette.accent,
                   cursorHeight: 26,
                   style: const TextStyle(
                     fontSize: 26,
@@ -181,7 +167,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                   ),
                   decoration: InputDecoration(
                     hintText: '••••',
-                    hintStyle: const TextStyle(color: Color(0xFF66796C)),
+                    hintStyle: TextStyle(color: palette.muted),
                     contentPadding: const EdgeInsets.symmetric(vertical: 20),
                     // Equal icon areas keep the entered digits centered.
                     prefixIconConstraints: const BoxConstraints.tightFor(
@@ -213,16 +199,22 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                           onPointerCancel: (_) {
                             if (_showPin) setState(() => _showPin = false);
                           },
-                          child: IconButton(
-                            key: const Key('admin-pin-peek'),
-                            onPressed: remaining > 0 ? null : () {},
-                            icon: Icon(
-                              _showPin
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              size: 21,
+                          child: Center(
+                            child: SizedBox.square(
+                              dimension: 40,
+                              child: IconButton(
+                                key: const Key('admin-pin-peek'),
+                                padding: EdgeInsets.zero,
+                                onPressed: remaining > 0 ? null : () {},
+                                icon: Icon(
+                                  _showPin
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 20,
+                                ),
+                                color: palette.accent,
+                              ),
                             ),
-                            color: AppTheme.posGreen,
                           ),
                         ),
                       ),
@@ -232,14 +224,11 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF405348)),
+                      borderSide: BorderSide(color: palette.border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
-                        color: AppTheme.posGreen,
-                        width: 2,
-                      ),
+                      borderSide: BorderSide(color: palette.accent, width: 2),
                     ),
                     errorMaxLines: 3,
                     errorText: remaining > 0
@@ -253,21 +242,17 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Row(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.shield_outlined,
-                    size: 16,
-                    color: Color(0xFF99A69B),
-                  ),
-                  SizedBox(width: 8),
+                  Icon(Icons.shield_outlined, size: 16, color: palette.muted),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Protected access to inventory, accounts and order history.',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF99A69B),
+                        color: palette.muted,
                         height: 1.5,
                       ),
                     ),

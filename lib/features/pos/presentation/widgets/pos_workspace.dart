@@ -386,29 +386,88 @@ class PosWorkspace extends StatelessWidget {
                   PopupMenuButton<ThemeMode>(
                     tooltip: 'Appearance',
                     icon: const Icon(Icons.brightness_6_outlined),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: PosPalette.of(context).border),
+                    ),
+                    color: Theme.of(context).cardColor,
+                    elevation: 6,
+                    popUpAnimationStyle: const AnimationStyle(
+                      duration: Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                    ),
                     onSelected: AppThemeMode.set,
-                    itemBuilder: (_) => [
-                      for (final mode in ThemeMode.values)
-                        PopupMenuItem(
-                          value: mode,
-                          child: Row(
-                            children: [
-                              Icon(
-                                mode == AppThemeMode.selected.value
-                                    ? Icons.check_circle_outline
-                                    : Icons.circle_outlined,
-                                size: 18,
+                    itemBuilder: (ctx) {
+                      final p = PosPalette.of(ctx);
+                      return [
+                        for (final mode in ThemeMode.values)
+                          PopupMenuItem(
+                            value: mode,
+                            padding: EdgeInsets.zero,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
                               ),
-                              const SizedBox(width: 10),
-                              Text(switch (mode) {
-                                ThemeMode.system => 'System',
-                                ThemeMode.light => 'Light',
-                                ThemeMode.dark => 'Dark',
-                              }),
-                            ],
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: mode == AppThemeMode.selected.value
+                                    ? p.accent.withValues(alpha: .12)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    switch (mode) {
+                                      ThemeMode.system =>
+                                        Icons.brightness_auto_outlined,
+                                      ThemeMode.light =>
+                                        Icons.light_mode_outlined,
+                                      ThemeMode.dark =>
+                                        Icons.dark_mode_outlined,
+                                    },
+                                    size: 18,
+                                    color: mode == AppThemeMode.selected.value
+                                        ? p.accent
+                                        : p.muted,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      switch (mode) {
+                                        ThemeMode.system => 'System',
+                                        ThemeMode.light => 'Light',
+                                        ThemeMode.dark => 'Dark',
+                                      },
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight:
+                                            mode == AppThemeMode.selected.value
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color:
+                                            mode == AppThemeMode.selected.value
+                                            ? p.accent
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                  if (mode == AppThemeMode.selected.value)
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color: p.accent,
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                    ],
+                      ];
+                    },
                   ),
                 ],
                 bottom: compact
