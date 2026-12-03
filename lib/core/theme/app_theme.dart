@@ -1,4 +1,48 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+abstract final class AppThemeMode {
+  static const _key = 'pos_theme_mode';
+  static final selected = ValueNotifier<ThemeMode>(ThemeMode.dark);
+
+  static Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    selected.value = switch (prefs.getString(_key)) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.dark,
+    };
+  }
+
+  static Future<void> set(ThemeMode mode) async {
+    selected.value = mode;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, mode.name);
+  }
+}
+
+class PosPalette {
+  const PosPalette({required this.dark});
+  final bool dark;
+  static PosPalette of(BuildContext context) =>
+      PosPalette(dark: Theme.of(context).brightness == Brightness.dark);
+  Color get canvas => dark ? const Color(0xFF131916) : const Color(0xFFF4F7F3);
+  Color get panel => dark ? const Color(0xFF202623) : Colors.white;
+  Color get bar => dark ? const Color(0xFF19211C) : const Color(0xFFEAF1EB);
+  Color get field => dark ? const Color(0xFF151C18) : const Color(0xFFF7FAF7);
+  Color get muted => dark ? const Color(0xFF99A69B) : const Color(0xFF52675A);
+  Color get accent => dark ? const Color(0xFF26C778) : const Color(0xFF087A48);
+  Color get onAccent => dark ? const Color(0xFF102418) : Colors.white;
+  Color get border => dark ? const Color(0xFF3B4940) : const Color(0xFFD5E0D6);
+  Color get tileTop => dark ? const Color(0xFF343A36) : const Color(0xFFE9F1EA);
+  Color get tileBottom =>
+      dark ? const Color(0xFF292E2A) : const Color(0xFFF8FAF7);
+  Color get tileSelectedTop =>
+      dark ? const Color(0xFF344C3C) : const Color(0xFFD8EBDD);
+  Color get tileSelectedBottom =>
+      dark ? const Color(0xFF25362B) : const Color(0xFFEAF6EC);
+}
 
 abstract final class AppTheme {
   static const posGreen = Color(0xFF26C778);
@@ -7,16 +51,16 @@ abstract final class AppTheme {
   /// Shared calendar palette. Individual controls retain shaped hover,
   /// pressed and keyboard feedback, including the custom month/year button.
   static Widget datePickerBuilder(BuildContext context, Widget? child) => Theme(
-    data: pos.copyWith(
+    data: Theme.of(context).copyWith(
       datePickerTheme: DatePickerThemeData(
-        backgroundColor: posPanel,
+        backgroundColor: PosPalette.of(context).panel,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        headerBackgroundColor: const Color(0xFF19211C),
-        headerForegroundColor: const Color(0xFFE5ECE6),
-        subHeaderForegroundColor: posGreen,
-        toggleButtonTextStyle: const TextStyle(
-          color: posGreen,
+        headerBackgroundColor: PosPalette.of(context).bar,
+        headerForegroundColor: Theme.of(context).colorScheme.onSurface,
+        subHeaderForegroundColor: PosPalette.of(context).accent,
+        toggleButtonTextStyle: TextStyle(
+          color: PosPalette.of(context).accent,
           fontSize: 15,
           fontWeight: FontWeight.w600,
         ),
@@ -85,6 +129,14 @@ abstract final class AppTheme {
       fillColor: const Color(0xFF151C18),
       isDense: true,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFF3B4940)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: posGreen, width: 1.6),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -97,14 +149,64 @@ abstract final class AppTheme {
     dialogTheme: DialogThemeData(
       backgroundColor: posPanel,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      elevation: 18,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFF3B4940)),
+      ),
     ),
   );
-  static ThemeData get light => ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFFB74721),
+  static ThemeData get light {
+    const palette = PosPalette(dark: false);
+    final scheme = ColorScheme.fromSeed(
+      seedColor: palette.accent,
       brightness: Brightness.light,
-    ),
-    useMaterial3: true,
-  );
+      primary: palette.accent,
+      surface: palette.panel,
+    );
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: palette.canvas,
+      appBarTheme: AppBarTheme(
+        backgroundColor: palette.bar,
+        foregroundColor: scheme.onSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: palette.panel,
+        surfaceTintColor: Colors.transparent,
+        elevation: 18,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: palette.border),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: palette.field,
+        isDense: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: palette.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: palette.accent, width: 1.6),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: palette.accent,
+          foregroundColor: palette.onAccent,
+          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
+    );
+  }
 }

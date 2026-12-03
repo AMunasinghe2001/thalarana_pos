@@ -157,10 +157,7 @@ void main() {
           await tester.tap(find.text('Bill (1)'));
           await tester.pumpAndSettle();
         }
-        final checkout = find.widgetWithText(
-          FilledButton,
-          'Place & print bill',
-        );
+        final checkout = find.widgetWithText(FilledButton, 'Pay & print bill');
         await tester.ensureVisible(checkout);
         await tester.pumpAndSettle();
         expect(checkout.hitTestable(), findsOneWidget);

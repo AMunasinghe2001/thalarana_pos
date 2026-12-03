@@ -25,6 +25,7 @@ import '../widgets/modifier_picker_dialog.dart';
 import '../widgets/cash_tender_dialog.dart';
 import '../widgets/split_payment_dialog.dart';
 import '../widgets/pending_orders_dialog.dart';
+import '../widgets/low_stock_alerts_dialog.dart';
 import '../../data/repositories/pending_fulfillment_store.dart';
 import '../../data/repositories/unpaid_bill_repository.dart';
 import '../../data/repositories/customer_history_repository.dart';
@@ -57,6 +58,7 @@ class _PosPageState extends State<PosPage> {
   List<Category> _categories = [];
   List<MenuItem> _items = [];
   String? _categoryId;
+  bool _categoriesVisible = true;
   String _search = '';
   bool _loading = true;
   bool _hasLoadedCatalog = false;
@@ -480,6 +482,10 @@ class _PosPageState extends State<PosPage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, refresh) => AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 16,
+            ),
             title: PosDialogHeader(
               icon: Icons.receipt_long_outlined,
               title: 'Unpaid bills',
@@ -488,9 +494,11 @@ class _PosPageState extends State<PosPage> {
             ),
             content: SizedBox(
               width: 500,
-              height: (MediaQuery.sizeOf(context).height * .62).clamp(
-                180.0,
-                580.0,
+              height: posDialogListHeight(
+                context,
+                rowCount: bills.length,
+                estimatedRowHeight: 152,
+                maxHeight: 390,
               ),
               child: bills.isEmpty
                   ? const Text('No unpaid bills.')
@@ -1245,12 +1253,17 @@ class _PosPageState extends State<PosPage> {
         ),
         content: SizedBox(
           width: 560,
-          height: 420,
+          height: posDialogListHeight(
+            dialogContext,
+            rowCount: pending.length,
+            estimatedRowHeight: 92,
+            maxHeight: 380,
+          ),
           child: pending.isEmpty
               ? const Center(child: Text('No bills are waiting to sync.'))
               : ListView.separated(
                   itemCount: pending.length,
-                  separatorBuilder: (_, _) => const Divider(),
+                  separatorBuilder: (_, _) => const SizedBox(height: 4),
                   itemBuilder: (context, index) {
                     final bill = pending[index];
                     return PosDialogTile(
@@ -1398,6 +1411,9 @@ class _PosPageState extends State<PosPage> {
       loading: _loading,
       busy: _checkingOut || _printingIssued,
       categoryId: _categoryId,
+      categoriesVisible: _categoriesVisible,
+      onToggleCategories: () =>
+          setState(() => _categoriesVisible = !_categoriesVisible),
       search: _search,
       payment: _payment,
       onUnpaidBills: _showUnpaidBills,
@@ -1454,55 +1470,7 @@ class _PosPageState extends State<PosPage> {
 
   Future<void> _showLowStockAlerts() => showPosDialog<void>(
     context: context,
-    builder: (context) {
-      final alerts = _items
-          .where((item) => item.isLowStock || item.isSoldOut)
-          .toList();
-      return AlertDialog(
-        title: PosDialogHeader(
-          icon: Icons.warning_amber_rounded,
-          title: 'Low stock alerts',
-          subtitle: '${alerts.length} items need attention',
-          accent: const Color(0xFFBF7715),
-          onClose: () => Navigator.pop(context),
-        ),
-        content: SizedBox(
-          width: 430,
-          child: alerts.isEmpty
-              ? const Text('No low-stock items.')
-              : ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: alerts.length,
-                  separatorBuilder: (_, _) => const Divider(),
-                  itemBuilder: (_, index) {
-                    final item = alerts[index];
-                    return PosDialogTile(
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.warning_amber_rounded,
-                          color: Colors.orangeAccent,
-                        ),
-                        title: Text(item.name),
-                        subtitle: Text(
-                          item.isSoldOut ? 'Sold out' : 'Low stock',
-                        ),
-                        trailing: Text(
-                          '${item.stockQuantity ?? 0} left',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      );
-    },
+    builder: (_) => LowStockAlertsDialog(items: _items),
   );
 
   Future<void> _openAdmin(

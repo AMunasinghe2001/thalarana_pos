@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/pos_dialog.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import '../../data/repositories/order_repository.dart';
 
 Future<List<SplitPayment>?> showSplitPaymentDialog(
   BuildContext context,
   int totalCents,
-) => showDialog<List<SplitPayment>>(
+) => showPosDialog<List<SplitPayment>>(
   context: context,
   builder: (_) => _SplitPaymentDialog(totalCents),
 );
@@ -48,9 +48,15 @@ class _SplitPaymentDialogState extends State<_SplitPaymentDialog> {
     final remaining = widget.totalCents - _paid;
     final valid = remaining == 0 && (cash == 0 || cashReceived >= cash);
     return Theme(
-      data: AppTheme.pos,
+      data: Theme.of(context),
       child: AlertDialog(
-        title: const Text('Split payment'),
+        scrollable: true,
+        title: PosDialogHeader(
+          icon: Icons.call_split_rounded,
+          title: 'Split payment',
+          subtitle: 'Allocate the bill across payment methods',
+          onClose: () => Navigator.pop(context),
+        ),
         content: SizedBox(
           width: 440,
           child: Column(
@@ -146,12 +152,14 @@ class _SplitPaymentDialogState extends State<_SplitPaymentDialog> {
   Widget _row(String label, int cents) => Padding(
     padding: const EdgeInsets.only(top: 5),
     child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label),
-        Text(
-          'Rs. ${(cents / 100).toStringAsFixed(2)}',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+        Expanded(child: Text(label)),
+        Flexible(
+          child: Text(
+            'Rs. ${(cents / 100).toStringAsFixed(2)}',
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
       ],
     ),

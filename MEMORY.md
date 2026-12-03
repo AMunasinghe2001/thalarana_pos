@@ -398,3 +398,40 @@ Read this file before project work and update it after each task that changes th
   cost snapshots are unchanged and have no separate source-status snapshot.
   `flutter analyze --no-pub` passed and 14 focused tests passed. SQL runtime
   validation remains outstanding because no local PostgreSQL was available.
+- POS now has a persisted Light / Dark / System appearance control in its top
+  bar. Existing installations default to Dark until changed. Main menu, bill,
+  category rail, selectors and key POS dialogs inherit one light/dark palette;
+  compact top actions use icons/menu entries to fit tablet widths. Modifier
+  dialog scrolls on short screens, pending-orders dialog scales to viewport,
+  and modifier quantity controls have 44px touch targets. No backend flow or
+  SQL changed. `flutter analyze` passed; 58 focused POS, dialog, cash drawer,
+  calendar and tablet tests passed, including light/dark viewport coverage
+  from 320px compact to desktop. Hardware printing and live Supabase flows
+  were not exercised in these widget tests.
+- POS popup polish: a shared `PosDialogHeader` and `showPosDialog` now provide
+  contextual icon badges, subtitles, accessible X close actions, light/dark
+  surfaces, and 220 ms fade/slide/scale transitions (reduced motion uses 1 ms).
+  Applied across admin PIN, payments, discounts, modifiers, pending/unpaid
+  orders, low stock, printer setup, cash drawer, customer phone, expiry,
+  finance/stock forms, and receipt details. Popup lists use bordered tiles;
+  menu selection and bill totals use short state animations. Compact receipt
+  actions scroll horizontally to prevent keyboard/landscape overflow while
+  keeping reprint visible. No business logic or SQL was changed. `flutter
+  analyze` passed; 102 focused popup/POS/tablet/order tests passed. Live
+  hardware printing and Supabase behavior were not exercised.
+- Pending Orders now renders local paid handovers and unpaid-bill batches with
+  one card layout: number pill, title, PAID/UNPAID badge, service/time, items,
+  and the same Issued action. Emerald and amber status accents adapt to
+  light/dark surfaces; compact 320px view stacks details and right-aligned
+  action without overflow. `PosDialogTile` now applies its optional accent as
+  a subtle surface/border tint. Issuing still calls the existing local store
+  or unpaid repository respectively. `flutter analyze` passed; 37 focused
+  popup/tablet tests passed, including paid/unpaid issue behavior and both
+  themes. No SQL or remote migration changed.
+- POS categories rail can now be hidden or restored from a top-bar menu button
+  on wide layouts; the menu grid expands with a short size animation. Narrow
+  layouts retain the existing drawer. Low-stock alert cards use spacing and
+  their own borders without a divider. Pending Orders, Unpaid Bills, Low Stock,
+  and offline-bill dialogs use content-aware height caps with internal scrolling
+  and compact viewport insets, including 320px screens. No SQL changed. The
+  focused POS/dialog/tablet suite passed 59 widget tests.

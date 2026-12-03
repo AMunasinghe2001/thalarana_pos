@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/pos_dialog.dart';
 
 Future<String?> showCustomerPhoneDialog(BuildContext context) =>
-    showDialog<String>(
+    showPosDialog<String>(
       context: context,
       builder: (_) => const _CustomerPhoneDialog(),
     );
@@ -22,12 +23,11 @@ class _CustomerPhoneDialogState extends State<_CustomerPhoneDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Row(
-      children: [
-        Icon(Icons.person_add_alt_1_outlined),
-        SizedBox(width: 10),
-        Text('Customer phone (optional)'),
-      ],
+    title: PosDialogHeader(
+      icon: Icons.person_add_alt_1_outlined,
+      title: 'Customer phone',
+      subtitle: 'Optional · links this sale to customer history',
+      onClose: () => Navigator.pop(context),
     ),
     content: TextField(
       controller: _phone,

@@ -1,15 +1,16 @@
 import 'dart:io';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:flutter/material.dart';
-import 'package:serial_port_win32/serial_port_win32.dart' as windows_serial;
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
+import 'package:serial_port_win32/serial_port_win32.dart' as windows_serial;
 import '../data/printer_service.dart';
 
 Future<void> showPrinterSetupDialog(
   BuildContext context,
   PrinterService service,
 ) async {
-  await showDialog<void>(
+  await showPosDialog<void>(
     context: context,
     barrierDismissible: true,
     builder: (_) => _PrinterSetupDialog(service),
@@ -77,7 +78,9 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
       await widget.service.connectWindowsPort(port.portName);
       if (mounted) setState(() => _connectedWindowsPort = port.portName);
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not open ${port.portName}: $error');
+      if (mounted) {
+        setState(() => _error = 'Could not open ${port.portName}: $error');
+      }
     } finally {
       if (mounted) setState(() => _connecting = false);
     }
@@ -93,7 +96,9 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
       await widget.service.printTestPage();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Test bytes sent. Check the paper output.')),
+          const SnackBar(
+            content: Text('Test bytes sent. Check the paper output.'),
+          ),
         );
       }
     } catch (error) {
@@ -125,11 +130,17 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
-      title: Text(Platform.isWindows
-          ? 'Bluetooth receipt printer'
-          : 'Paired Bluetooth printers'),
+      title: PosDialogHeader(
+        icon: Icons.print_outlined,
+        title: Platform.isWindows
+            ? 'Bluetooth receipt printer'
+            : 'Paired Bluetooth printers',
+        subtitle: 'Connect and test your receipt printer',
+        accent: const Color(0xFF6477D2),
+        onClose: () => Navigator.pop(context),
+      ),
       content: SizedBox(
         width: 420,
         child: ConstrainedBox(
@@ -148,35 +159,53 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
                           _error!,
                           style: const TextStyle(color: Colors.orangeAccent),
                         ),
-                      if (Platform.isWindows && _windowsPorts.isEmpty && _error == null)
-                        const Text('Pair the printer in Windows Bluetooth settings and make sure its outgoing serial (COM) port is available, then refresh.'),
-                      if (!Platform.isWindows && _devices.isEmpty && _error == null)
-                        const Text('Pair your printer in Android Bluetooth settings, then refresh this list.'),
+                      if (Platform.isWindows &&
+                          _windowsPorts.isEmpty &&
+                          _error == null)
+                        const Text(
+                          'Pair the printer in Windows Bluetooth settings and make sure its outgoing serial (COM) port is available, then refresh.',
+                        ),
+                      if (!Platform.isWindows &&
+                          _devices.isEmpty &&
+                          _error == null)
+                        const Text(
+                          'Pair your printer in Android Bluetooth settings, then refresh this list.',
+                        ),
                       if (_connecting) const LinearProgressIndicator(),
                       if (Platform.isWindows)
-                        ..._windowsPorts.map((port) => ListTile(
+                        ..._windowsPorts.map(
+                          (port) => PosDialogTile(
+                            child: ListTile(
                               leading: Icon(
                                 _connectedWindowsPort == port.portName
                                     ? Icons.check_circle_outline
                                     : Icons.print_outlined,
                                 color: _connectedWindowsPort == port.portName
-                                    ? const Color(0xFF20C985)
+                                    ? PosPalette.of(context).accent
                                     : null,
                               ),
-                              title: Text('${port.portName} · Bluetooth serial'),
-                              subtitle: Text(_connectedWindowsPort == port.portName
-                                  ? 'Connected · ${port.friendlyName}'
-                                  : port.friendlyName),
+                              title: Text(
+                                '${port.portName} · Bluetooth serial',
+                              ),
+                              subtitle: Text(
+                                _connectedWindowsPort == port.portName
+                                    ? 'Connected · ${port.friendlyName}'
+                                    : port.friendlyName,
+                              ),
                               enabled: !_connecting,
                               onTap: () => _connectWindows(port),
-                            )),
+                            ),
+                          ),
+                        ),
                       ..._devices.map(
-                        (device) => ListTile(
-                          leading: const Icon(Icons.print_outlined),
-                          title: Text(device.name ?? 'Printer'),
-                          subtitle: Text(device.address ?? ''),
-                          enabled: !_connecting,
-                          onTap: () => _connect(device),
+                        (device) => PosDialogTile(
+                          child: ListTile(
+                            leading: const Icon(Icons.print_outlined),
+                            title: Text(device.name ?? 'Printer'),
+                            subtitle: Text(device.address ?? ''),
+                            enabled: !_connecting,
+                            onTap: () => _connect(device),
+                          ),
                         ),
                       ),
                     ],

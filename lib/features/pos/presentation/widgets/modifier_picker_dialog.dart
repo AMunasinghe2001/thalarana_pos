@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/pos_dialog.dart';
 import '../../data/models/menu_models.dart';
 
 Future<List<SelectedModifier>?> showModifierPicker(
   BuildContext context,
   MenuItem item,
-) => showDialog<List<SelectedModifier>>(
+) => showPosDialog<List<SelectedModifier>>(
   context: context,
   barrierDismissible: true,
   builder: (_) => _ModifierPicker(item: item),
@@ -28,13 +29,16 @@ class _ModifierPickerState extends State<_ModifierPicker> {
     );
     final unitPrice = ((widget.item.price * 100).round() + addOnCents) / 100;
     final theme = Theme.of(context);
+    final palette = PosPalette.of(context);
     return Theme(
-      data: AppTheme.pos,
+      data: theme,
       child: AlertDialog(
-        title: Text(
-          'Customize ${widget.item.name}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+        scrollable: true,
+        title: PosDialogHeader(
+          icon: Icons.tune_rounded,
+          title: 'Customize ${widget.item.name}',
+          subtitle: 'Choose extras and portions',
+          onClose: () => Navigator.pop(context),
         ),
         content: SizedBox(
           width: 480,
@@ -51,60 +55,57 @@ class _ModifierPickerState extends State<_ModifierPicker> {
               const SizedBox(height: 12),
               ...widget.item.modifiers.map((modifier) {
                 final quantity = _quantities[modifier.id] ?? 0;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF19211C),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              modifier.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                return PosDialogTile(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                modifier.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            Text(
-                              '+ Rs. ${modifier.price.toStringAsFixed(2)} each',
-                              style: const TextStyle(
-                                color: Color(0xFF26C778),
-                                fontSize: 12,
+                              Text(
+                                '+ Rs. ${modifier.price.toStringAsFixed(2)} each',
+                                style: TextStyle(
+                                  color: palette.accent,
+                                  fontSize: 12,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        onPressed: quantity == 0
-                            ? null
-                            : () => setState(
-                                () => _quantities[modifier.id] = quantity - 1,
-                              ),
-                        icon: const Icon(Icons.remove_circle_outline),
-                      ),
-                      SizedBox(
-                        width: 22,
-                        child: Text('$quantity', textAlign: TextAlign.center),
-                      ),
-                      IconButton(
-                        onPressed: () => setState(
-                          () => _quantities[modifier.id] = quantity + 1,
+                        IconButton(
+                          onPressed: quantity == 0
+                              ? null
+                              : () => setState(
+                                  () => _quantities[modifier.id] = quantity - 1,
+                                ),
+                          icon: const Icon(Icons.remove_circle_outline),
                         ),
-                        icon: const Icon(
-                          Icons.add_circle_outline,
-                          color: Color(0xFF26C778),
+                        SizedBox(
+                          width: 22,
+                          child: Text('$quantity', textAlign: TextAlign.center),
                         ),
-                      ),
-                    ],
+                        IconButton(
+                          onPressed: () => setState(
+                            () => _quantities[modifier.id] = quantity + 1,
+                          ),
+                          icon: Icon(
+                            Icons.add_circle_outline,
+                            color: palette.accent,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }),

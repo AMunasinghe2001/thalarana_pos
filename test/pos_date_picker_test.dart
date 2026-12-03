@@ -114,7 +114,7 @@ void main() {
         const Duration(milliseconds: 180),
       );
       final theme = Theme.of(tester.element(header));
-      expect(theme.brightness, Brightness.dark);
+      expect(theme.brightness, Brightness.light);
       expect(theme.hoverColor.a, greaterThan(0));
       // Keep keyboard feedback and shaped hover feedback on calendar cells.
       expect(theme.focusColor.a, greaterThan(0));

@@ -20,6 +20,7 @@ Future<void> main() async {
     );
   }
   await Supabase.initialize(url: url, publishableKey: key);
+  await AppThemeMode.load();
   runApp(const ThalaranaPosApp());
 }
 
@@ -29,15 +30,20 @@ class ThalaranaPosApp extends StatelessWidget {
   final Widget? home;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Thalarana POS',
-    debugShowCheckedModeBanner: false,
-    theme: AppTheme.light,
-    // AppBar handles the status bar; protect every route and dialog against
-    // tablet cutouts and the gesture/navigation bar in either orientation.
-    builder: (context, child) =>
-        SafeArea(top: false, child: child ?? const SizedBox.shrink()),
-    // Temporarily open the POS directly while developing the app.
-    home: home ?? const PosPage(),
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: AppThemeMode.selected,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'Thalarana POS',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.pos,
+      themeMode: mode,
+      // AppBar handles the status bar; protect every route and dialog against
+      // tablet cutouts and the gesture/navigation bar in either orientation.
+      builder: (context, child) =>
+          SafeArea(top: false, child: child ?? const SizedBox.shrink()),
+      // Temporarily open the POS directly while developing the app.
+      home: home ?? const PosPage(),
+    ),
   );
 }

@@ -1,17 +1,143 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thalarana_pos/features/pos/data/models/menu_models.dart';
 import 'package:thalarana_pos/features/pos/presentation/bloc/cart_cubit.dart';
 import 'package:thalarana_pos/features/pos/presentation/widgets/pos_workspace.dart';
 import 'package:thalarana_pos/features/pos/presentation/widgets/discount_dialog.dart';
+import 'package:thalarana_pos/core/theme/app_theme.dart';
 
 void main() {
+  test('POS appearance choice persists and reloads', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppThemeMode.load();
+    expect(AppThemeMode.selected.value, ThemeMode.dark);
+    await AppThemeMode.set(ThemeMode.dark);
+    AppThemeMode.selected.value = ThemeMode.system;
+    await AppThemeMode.load();
+    expect(AppThemeMode.selected.value, ThemeMode.dark);
+    await AppThemeMode.set(ThemeMode.system);
+  });
   const item = MenuItem(
     id: 'rice',
     categoryId: 'food',
     name: 'Chicken Fried Rice',
     price: 850,
   );
+  for (final theme in [AppTheme.light, AppTheme.pos]) {
+    testWidgets(
+      'wide categories rail toggles without losing menu in ${theme.brightness}',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        var visible = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: StatefulBuilder(
+              builder: (context, setState) => PosWorkspace(
+                categories: const [Category(id: 'food', name: 'Rice')],
+                items: const [item],
+                cart: CartState(),
+                loading: false,
+                busy: false,
+                categoryId: null,
+                categoriesVisible: visible,
+                onToggleCategories: () => setState(() => visible = !visible),
+                search: '',
+                payment: 'cash',
+                onCategory: (_) {},
+                onSearch: (_) {},
+                onAdd: (_) {},
+                onDecrease: (_) {},
+                onRemove: (_) {},
+                onClear: () {},
+                onDiscount: () {},
+                onOrderType: (_) {},
+                onPayment: (_) {},
+                onCheckout: () {},
+                onPrinter: () {},
+                onRefresh: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('CATEGORIES'), findsOneWidget);
+        final openWidth = tester.getSize(find.byType(TextField).first).width;
+        await tester.tap(find.byTooltip('Hide categories'));
+        await tester.pumpAndSettle();
+        expect(find.text('CATEGORIES'), findsNothing);
+        expect(find.text('Chicken Fried Rice'), findsOneWidget);
+        expect(
+          tester.getSize(find.byType(TextField).first).width,
+          greaterThan(openWidth + 150),
+        );
+        await tester.tap(find.byTooltip('Show categories'));
+        await tester.pumpAndSettle();
+        expect(find.text('CATEGORIES'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+  for (final theme in [AppTheme.light, AppTheme.pos]) {
+    for (final size in [
+      const Size(320, 568),
+      const Size(600, 960),
+      const Size(900, 600),
+      const Size(1024, 768),
+    ]) {
+      testWidgets('POS ${theme.brightness} fits $size', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: PosWorkspace(
+              categories: const [Category(id: 'food', name: 'Rice')],
+              items: const [item],
+              cart: CartState(lines: {'rice': (item: item, quantity: 1)}),
+              loading: false,
+              busy: false,
+              categoryId: null,
+              search: '',
+              payment: 'cash',
+              onCategory: (_) {},
+              onSearch: (_) {},
+              onAdd: (_) {},
+              onDecrease: (_) {},
+              onRemove: (_) {},
+              onClear: () {},
+              onDiscount: () {},
+              onOrderType: (_) {},
+              onPayment: (_) {},
+              onCheckout: () {},
+              onPrinter: () {},
+              onRefresh: () {},
+              onAdmin: () {},
+              onCashDrawer: () {},
+              onPendingOrders: () {},
+              onUnpaidBills: () {},
+              lowStockCount: 1,
+              onLowStockAlerts: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byTooltip('Appearance'), findsOneWidget);
+        if (size.width < 950) {
+          await tester.tap(find.text('Bill (1)'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
   for (final size in [
     const Size(1584, 892),
     const Size(1280, 800),
@@ -70,12 +196,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(
-        size.width > 950
+        size.width >= 1200
             ? find.text('Cash Drawer')
             : find.byTooltip('Cash Drawer'),
       );
       await tester.tap(
-        size.width > 950 ? find.text('Admin') : find.byTooltip('Admin'),
+        size.width >= 1200 ? find.text('Admin') : find.byTooltip('Admin'),
       );
       expect(cashDrawerOpened, 1);
       expect(adminOpened, 1);
@@ -263,11 +389,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       final dialogContext = tester.element(find.byType(AlertDialog));
-      expect(Theme.of(dialogContext).brightness, Brightness.dark);
-      expect(
-        Theme.of(dialogContext).colorScheme.primary,
-        const Color(0xFF26C778),
-      );
+      expect(Theme.of(dialogContext).brightness, Brightness.light);
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), '10');

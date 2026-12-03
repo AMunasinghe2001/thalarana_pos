@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../pos/data/repositories/offline_order_store.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
@@ -256,7 +257,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
   }) {
     final form = GlobalKey<FormState>();
     int? cents;
-    return showDialog<int>(
+    return showPosDialog<int>(
       context: pageContext,
       barrierDismissible: true,
       builder: (dialogContext) {
@@ -272,7 +273,12 @@ class CashDrawerPageState extends State<CashDrawerPage> {
         }
 
         return AlertDialog(
-          title: Text(title),
+          title: PosDialogHeader(
+            icon: Icons.point_of_sale_outlined,
+            title: title,
+            subtitle: message,
+            onClose: () => Navigator.pop(dialogContext),
+          ),
           content: SizedBox(
             width: 400,
             child: SingleChildScrollView(
@@ -331,7 +337,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
     String mode = 'transfer';
     String? categoryId;
     bool categoryMissing = false;
-    return showDialog<(int, String, String?)>(
+    return showPosDialog<(int, String, String?)>(
       context: pageContext,
       barrierDismissible: true,
       builder: (dialogContext) => StatefulBuilder(
@@ -355,7 +361,14 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           }
 
           return AlertDialog(
-            title: Text(type == 'paid_in' ? 'Cash paid in' : 'Cash paid out'),
+            title: PosDialogHeader(
+              icon: type == 'paid_in'
+                  ? Icons.add_circle_outline
+                  : Icons.remove_circle_outline,
+              title: type == 'paid_in' ? 'Cash paid in' : 'Cash paid out',
+              subtitle: 'Record a drawer movement with a reason',
+              onClose: () => Navigator.pop(dialogContext),
+            ),
             content: SizedBox(
               width: 440,
               child: SingleChildScrollView(
@@ -402,9 +415,9 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                         mode == 'transfer'
                             ? 'For a float or bank transfer. Changes drawer cash only.'
                             : 'Creates one linked ${type == 'paid_in' ? 'income' : 'expense'} entry in Income & Expenses. Drawer cash changes once.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF99A69B),
+                          color: PosPalette.of(context).muted,
                         ),
                       ),
                       if (mode == 'accounts') ...[
@@ -475,11 +488,11 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                             ? 'Enter a reason for the audit trail'
                             : null,
                       ),
-                      const Text(
+                      Text(
                         'For a supplier invoice, record the Cash payment in Suppliers > Pay. It automatically updates Supplier cash paid here; do not record it again as Cash paid out.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF99A69B),
+                          color: PosPalette.of(context).muted,
                         ),
                       ),
                     ],
@@ -521,7 +534,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: Builder(
       builder: (pageContext) => widget.dialog
           ? _cashierDialog(pageContext)
@@ -565,7 +578,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                           widget.adminView
                               ? 'Review shift totals and cash movements, or record a counted open/close amount.'
                               : 'Enter the counted opening float to start service, then enter the drawer count when closing.',
-                          style: TextStyle(color: Color(0xFF99A69B)),
+                          style: TextStyle(color: PosPalette.of(context).muted),
                         ),
                         const SizedBox(height: 18),
                         if (widget.navigation != null) ...[
@@ -601,23 +614,23 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                         ],
                         if (widget.adminView) ...[
                           const SizedBox(height: 20),
-                          const Text(
+                          Text(
                             'Expected cash = opening float + cash sales + cash paid in − cash paid out − cash expenses − cash supplier payments.',
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.5,
-                              color: Color(0xFF99A69B),
+                              color: PosPalette.of(context).muted,
                             ),
                           ),
                         ],
                         const SizedBox(height: 6),
                         if (widget.adminView)
-                          const Text(
+                          Text(
                             'Only cash movements affect the drawer. Card and bank payments are excluded. Older manual expenses without a payment method are not included in cash calculations.',
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.5,
-                              color: Color(0xFF99A69B),
+                              color: PosPalette.of(context).muted,
                             ),
                           ),
                       ],
@@ -630,7 +643,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
   );
 
   Widget _cashierDialog(BuildContext pageContext) => Dialog(
-    backgroundColor: AppTheme.posPanel,
+    backgroundColor: PosPalette.of(pageContext).panel,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
     child: ConstrainedBox(
       constraints: BoxConstraints(
@@ -643,22 +656,11 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.point_of_sale, color: AppTheme.posGreen),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'Cash shift',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.of(pageContext).pop(),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            PosDialogHeader(
+              icon: Icons.point_of_sale_rounded,
+              title: 'Cash shift',
+              subtitle: 'Opening float and drawer reconciliation',
+              onClose: () => Navigator.of(pageContext).pop(),
             ),
             const SizedBox(height: 8),
             Text(
@@ -667,7 +669,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                   : _shiftUsedToday
                   ? 'Today\'s shift is closed. The next shift can open tomorrow.'
                   : 'Enter the counted opening cash to start service.',
-              style: const TextStyle(color: Color(0xFF99A69B)),
+              style: TextStyle(color: PosPalette.of(context).muted),
             ),
             const SizedBox(height: 20),
             if (_pendingBills > 0)
@@ -685,7 +687,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppTheme.posGreen.withValues(alpha: .12),
+                  color: PosPalette.of(context).accent.withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -693,8 +695,8 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                     const Expanded(child: Text('Expected cash in drawer')),
                     Text(
                       _money(_shift!.expectedCents),
-                      style: const TextStyle(
-                        color: AppTheme.posGreen,
+                      style: TextStyle(
+                        color: PosPalette.of(context).accent,
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
@@ -730,7 +732,11 @@ class CashDrawerPageState extends State<CashDrawerPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.point_of_sale, color: AppTheme.posGreen, size: 34),
+          Icon(
+            Icons.point_of_sale,
+            color: PosPalette.of(context).accent,
+            size: 34,
+          ),
           const SizedBox(height: 12),
           const Text(
             'No shift is open',
@@ -743,7 +749,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                 : widget.adminView
                 ? 'Count the opening cash before starting service. Card and bank transactions are not part of the physical drawer.'
                 : 'Enter the counted opening float to start taking orders.',
-            style: TextStyle(color: Color(0xFF99A69B)),
+            style: TextStyle(color: PosPalette.of(context).muted),
           ),
           const SizedBox(height: 18),
           Wrap(
@@ -782,7 +788,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.lock_open, color: AppTheme.posGreen),
+                  Icon(Icons.lock_open, color: PosPalette.of(context).accent),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
@@ -795,9 +801,9 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                   ),
                   Text(
                     'Opened ${_dateTime(shift.openedAt)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF99A69B),
+                      color: PosPalette.of(context).muted,
                     ),
                   ),
                 ],
@@ -819,14 +825,14 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                       'Cash sales',
                       shift.cashSalesCents,
                       Icons.payments_outlined,
-                      AppTheme.posGreen,
+                      PosPalette.of(context).accent,
                     ),
                   if (widget.adminView)
                     _metric(
                       'Cash paid in',
                       shift.paidInCents,
                       Icons.add_circle_outline,
-                      AppTheme.posGreen,
+                      PosPalette.of(context).accent,
                     ),
                   if (widget.adminView)
                     _metric(
@@ -856,7 +862,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF26352D),
+                    color: PosPalette.of(context).bar,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
@@ -872,10 +878,10 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                       ),
                       Text(
                         _money(shift.expectedCents),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 25,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.posGreen,
+                          color: PosPalette.of(context).accent,
                         ),
                       ),
                     ],
@@ -885,7 +891,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
               if (widget.adminView)
                 Text(
                   '${shift.orderCount} cash sale(s) in this shift',
-                  style: const TextStyle(color: Color(0xFF99A69B)),
+                  style: TextStyle(color: PosPalette.of(context).muted),
                 ),
               if (widget.adminView) const SizedBox(height: 18),
               Wrap(
@@ -942,9 +948,9 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 5),
-        const Text(
+        Text(
           'Cash movements use their recorded date; shift tallies use the opening date (Sri Lanka time).',
-          style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+          style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
         ),
         const SizedBox(height: 12),
         BusinessDateControls(
@@ -975,9 +981,12 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 5),
-                const Text(
+                Text(
                   'Manual cash paid in and paid out, with reason, time and linked Accounts entries.',
-                  style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+                  style: TextStyle(
+                    color: PosPalette.of(context).muted,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 if (_historyLoading && !_historyLoaded)
@@ -997,7 +1006,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                                 : Icons.add_circle_outline,
                             color: movement.type == 'paid_out'
                                 ? Colors.orangeAccent
-                                : AppTheme.posGreen,
+                                : PosPalette.of(context).accent,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -1008,9 +1017,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                                   movement.type == 'paid_out'
                                       ? 'Cash paid out'
                                       : 'Cash paid in',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  style: TextStyle(fontWeight: FontWeight.bold),
                                 ),
                                 Text(movement.reason),
                                 if (movement.financeEntryId != null)
@@ -1018,16 +1025,16 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                                     movement.type == 'paid_in'
                                         ? 'Linked to Income & Expenses · Income'
                                         : 'Linked to Income & Expenses · Expense',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
-                                      color: AppTheme.posGreen,
+                                      color: PosPalette.of(context).accent,
                                     ),
                                   ),
                                 Text(
                                   _dateTime(movement.createdAt),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: Color(0xFF99A69B),
+                                    color: PosPalette.of(context).muted,
                                   ),
                                 ),
                               ],
@@ -1040,7 +1047,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                               fontWeight: FontWeight.bold,
                               color: movement.type == 'paid_out'
                                   ? Colors.orangeAccent
-                                  : AppTheme.posGreen,
+                                  : PosPalette.of(context).accent,
                             ),
                           ),
                         ],
@@ -1097,7 +1104,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                             : shift.autoClosed
                             ? 'Not counted'
                             : _money(shift.actualCents ?? 0),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       childrenPadding: const EdgeInsets.only(bottom: 12),
                       children: [
@@ -1170,43 +1177,45 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           if (shift.closedAt != null)
             Text(
               'Closed ${_dateTime(shift.closedAt!)}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+              style: TextStyle(
+                fontSize: 12,
+                color: PosPalette.of(context).muted,
+              ),
             ),
         ],
       ),
     ),
   );
 
-  Widget _metric(
-    String label,
-    int cents,
-    IconData icon,
-    Color color,
-  ) => SizedBox(
-    width: 170,
-    child: Card(
-      color: const Color(0xFF18221D),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: color),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+  Widget _metric(String label, int cents, IconData icon, Color color) =>
+      SizedBox(
+        width: 170,
+        child: Card(
+          color: PosPalette.of(context).panel,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: color),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: PosPalette.of(context).muted,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _money(cents),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              _money(cents),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   Widget _summaryRow(String label, int cents, {bool highlight = false}) =>
       Padding(
@@ -1219,7 +1228,9 @@ class CashDrawerPageState extends State<CashDrawerPage> {
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: highlight
-                    ? (cents < 0 ? Colors.orangeAccent : AppTheme.posGreen)
+                    ? (cents < 0
+                          ? Colors.orangeAccent
+                          : PosPalette.of(context).accent)
                     : null,
               ),
             ),

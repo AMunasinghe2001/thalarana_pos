@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import 'package:uuid/uuid.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../data/accounts_repository.dart';
 import '../data/business_report.dart';
 
@@ -79,10 +79,17 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
       scrollable: true,
-      title: Text(widget.type == 'income' ? 'Add other income' : 'Add expense'),
+      title: PosDialogHeader(
+        icon: widget.type == 'income'
+            ? Icons.add_circle_outline
+            : Icons.account_balance_wallet_outlined,
+        title: widget.type == 'income' ? 'Add other income' : 'Add expense',
+        subtitle: 'Record a dated finance entry',
+        onClose: () => Navigator.pop(context),
+      ),
       content: SizedBox(
         width: 430,
         child: SingleChildScrollView(

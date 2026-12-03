@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/data/paged_fetch.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../accounts/data/business_report.dart';
 
 Future<void> showExpiryAlertsDialog(
   BuildContext context,
   SupabaseClient client, {
   required int days,
-}) => showDialog<void>(
+}) => showPosDialog<void>(
   context: context,
   builder: (_) => _ExpiryAlertsDialog(client: client, days: days),
 );
@@ -80,12 +80,18 @@ class _ExpiryAlertsDialogState extends State<_ExpiryAlertsDialog> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
-      title: Text('Expiry within ${widget.days} days'),
+      title: PosDialogHeader(
+        icon: Icons.event_busy_outlined,
+        title: 'Expiry within ${widget.days} days',
+        subtitle: 'Active batches with stock remaining',
+        accent: const Color(0xFFBF7715),
+        onClose: () => Navigator.pop(context),
+      ),
       content: SizedBox(
         width: 620,
-        height: 420,
+        height: (MediaQuery.sizeOf(context).height * .55).clamp(180.0, 420.0),
         child: FutureBuilder(
           future: _future,
           builder: (context, snapshot) {
@@ -105,17 +111,21 @@ class _ExpiryAlertsDialogState extends State<_ExpiryAlertsDialog> {
             }
             return ListView.separated(
               itemCount: rows.length,
-              separatorBuilder: (_, _) => const Divider(),
+              separatorBuilder: (_, _) => const SizedBox(height: 4),
               itemBuilder: (context, index) {
                 final row = rows[index];
-                return ListTile(
-                  leading: const Icon(
-                    Icons.event_busy_outlined,
-                    color: Colors.amberAccent,
+                return PosDialogTile(
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.event_busy_outlined,
+                      color: Colors.amberAccent,
+                    ),
+                    title: Text(row.item),
+                    subtitle: Text(
+                      'Batch ${row.batch} · Expires ${row.expiry}',
+                    ),
+                    trailing: Text('${row.quantity} remaining'),
                   ),
-                  title: Text(row.item),
-                  subtitle: Text('Batch ${row.batch} · Expires ${row.expiry}'),
-                  trailing: Text('${row.quantity} remaining'),
                 );
               },
             );

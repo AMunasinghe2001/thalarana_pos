@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../data/inventory_repository.dart';
 import '../../pos/data/models/menu_models.dart';
 
@@ -100,10 +100,15 @@ class _StockAdjustmentDialogState extends State<StockAdjustmentDialog> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
       scrollable: true,
-      title: Text('Adjust stock · ${widget.item.name}'),
+      title: PosDialogHeader(
+        icon: Icons.inventory_2_outlined,
+        title: 'Adjust stock · ${widget.item.name}',
+        subtitle: 'Record damaged, expired or missing units',
+        onClose: () => Navigator.pop(context),
+      ),
       content: SizedBox(
         width: 500,
         child: Column(

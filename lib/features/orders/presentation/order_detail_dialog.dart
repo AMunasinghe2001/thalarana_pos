@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/admin_passcode_dialog.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../accounts/data/business_report.dart';
 import '../../printer/data/printer_service.dart';
@@ -192,11 +193,18 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
     if (_voiding || _correcting || _printing || receipt == null) return;
     final reasonController = TextEditingController();
     var restock = false;
-    final request = await showDialog<_VoidRequest>(
+    final request = await showPosDialog<_VoidRequest>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Text('Void bill ${receipt.order.displayNumber}?'),
+          scrollable: true,
+          title: PosDialogHeader(
+            icon: Icons.block_outlined,
+            title: 'Void bill ${receipt.order.displayNumber}?',
+            subtitle: 'Record a reason for the audit log',
+            accent: Colors.orangeAccent,
+            onClose: () => Navigator.pop(dialogContext),
+          ),
           content: SizedBox(
             width: 440,
             child: Column(
@@ -286,7 +294,7 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
           style: TextStyle(
             fontSize: total ? 21 : 14,
             fontWeight: FontWeight.w700,
-            color: total ? AppTheme.posGreen : null,
+            color: total ? PosPalette.of(context).accent : null,
           ),
         ),
       ],
@@ -294,13 +302,16 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
   );
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
       scrollable: true,
-      title: Text(
-        _receipt == null
+      title: PosDialogHeader(
+        icon: Icons.receipt_long_outlined,
+        title: _receipt == null
             ? 'Order details'
             : 'Receipt ${_receipt!.order.displayNumber}',
+        subtitle: 'Items, payment and receipt actions',
+        onClose: () => Navigator.pop(context),
       ),
       content: SizedBox(
         width: 580,
@@ -309,8 +320,8 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
             maxHeight:
                 (MediaQuery.sizeOf(context).height -
                         MediaQuery.viewInsetsOf(context).bottom -
-                        190)
-                    .clamp(80.0, MediaQuery.sizeOf(context).height * .62),
+                        270)
+                    .clamp(24.0, MediaQuery.sizeOf(context).height * .62),
           ),
           child: _loading && _receipt == null
               ? const SizedBox(
@@ -446,55 +457,66 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        TextButton.icon(
-          onPressed:
-              (_loading && _receipt == null) ||
-                  _printing ||
-                  _correcting ||
-                  _receipt?.canReprint != true ||
-                  _receipt!.lines.any((line) => line.itemId == null)
-              ? null
-              : _correct,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Correct order'),
-        ),
-        TextButton.icon(
-          onPressed: _loading || _printing || _correcting || _voiding
-              ? null
-              : _voidOrder,
-          icon: const Icon(Icons.block_outlined, color: Colors.orangeAccent),
-          label: Text(_voiding ? 'Voiding…' : 'Void bill'),
-        ),
-        TextButton.icon(
-          onPressed: _printing
-              ? null
-              : () => showPrinterSetupDialog(context, _printer),
-          icon: const Icon(Icons.bluetooth),
-          label: const Text('Printer'),
-        ),
-        TextButton.icon(
-          onPressed:
-              (_loading && _receipt == null) ||
-                  _printing ||
-                  _receipt?.canReprint != true
-              ? null
-              : _reprintKot,
-          icon: const Icon(Icons.soup_kitchen_outlined),
-          label: const Text('Print KOT'),
-        ),
-        FilledButton.icon(
-          onPressed:
-              (_loading && _receipt == null) ||
-                  _printing ||
-                  _receipt?.canReprint != true
-              ? null
-              : _reprint,
-          icon: const Icon(Icons.print_outlined),
-          label: Text(_printing ? 'Sending…' : 'Reprint Receipt'),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton.icon(
+                onPressed:
+                    (_loading && _receipt == null) ||
+                        _printing ||
+                        _receipt?.canReprint != true
+                    ? null
+                    : _reprint,
+                icon: const Icon(Icons.print_outlined),
+                label: Text(_printing ? 'Sending…' : 'Reprint Receipt'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+              TextButton.icon(
+                onPressed:
+                    (_loading && _receipt == null) ||
+                        _printing ||
+                        _correcting ||
+                        _receipt?.canReprint != true ||
+                        _receipt!.lines.any((line) => line.itemId == null)
+                    ? null
+                    : _correct,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Correct order'),
+              ),
+              TextButton.icon(
+                onPressed: _loading || _printing || _correcting || _voiding
+                    ? null
+                    : _voidOrder,
+                icon: const Icon(
+                  Icons.block_outlined,
+                  color: Colors.orangeAccent,
+                ),
+                label: Text(_voiding ? 'Voiding…' : 'Void bill'),
+              ),
+              TextButton.icon(
+                onPressed: _printing
+                    ? null
+                    : () => showPrinterSetupDialog(context, _printer),
+                icon: const Icon(Icons.bluetooth),
+                label: const Text('Printer'),
+              ),
+              TextButton.icon(
+                onPressed:
+                    (_loading && _receipt == null) ||
+                        _printing ||
+                        _receipt?.canReprint != true
+                    ? null
+                    : _reprintKot,
+                icon: const Icon(Icons.soup_kitchen_outlined),
+                label: const Text('Print KOT'),
+              ),
+            ],
+          ),
         ),
       ],
     ),

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/pos_dialog.dart';
 
 /// Returns cents only after the cashier confirms a valid cash tender.
 Future<int?> showCashTenderDialog(
   BuildContext context,
   int totalCents, {
   int? initialCents,
-}) => showDialog<int>(
+}) => showPosDialog<int>(
   context: context,
   barrierDismissible: true,
   builder: (_) =>
@@ -50,12 +50,14 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
     final valid = _received != null && _received! >= widget.totalCents;
     String money(int cents) => 'Rs. ${(cents / 100).toStringAsFixed(2)}';
     return Theme(
-      data: AppTheme.pos,
+      data: Theme.of(context),
       child: AlertDialog(
         scrollable: true,
-        title: const Text(
-          'Cash received',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        title: PosDialogHeader(
+          icon: Icons.payments_outlined,
+          title: 'Cash received',
+          subtitle: 'Count the cash before completing this bill',
+          onClose: () => Navigator.pop(context),
         ),
         content: SizedBox(
           width: 380,
@@ -117,10 +119,15 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
   }
 
   Widget _row(String label, String value) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Text(label),
-      Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+      Expanded(child: Text(label)),
+      Flexible(
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
     ],
   );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/pos_dialog.dart';
 
 class DiscountDialog extends StatefulWidget {
   const DiscountDialog({
@@ -26,20 +27,14 @@ class _DiscountDialogState extends State<DiscountDialog> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: AlertDialog(
       scrollable: true,
-      title: const Row(
-        children: [
-          Icon(Icons.percent_rounded, color: AppTheme.posGreen),
-          SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Bill discount',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
+      title: PosDialogHeader(
+        icon: Icons.percent_rounded,
+        title: 'Bill discount',
+        subtitle: 'Apply a fixed amount or percentage',
+        onClose: () => Navigator.pop(context),
       ),
       content: SizedBox(
         width: 360,
@@ -52,13 +47,13 @@ class _DiscountDialogState extends State<DiscountDialog> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF151C18),
+                  color: PosPalette.of(context).field,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   'Bill subtotal: Rs. ${(widget.subtotalCents / 100).toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    color: AppTheme.posGreen,
+                  style: TextStyle(
+                    color: PosPalette.of(context).accent,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -102,9 +97,12 @@ class _DiscountDialogState extends State<DiscountDialog> {
                 },
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Percentage is applied to the current subtotal and saved as a fixed bill discount.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: PosPalette.of(context).muted,
+                ),
               ),
             ],
           ),

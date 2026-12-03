@@ -33,6 +33,7 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
   bool _open = false;
   @override
   Widget build(BuildContext context) {
+    final palette = PosPalette.of(context);
     final selected = widget.options
         .where((o) => o.value == widget.value)
         .firstOrNull;
@@ -56,13 +57,13 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
               maxWidth: box.maxWidth,
               maxHeight: 340,
             ),
-            color: AppTheme.posPanel,
+            color: palette.panel,
             surfaceTintColor: Colors.transparent,
             elevation: 12,
             padding: EdgeInsets.zero,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: Colors.white.withValues(alpha: .12)),
+              side: BorderSide(color: palette.border),
             ),
             onOpened: () => setState(() => _open = true),
             onCanceled: () => setState(() => _open = false),
@@ -85,7 +86,7 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                   ),
                   decoration: BoxDecoration(
                     color: active
-                        ? AppTheme.posGreen.withValues(alpha: .13)
+                        ? palette.accent.withValues(alpha: .13)
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(9),
                   ),
@@ -95,9 +96,7 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                           Icon(
                             option.icon,
                             size: 18,
-                            color: active
-                                ? AppTheme.posGreen
-                                : const Color(0xFF9CAB9F),
+                            color: active ? palette.accent : palette.muted,
                           ),
                       const SizedBox(width: 9),
                       Expanded(
@@ -108,8 +107,8 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                           style: TextStyle(
                             fontSize: 13,
                             color: active
-                                ? AppTheme.posGreen
-                                : const Color(0xFFE5ECE6),
+                                ? palette.accent
+                                : Theme.of(context).colorScheme.onSurface,
                             fontWeight: active
                                 ? FontWeight.w700
                                 : FontWeight.w500,
@@ -118,10 +117,10 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                       ),
                       if (active) ...[
                         const SizedBox(width: 4),
-                        const Icon(
+                        Icon(
                           Icons.check_rounded,
                           size: 17,
-                          color: AppTheme.posGreen,
+                          color: palette.accent,
                         ),
                       ],
                     ],
@@ -147,16 +146,11 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: Colors.white.withValues(alpha: .15),
-                    ),
+                    borderSide: BorderSide(color: palette.border),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppTheme.posGreen,
-                      width: 1.5,
-                    ),
+                    borderSide: BorderSide(color: palette.accent, width: 1.5),
                   ),
                 ),
                 child: Row(
@@ -166,7 +160,7 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                           Icon(
                             selected.icon,
                             size: 18,
-                            color: enabled ? AppTheme.posGreen : Colors.grey,
+                            color: enabled ? palette.accent : Colors.grey,
                           ),
                       const SizedBox(width: 9),
                     ],
@@ -181,8 +175,8 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                           color: !enabled
                               ? Colors.grey
                               : selected == null
-                              ? const Color(0xFF8F9E94)
-                              : const Color(0xFFE5ECE6),
+                              ? palette.muted
+                              : Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -192,7 +186,7 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                           ? Icons.keyboard_arrow_up_rounded
                           : Icons.keyboard_arrow_down_rounded,
                       size: 20,
-                      color: enabled ? AppTheme.posGreen : Colors.grey,
+                      color: enabled ? palette.accent : Colors.grey,
                     ),
                   ],
                 ),

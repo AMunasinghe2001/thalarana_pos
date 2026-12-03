@@ -58,6 +58,8 @@ class PosWorkspace extends StatelessWidget {
     this.unpaidBillCount = 0,
     this.lowStockCount = 0,
     this.onLowStockAlerts,
+    this.categoriesVisible = true,
+    this.onToggleCategories,
   });
   final List<Category> categories;
   final List<MenuItem> items;
@@ -75,6 +77,8 @@ class PosWorkspace extends StatelessWidget {
   final int unpaidBillCount;
   final int lowStockCount;
   final VoidCallback? onLowStockAlerts;
+  final bool categoriesVisible;
+  final VoidCallback? onToggleCategories;
   final String search, payment;
   final VoidCallback? onUnpaidBills;
   final bool editingUnpaid;
@@ -136,11 +140,26 @@ class PosWorkspace extends StatelessWidget {
           final compact = box.maxWidth < 950;
           final sidebar = box.maxWidth >= 1200;
           final palette = PosPalette.of(context);
+          final reduceMotion =
+              MediaQuery.maybeOf(context)?.disableAnimations == true;
           return DefaultTabController(
             length: 2,
             child: Scaffold(
               appBar: AppBar(
                 backgroundColor: palette.bar,
+                leading: sidebar && onToggleCategories != null
+                    ? IconButton(
+                        tooltip: categoriesVisible
+                            ? 'Hide categories'
+                            : 'Show categories',
+                        onPressed: onToggleCategories,
+                        icon: Icon(
+                          categoriesVisible
+                              ? Icons.menu_open_rounded
+                              : Icons.menu_rounded,
+                        ),
+                      )
+                    : null,
                 title: const Row(
                   children: [
                     RestaurantLogo(size: 40),
@@ -505,11 +524,28 @@ class PosWorkspace extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (sidebar)
-                            SizedBox(
-                              width: 220,
-                              child: _surface(context, _categories(context)),
+                            AnimatedSize(
+                              duration: Duration(
+                                milliseconds: reduceMotion ? 1 : 220,
+                              ),
+                              curve: Curves.easeOutCubic,
+                              alignment: Alignment.centerLeft,
+                              child: categoriesVisible
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox(
+                                          width: 220,
+                                          child: _surface(
+                                            context,
+                                            _categories(context),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                      ],
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
-                          if (sidebar) const SizedBox(width: 12),
                           Expanded(child: _menu(context)),
                           const SizedBox(width: 12),
                           SizedBox(
