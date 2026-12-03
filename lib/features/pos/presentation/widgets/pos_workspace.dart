@@ -8,9 +8,6 @@ import '../../../../core/widgets/restaurant_logo.dart';
 import '../../../../core/presentation/category_icons.dart';
 import '../../../../core/presentation/category_symbol.dart';
 
-const _green = Color(0xFF26C778);
-const _panel = Color(0xFF202623);
-
 class PosWorkspace extends StatelessWidget {
   const PosWorkspace({
     super.key,
@@ -125,24 +122,25 @@ class PosWorkspace extends StatelessWidget {
     tooltip: tooltip,
     onPressed: enabled ? onPressed : null,
     visualDensity: VisualDensity.compact,
-    constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
     padding: EdgeInsets.zero,
     icon: Icon(icon, size: 17),
   );
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: AppTheme.pos,
+    data: Theme.of(context),
     child: Builder(
       builder: (context) => LayoutBuilder(
         builder: (context, box) {
           final compact = box.maxWidth < 950;
           final sidebar = box.maxWidth >= 1200;
+          final palette = PosPalette.of(context);
           return DefaultTabController(
             length: 2,
             child: Scaffold(
               appBar: AppBar(
-                backgroundColor: const Color(0xFF19211C),
+                backgroundColor: palette.bar,
                 title: const Row(
                   children: [
                     RestaurantLogo(size: 40),
@@ -162,7 +160,7 @@ class PosWorkspace extends StatelessWidget {
                   ],
                 ),
                 actions: [
-                  if (lowStockCount > 0)
+                  if (lowStockCount > 0 && box.maxWidth >= 1200)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: Tooltip(
@@ -175,10 +173,19 @@ class PosWorkspace extends StatelessWidget {
                             size: 18,
                           ),
                           label: Text('$lowStockCount low stock'),
-                          backgroundColor: Colors.orangeAccent.withValues(
-                            alpha: .12,
-                          ),
+                          backgroundColor: Colors.orange.withValues(alpha: .12),
                         ),
+                      ),
+                    ),
+                  if (box.maxWidth >= 600 &&
+                      box.maxWidth < 1200 &&
+                      lowStockCount > 0)
+                    IconButton(
+                      tooltip: '$lowStockCount item(s) are low in stock',
+                      onPressed: onLowStockAlerts,
+                      icon: Badge(
+                        label: Text('$lowStockCount'),
+                        child: const Icon(Icons.warning_amber_rounded),
                       ),
                     ),
                   if (box.maxWidth < 600)
@@ -227,6 +234,12 @@ class PosWorkspace extends StatelessWidget {
                             ),
                           ),
                         PopupMenuItem(
+                          value: onLowStockAlerts,
+                          enabled:
+                              onLowStockAlerts != null && lowStockCount > 0,
+                          child: Text('Low stock ($lowStockCount)'),
+                        ),
+                        PopupMenuItem(
                           value: onRefresh,
                           child: const Text('Refresh menu'),
                         ),
@@ -237,7 +250,7 @@ class PosWorkspace extends StatelessWidget {
                       ],
                     )
                   else ...[
-                    if (onUnpaidBills != null)
+                    if (onUnpaidBills != null && box.maxWidth >= 1200)
                       TextButton.icon(
                         onPressed: busy ? null : onUnpaidBills,
                         icon: Badge(
@@ -249,6 +262,16 @@ class PosWorkspace extends StatelessWidget {
                           unpaidBillCount > 0
                               ? 'Unpaid bills ($unpaidBillCount)'
                               : 'Unpaid bills',
+                        ),
+                      ),
+                    if (onUnpaidBills != null && box.maxWidth < 1200)
+                      IconButton(
+                        tooltip: 'Unpaid bills ($unpaidBillCount)',
+                        onPressed: busy ? null : onUnpaidBills,
+                        icon: Badge(
+                          isLabelVisible: unpaidBillCount > 0,
+                          label: Text('$unpaidBillCount'),
+                          child: const Icon(Icons.receipt_long_outlined),
                         ),
                       ),
                     if (offlineMode || pendingSyncCount > 0)
@@ -281,7 +304,7 @@ class PosWorkspace extends StatelessWidget {
                             color: Colors.orangeAccent,
                           ),
                         ),
-                    if (onPendingOrders != null && box.maxWidth > 950)
+                    if (onPendingOrders != null && box.maxWidth >= 1200)
                       TextButton.icon(
                         onPressed: busy ? null : onPendingOrders,
                         icon: Badge(
@@ -295,7 +318,7 @@ class PosWorkspace extends StatelessWidget {
                               : 'Pending',
                         ),
                       ),
-                    if (onPendingOrders != null && box.maxWidth <= 950)
+                    if (onPendingOrders != null && box.maxWidth < 1200)
                       IconButton(
                         tooltip: pendingFulfillmentCount > 0
                             ? '$pendingFulfillmentCount pending orders'
@@ -307,25 +330,25 @@ class PosWorkspace extends StatelessWidget {
                           child: const Icon(Icons.pending_actions),
                         ),
                       ),
-                    if (onCashDrawer != null && box.maxWidth > 950)
+                    if (onCashDrawer != null && box.maxWidth >= 1200)
                       TextButton.icon(
                         onPressed: busy ? null : onCashDrawer,
                         icon: const Icon(Icons.point_of_sale_rounded),
                         label: const Text('Cash Drawer'),
                       ),
-                    if (onCashDrawer != null && box.maxWidth <= 950)
+                    if (onCashDrawer != null && box.maxWidth < 1200)
                       IconButton(
                         tooltip: 'Cash Drawer',
                         onPressed: busy ? null : onCashDrawer,
                         icon: const Icon(Icons.point_of_sale_rounded),
                       ),
-                    if (onAdmin != null && box.maxWidth > 950)
+                    if (onAdmin != null && box.maxWidth >= 1200)
                       TextButton.icon(
                         onPressed: busy ? null : onAdmin,
                         icon: const Icon(Icons.admin_panel_settings_outlined),
                         label: const Text('Admin'),
                       ),
-                    if (onAdmin != null && box.maxWidth <= 950)
+                    if (onAdmin != null && box.maxWidth < 1200)
                       IconButton(
                         tooltip: 'Admin',
                         onPressed: busy ? null : onAdmin,
@@ -343,7 +366,7 @@ class PosWorkspace extends StatelessWidget {
                         onPressed: busy ? null : onCancelCorrection,
                         icon: const Icon(Icons.arrow_back),
                       )
-                    else if (box.maxWidth > 1100)
+                    else if (box.maxWidth >= 1350)
                       TextButton.icon(
                         onPressed: busy ? null : onClear,
                         icon: const Icon(Icons.add),
@@ -360,6 +383,33 @@ class PosWorkspace extends StatelessWidget {
                       icon: const Icon(Icons.print_outlined),
                     ),
                   ],
+                  PopupMenuButton<ThemeMode>(
+                    tooltip: 'Appearance',
+                    icon: const Icon(Icons.brightness_6_outlined),
+                    onSelected: AppThemeMode.set,
+                    itemBuilder: (_) => [
+                      for (final mode in ThemeMode.values)
+                        PopupMenuItem(
+                          value: mode,
+                          child: Row(
+                            children: [
+                              Icon(
+                                mode == AppThemeMode.selected.value
+                                    ? Icons.check_circle_outline
+                                    : Icons.circle_outlined,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(switch (mode) {
+                                ThemeMode.system => 'System',
+                                ThemeMode.light => 'Light',
+                                ThemeMode.dark => 'Dark',
+                              }),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
                 bottom: compact
                     ? TabBar(
@@ -398,7 +448,7 @@ class PosWorkspace extends StatelessWidget {
                           if (sidebar)
                             SizedBox(
                               width: 220,
-                              child: _surface(_categories(context)),
+                              child: _surface(context, _categories(context)),
                             ),
                           if (sidebar) const SizedBox(width: 12),
                           Expanded(child: _menu(context)),
@@ -417,36 +467,69 @@ class PosWorkspace extends StatelessWidget {
     ),
   );
 
-  Widget _surface(Widget child) => Container(
-    decoration: BoxDecoration(
-      color: _panel,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.white.withValues(alpha: .06)),
-    ),
-    child: child,
-  );
+  Widget _surface(BuildContext context, Widget child, {bool active = false}) =>
+      AnimatedContainer(
+        duration: Duration(
+          milliseconds: MediaQuery.maybeOf(context)?.disableAnimations == true
+              ? 1
+              : 180,
+        ),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: PosPalette.of(context).panel,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: active
+                ? PosPalette.of(context).accent.withValues(alpha: .6)
+                : PosPalette.of(context).border,
+          ),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: PosPalette.of(context).accent.withValues(alpha: .10),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: child,
+      );
 
   Widget _categories(BuildContext context, {bool closeDrawer = false}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(18),
             child: Text(
               'CATEGORIES',
               style: TextStyle(
                 fontSize: 12,
                 letterSpacing: 1.5,
-                color: Color(0xFF9CAB9F),
+                color: PosPalette.of(context).muted,
               ),
             ),
           ),
           ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             selected: categoryId == null,
-            selectedTileColor: _green.withValues(alpha: .15),
-            leading: const Icon(Icons.apps_rounded),
-            title: const Text('All items'),
-            trailing: Text('${items.length}'),
+            selectedTileColor: PosPalette.of(
+              context,
+            ).accent.withValues(alpha: .15),
+            leading: const Icon(Icons.apps_rounded, size: 21),
+            title: const Text(
+              'All items',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            trailing: Text(
+              '${items.length}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: PosPalette.of(context).muted,
+              ),
+            ),
             onTap: () {
               onCategory(null);
               if (closeDrawer) Navigator.pop(context);
@@ -476,9 +559,12 @@ class PosWorkspace extends StatelessWidget {
                   children: [
                     ListTile(
                       dense: true,
-                      title: const Text(
+                      title: Text(
                         'View category',
-                        style: TextStyle(color: _green, fontSize: 12),
+                        style: TextStyle(
+                          color: PosPalette.of(context).accent,
+                          fontSize: 12,
+                        ),
                       ),
                       onTap: () {
                         onCategory(category.id);
@@ -547,8 +633,8 @@ class PosWorkspace extends StatelessWidget {
                 ),
                 Text(
                   '${filtered.length} items',
-                  style: const TextStyle(
-                    color: Color(0xFF8F9E94),
+                  style: TextStyle(
+                    color: PosPalette.of(context).muted,
                     fontSize: 12,
                   ),
                 ),
@@ -595,6 +681,7 @@ class PosWorkspace extends StatelessWidget {
                           .where((line) => line.item.id == item.id)
                           .fold<int>(0, (sum, line) => sum + line.quantity);
                       return _surface(
+                        context,
                         Material(
                           color: Colors.transparent,
                           child: InkWell(
@@ -615,12 +702,20 @@ class PosWorkspace extends StatelessWidget {
                                         gradient: LinearGradient(
                                           colors: item.isSoldOut
                                               ? [
-                                                  const Color(0xFF343A36),
-                                                  const Color(0xFF292E2A),
+                                                  PosPalette.of(
+                                                    context,
+                                                  ).tileTop,
+                                                  PosPalette.of(
+                                                    context,
+                                                  ).tileBottom,
                                                 ]
                                               : [
-                                                  const Color(0xFF344C3C),
-                                                  const Color(0xFF25362B),
+                                                  PosPalette.of(
+                                                    context,
+                                                  ).tileSelectedTop,
+                                                  PosPalette.of(
+                                                    context,
+                                                  ).tileSelectedBottom,
                                                 ],
                                         ),
                                       ),
@@ -632,7 +727,9 @@ class PosWorkspace extends StatelessWidget {
                                               size: 56,
                                               color: item.isSoldOut
                                                   ? Colors.grey
-                                                  : const Color(0xFFB8D7A7),
+                                                  : PosPalette.of(
+                                                      context,
+                                                    ).accent,
                                             ),
                                           ),
                                           if (count > 0)
@@ -641,12 +738,16 @@ class PosWorkspace extends StatelessWidget {
                                               top: 6,
                                               child: CircleAvatar(
                                                 radius: 13,
-                                                backgroundColor: _green,
+                                                backgroundColor: PosPalette.of(
+                                                  context,
+                                                ).accent,
                                                 child: Text(
                                                   '$count',
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 12,
-                                                    color: Colors.black,
+                                                    color: PosPalette.of(
+                                                      context,
+                                                    ).onAccent,
                                                   ),
                                                 ),
                                               ),
@@ -668,8 +769,8 @@ class PosWorkspace extends StatelessWidget {
                                   const SizedBox(height: 6),
                                   Text(
                                     'Rs. ${(item.price + (cart.orderType == OrderType.party ? item.partySurcharge : 0)).toStringAsFixed(2)}',
-                                    style: const TextStyle(
-                                      color: _green,
+                                    style: TextStyle(
+                                      color: PosPalette.of(context).accent,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -695,7 +796,7 @@ class PosWorkspace extends StatelessWidget {
                                           ? Colors.redAccent
                                           : item.isLowStock
                                           ? Colors.orangeAccent
-                                          : const Color(0xFF99A69B),
+                                          : PosPalette.of(context).muted,
                                     ),
                                   ),
                                 ],
@@ -703,6 +804,7 @@ class PosWorkspace extends StatelessWidget {
                             ),
                           ),
                         ),
+                        active: count > 0,
                       );
                     },
                   ),
@@ -716,13 +818,17 @@ class PosWorkspace extends StatelessWidget {
     builder: (context) => HeightSafePanel(
       minHeight: 480 + (MediaQuery.textScalerOf(context).scale(160) - 160),
       child: _surface(
+        context,
         Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
               child: Row(
                 children: [
-                  const Icon(Icons.receipt_long, color: _green),
+                  Icon(
+                    Icons.receipt_long,
+                    color: PosPalette.of(context).accent,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -864,7 +970,7 @@ class PosWorkspace extends StatelessWidget {
                               decoration: BoxDecoration(
                                 border: Border(
                                   bottom: BorderSide(
-                                    color: Colors.white.withValues(alpha: .07),
+                                    color: PosPalette.of(context).border,
                                   ),
                                 ),
                               ),
@@ -906,9 +1012,11 @@ class PosWorkspace extends StatelessWidget {
                                                     maxLines: 2,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontSize: 11,
-                                                      color: Color(0xFF26C778),
+                                                      color: PosPalette.of(
+                                                        context,
+                                                      ).accent,
                                                     ),
                                                   ),
                                                 ),
@@ -1052,15 +1160,15 @@ class PosWorkspace extends StatelessWidget {
             ),
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: Color(0xFF28332B),
-                borderRadius: BorderRadius.vertical(
+              decoration: BoxDecoration(
+                color: PosPalette.of(context).bar,
+                borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(14),
                 ),
               ),
               child: Column(
                 children: [
-                  _amount('Subtotal', _money(cart.totalCents)),
+                  _amount(context, 'Subtotal', _money(cart.totalCents)),
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -1084,6 +1192,7 @@ class PosWorkspace extends StatelessWidget {
                   ),
                   const Divider(),
                   _amount(
+                    context,
                     'Grand total',
                     _money(cart.payableCents),
                     large: true,
@@ -1103,7 +1212,9 @@ class PosWorkspace extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: _green.withValues(alpha: .10),
+                        color: PosPalette.of(
+                          context,
+                        ).accent.withValues(alpha: .10),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Column(
@@ -1115,9 +1226,9 @@ class PosWorkspace extends StatelessWidget {
                                 : editingIssued
                                 ? 'Correcting bill #$issuedNumber'
                                 : 'Bill #$issuedNumber issued',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: _green,
+                              color: PosPalette.of(context).accent,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -1145,6 +1256,7 @@ class PosWorkspace extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _billAction(
+                            context,
                             label: 'Print bill',
                             icon: Icons.receipt_long_outlined,
                             onPressed: busy ? null : onPrintIssuedBill,
@@ -1154,6 +1266,7 @@ class PosWorkspace extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _billAction(
+                            context,
                             label: 'Print KOT',
                             icon: Icons.soup_kitchen_outlined,
                             onPressed: busy ? null : onPrintIssuedKot,
@@ -1163,6 +1276,7 @@ class PosWorkspace extends StatelessWidget {
                     ),
                   ] else if (editingIssued)
                     _billAction(
+                      context,
                       label: busy
                           ? 'Saving corrected bill…'
                           : 'Save corrected bill',
@@ -1177,6 +1291,7 @@ class PosWorkspace extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _billAction(
+                            context,
                             label: editingUnpaid
                                 ? 'Save changes'
                                 : 'Place order (pay later)',
@@ -1190,6 +1305,7 @@ class PosWorkspace extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _billAction(
+                            context,
                             label: editingUnpaid
                                 ? 'Save & print updated bill'
                                 : 'Save & print unpaid bill',
@@ -1208,6 +1324,7 @@ class PosWorkspace extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _billAction(
+                            context,
                             label: editingUnpaid
                                 ? 'Save changes'
                                 : 'Place order (pay later)',
@@ -1221,6 +1338,7 @@ class PosWorkspace extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _billAction(
+                            context,
                             label: editingUnpaid
                                 ? 'Save & print updated bill'
                                 : busy
@@ -1248,7 +1366,8 @@ class PosWorkspace extends StatelessWidget {
     ),
   );
 
-  Widget _billAction({
+  Widget _billAction(
+    BuildContext context, {
     required String label,
     required IconData icon,
     required VoidCallback? onPressed,
@@ -1259,8 +1378,8 @@ class PosWorkspace extends StatelessWidget {
     child: filled
         ? FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: _green,
-              foregroundColor: const Color(0xFF102418),
+              backgroundColor: PosPalette.of(context).accent,
+              foregroundColor: PosPalette.of(context).onAccent,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
@@ -1271,8 +1390,8 @@ class PosWorkspace extends StatelessWidget {
           )
         : OutlinedButton(
             style: OutlinedButton.styleFrom(
-              foregroundColor: _green,
-              side: const BorderSide(color: _green),
+              foregroundColor: PosPalette.of(context).accent,
+              side: BorderSide(color: PosPalette.of(context).accent),
               padding: const EdgeInsets.symmetric(horizontal: 6),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
@@ -1301,7 +1420,12 @@ class PosWorkspace extends StatelessWidget {
     ],
   );
 
-  Widget _amount(String label, String amount, {bool large = false}) => Row(
+  Widget _amount(
+    BuildContext context,
+    String label,
+    String amount, {
+    bool large = false,
+  }) => Row(
     children: [
       Expanded(
         child: Text(
@@ -1316,12 +1440,22 @@ class PosWorkspace extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerRight,
-          child: Text(
-            amount,
-            style: TextStyle(
-              color: large ? _green : null,
-              fontSize: large ? 23 : 13,
-              fontWeight: FontWeight.w700,
+          child: AnimatedSwitcher(
+            duration: Duration(
+              milliseconds:
+                  MediaQuery.maybeOf(context)?.disableAnimations == true
+                  ? 1
+                  : 180,
+            ),
+            switchInCurve: Curves.easeOutCubic,
+            child: Text(
+              amount,
+              key: ValueKey(amount),
+              style: TextStyle(
+                color: large ? PosPalette.of(context).accent : null,
+                fontSize: large ? 23 : 13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
