@@ -54,6 +54,24 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
         rows.addAll(page.map((value) => Map<String, dynamic>.from(value)));
         if (page.length < 500) break;
       }
+      final cashierIds = rows
+          .map((row) => row['opened_by']?.toString())
+          .whereType<String>()
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList(growable: false);
+      Map<String, String> cashierNames = const {};
+      if (cashierIds.isNotEmpty) {
+        try {
+          final names = await client.rpc(
+            'get_cashier_shift_names',
+            params: {'p_user_ids': cashierIds},
+          );
+          if (names is List) cashierNames = cashierNamesFromRows(names);
+        } catch (_) {
+          // Existing reports still show recorded IDs before the name RPC is applied.
+        }
+      }
       final shifts = <ShiftReportRow>[];
       for (final raw in rows) {
         final row = Map<String, dynamic>.from(raw);
@@ -69,7 +87,13 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
         } catch (_) {
           // Close snapshots still render if the breakdown RPC is unavailable.
         }
-        shifts.add(ShiftReportRow(row, breakdown));
+        shifts.add(
+          ShiftReportRow(
+            row,
+            breakdown,
+            cashierNames[row['opened_by']?.toString()],
+          ),
+        );
       }
       if (!mounted || request != _request) return;
       setState(() {
@@ -103,7 +127,7 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
   }
 
   static const _columns = [
-    'Cashier ID',
+    'Cashier',
     'Status',
     'Opened',
     'Closed',
@@ -180,8 +204,8 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
       'closed with an actual count; open and auto-closed uncounted shifts are excluded. '
       'A negative expected balance means recorded cash out exceeds available cash. '
       'Cash refunds/drops must be recorded as drawer paid out to appear here. '
-      'Cashier ID shows the first 8 characters of the recorded auth ID; '
-      'Unassigned means no identity was saved.';
+      'Cashier shows the recorded auth display name when available, otherwise '
+      'an abbreviated ID. Unassigned means no identity was saved.';
   List<(String, String)> _kpis(ShiftReportSummary summary) => [
     (
       'Total shifts',

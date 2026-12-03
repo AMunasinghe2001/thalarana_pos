@@ -10,6 +10,10 @@ import 'report_widgets.dart';
 typedef InventoryValuationTotals = ({
   int quantity,
   int costCents,
+  int knownCostCents,
+  int estimatedCostCents,
+  int knownQuantity,
+  int estimatedQuantity,
   int retailCents,
   int costUnknownQuantity,
   int? expectedProfitCents,
@@ -20,12 +24,20 @@ InventoryValuationTotals inventoryValuationTotals(
 ) {
   var quantity = 0;
   var costCents = 0;
+  var knownCostCents = 0;
+  var estimatedCostCents = 0;
+  var knownQuantity = 0;
+  var estimatedQuantity = 0;
   var retailCents = 0;
   var costUnknownQuantity = 0;
   var expectedProfitCents = 0;
   for (final line in lines) {
     quantity += line.stockQuantity;
     costCents += (line.costValue * 100).round();
+    knownCostCents += (line.knownCostValue * 100).round();
+    estimatedCostCents += (line.estimatedCostValue * 100).round();
+    knownQuantity += line.costKnownQuantity;
+    estimatedQuantity += line.costEstimatedQuantity;
     retailCents += (line.retailValue * 100).round();
     costUnknownQuantity += line.costUnknownQuantity;
     if (line.expectedProfitOnStock != null) {
@@ -35,6 +47,10 @@ InventoryValuationTotals inventoryValuationTotals(
   return (
     quantity: quantity,
     costCents: costCents,
+    knownCostCents: knownCostCents,
+    estimatedCostCents: estimatedCostCents,
+    knownQuantity: knownQuantity,
+    estimatedQuantity: estimatedQuantity,
     retailCents: retailCents,
     costUnknownQuantity: costUnknownQuantity,
     expectedProfitCents: costUnknownQuantity == 0 ? expectedProfitCents : null,
@@ -47,6 +63,31 @@ String inventoryStockStatus(int quantity, int lowStockThreshold) {
   return 'In stock';
 }
 
+String inventoryCostStatus(StockValuationLine line) {
+  if (line.stockQuantity == 0) return 'No stock';
+  if (!line.costSourceBreakdownAvailable) {
+    if (line.costEstimatedQuantity == 0) return 'Unknown';
+    return line.costUnknownQuantity == 0
+        ? 'Estimated (source unverified)'
+        : 'Estimated ${line.costEstimatedQuantity} / Missing ${line.costUnknownQuantity}';
+  }
+  if (line.costUnknownQuantity == line.stockQuantity) return 'Unknown';
+  if (line.costKnownQuantity == line.stockQuantity) return 'Known (linked GRN)';
+  if (line.costHistoryQuantity == line.stockQuantity) {
+    return 'Estimated (latest purchase)';
+  }
+  if (line.costDefaultQuantity == line.stockQuantity) {
+    return 'Estimated (default cost)';
+  }
+  return [
+    if (line.costKnownQuantity > 0) 'Known ${line.costKnownQuantity}',
+    if (line.costHistoryQuantity > 0) 'Est. latest ${line.costHistoryQuantity}',
+    if (line.costDefaultQuantity > 0)
+      'Est. default ${line.costDefaultQuantity}',
+    if (line.costUnknownQuantity > 0) 'Missing ${line.costUnknownQuantity}',
+  ].join(' / ');
+}
+
 List<List<String>> inventoryValuationTableRows(
   Iterable<StockValuationLine> lines,
   int lowStockThreshold,
@@ -57,20 +98,23 @@ List<List<String>> inventoryValuationTableRows(
       '${line.stockQuantity}',
       line.effectiveUnitCost == null
           ? 'N/A'
-          : 'Rs. ${line.effectiveUnitCost!.toStringAsFixed(2)}',
+          : '${line.costEstimatedQuantity > 0 ? 'Est. ' : ''}Rs. ${line.effectiveUnitCost!.toStringAsFixed(2)}',
       line.unitProfit == null
           ? 'N/A'
-          : 'Rs. ${line.unitProfit!.toStringAsFixed(2)}',
+          : '${line.costEstimatedQuantity > 0 ? 'Est. ' : ''}Rs. ${line.unitProfit!.toStringAsFixed(2)}',
       line.costUnknownQuantity == 0
-          ? money((line.costValue * 100).round())
-          : line.costKnownQuantity == 0
+          ? line.costEstimatedQuantity > 0
+                ? '${money((line.costValue * 100).round())} incl. est.'
+                : money((line.costValue * 100).round())
+          : line.costKnownQuantity + line.costEstimatedQuantity == 0
           ? 'Cost missing'
-          : '${money((line.costValue * 100).round())} known',
+          : '${money((line.costValue * 100).round())} resolved',
       money((line.retailValue * 100).round()),
       line.expectedProfitOnStock == null
           ? 'N/A'
           : money((line.expectedProfitOnStock! * 100).round()),
       inventoryStockStatus(line.stockQuantity, lowStockThreshold),
+      inventoryCostStatus(line),
     ],
 ];
 
@@ -100,6 +144,17 @@ class InventoryReportPage extends StatefulWidget {
 }
 
 class InventoryReportPageState extends State<InventoryReportPage> {
+  static const _columns = [
+    'Item',
+    'Stock Qty',
+    'Unit Cost',
+    'Unit Profit',
+    'Cost Value',
+    'Retail Value',
+    'Stock Profit',
+    'Stock Status',
+    'Cost Status',
+  ];
   late bool _lowStockOnly = widget.initialLowStockOnly;
 
   @override
@@ -111,7 +166,6 @@ class InventoryReportPageState extends State<InventoryReportPage> {
   }
 
   bool _loading = true;
-  final bool _pdfPreview = true;
   String? _error;
   int _lowStockThreshold = 5;
   List<StockValuationLine> _rows = const [];
@@ -182,14 +236,39 @@ class InventoryReportPageState extends State<InventoryReportPage> {
         ? 'N/A'
         : money(_totals.expectedProfitCents!),
     '',
+    '',
   ];
 
   String get _subtitle =>
       '${_lowStockOnly ? 'Low / sold out tracked stock' : 'Current tracked stock'} snapshot as of ${BusinessDate.iso(_snapshotDate)}';
 
-  String? get _costNote => _totals.costUnknownQuantity == 0
-      ? null
-      : '${_totals.costUnknownQuantity} stock unit(s) have no known cost. Cost value includes known units only; potential profit is unavailable.';
+  String get _costNote =>
+      'Known = exact cost from a linked GRN batch. Estimated = latest valid purchase cost '
+      'for unlinked stock, then item default cost. Legacy valuation without source '
+      'breakdown is conservatively shown as estimated. Cost value totals known + '
+      'estimated units only; ${_totals.costUnknownQuantity} unit(s) have unknown cost. '
+      'Potential stock profit is unavailable when any cost is unknown.';
+
+  List<(String, String)> get _kpis => [
+    ('Tracked Items', '${_visibleRows.length}'),
+    (
+      'Low / Sold Out',
+      '${_visibleRows.where((r) => r.stockQuantity <= _lowStockThreshold).length}',
+    ),
+    ('Known GRN Cost', money(_totals.knownCostCents)),
+    ('Estimated Cost', money(_totals.estimatedCostCents)),
+    ('Cost Pending Units', '${_totals.costUnknownQuantity}'),
+    ('Total Cost Value', money(_totals.costCents)),
+    ('Total Retail Value', money(_totals.retailCents)),
+    (
+      _totals.estimatedQuantity > 0
+          ? 'Estimated Stock Profit'
+          : 'Potential Stock Profit',
+      _totals.expectedProfitCents == null
+          ? 'N/A'
+          : money(_totals.expectedProfitCents!),
+    ),
+  ];
 
   ReportExtraTable get _nonTrackedTable => ReportExtraTable(
     title: 'Non-tracked goods · estimated unit margins',
@@ -220,37 +299,12 @@ class InventoryReportPageState extends State<InventoryReportPage> {
   );
 
   Future<void> _exportPdf() async {
-    final totals = _totals;
-    final lowCount = _visibleRows
-        .where((r) => r.stockQuantity <= _lowStockThreshold)
-        .length;
     final path = await exportReportPdf(
       filePrefix: 'inventory_valuation_report',
       title: 'Inventory & Stock Valuation Report',
       subtitle: _subtitle,
-      kpis: [
-        ('Tracked Items', '${_visibleRows.length}'),
-        ('Low / Sold Out', '$lowCount'),
-        ('Cost Pending Units', '${totals.costUnknownQuantity}'),
-        ('Known Cost Value', money(totals.costCents)),
-        ('Total Retail Value', money(totals.retailCents)),
-        (
-          'Potential Stock Profit',
-          totals.expectedProfitCents == null
-              ? 'N/A'
-              : money(totals.expectedProfitCents!),
-        ),
-      ],
-      tableHeaders: const [
-        'Item',
-        'Stock Qty',
-        'Unit Cost',
-        'Unit Profit',
-        'Cost Value',
-        'Retail Value',
-        'Stock Profit',
-        'Status',
-      ],
+      kpis: _kpis,
+      tableHeaders: _columns,
       tableRows: _tableRows,
       totalRow: _totalRow,
       tableNote: _costNote,
@@ -268,11 +322,6 @@ class InventoryReportPageState extends State<InventoryReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final totals = _totals;
-    final lowCount = _visibleRows
-        .where((r) => r.stockQuantity <= _lowStockThreshold)
-        .length;
-
     final chartItems = inventoryStockValueChartItems(_visibleRows);
 
     return SingleChildScrollView(
@@ -320,94 +369,19 @@ class InventoryReportPageState extends State<InventoryReportPage> {
             )
           else if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
-          else if (_pdfPreview)
+          else
             ReportPaperPreview(
               reportTitle: 'Inventory & Stock Valuation Report',
               subtitle: _subtitle,
-              kpis: [
-                ('Tracked Items', '${_visibleRows.length}'),
-                ('Low / Sold Out', '$lowCount'),
-                ('Cost Pending Units', '${totals.costUnknownQuantity}'),
-                ('Known Cost Value', money(totals.costCents)),
-                ('Total Retail Value', money(totals.retailCents)),
-                (
-                  'Potential Stock Profit',
-                  totals.expectedProfitCents == null
-                      ? 'N/A'
-                      : money(totals.expectedProfitCents!),
-                ),
-              ],
-              columns: const [
-                'Item',
-                'Stock Qty',
-                'Unit Cost',
-                'Unit Profit',
-                'Cost Value',
-                'Retail Value',
-                'Stock Profit',
-                'Status',
-              ],
+              kpis: _kpis,
+              columns: _columns,
               rows: _tableRows,
               totalRow: _totalRow,
               tableNote: _costNote,
               extraTables: _lowStockOnly ? const [] : [_nonTrackedTable],
               chartTitle: 'Top Stock Value Items (Retail)',
               chartItems: chartItems,
-            )
-          else ...[
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                ReportKpiCard(
-                  label: 'Tracked Items',
-                  value: '${_visibleRows.length}',
-                  icon: Icons.inventory_2_outlined,
-                ),
-                ReportKpiCard(
-                  label: 'Low / Sold Out (≤ $_lowStockThreshold)',
-                  value: '$lowCount',
-                  icon: Icons.warning_amber_rounded,
-                  color: lowCount > 0
-                      ? Colors.orangeAccent
-                      : Colors.lightBlueAccent,
-                ),
-                ReportKpiCard(
-                  label: 'Total Cost Value',
-                  value: money(totals.costCents),
-                  icon: Icons.attach_money,
-                  color: Colors.lightBlueAccent,
-                ),
-                ReportKpiCard(
-                  label: 'Total Retail Value',
-                  value: money(totals.retailCents),
-                  icon: Icons.storefront_outlined,
-                ),
-              ],
             ),
-            const SizedBox(height: 18),
-            ReportBarChartCard(
-              title: 'Top Stock Value Items (Retail)',
-              subtitle:
-                  'Highest retail stock valuation items currently in inventory',
-              items: chartItems,
-            ),
-            const SizedBox(height: 18),
-            ReportTableCard(
-              title: 'Stock Valuation Table',
-              columns: const [
-                'Item',
-                'Stock Qty',
-                'Unit Cost',
-                'Unit Profit',
-                'Cost Value',
-                'Retail Value',
-                'Stock Profit',
-                'Status',
-              ],
-              rows: [..._tableRows, _totalRow],
-            ),
-          ],
         ],
       ),
     );

@@ -391,8 +391,14 @@ class StockValuationLine {
     required this.categoryName,
     required this.stockQuantity,
     required this.costKnownQuantity,
+    this.costEstimatedQuantity = 0,
+    this.costHistoryQuantity = 0,
+    this.costDefaultQuantity = 0,
+    this.costSourceBreakdownAvailable = false,
     required this.costUnknownQuantity,
     required this.costValue,
+    this.knownCostValue = 0,
+    this.estimatedCostValue = 0,
     required this.retailValue,
     this.effectiveUnitCost,
     this.unitProfit,
@@ -401,8 +407,10 @@ class StockValuationLine {
 
   final String? itemId;
   final String itemName, categoryName;
-  final int stockQuantity, costKnownQuantity, costUnknownQuantity;
-  final double costValue, retailValue;
+  final int stockQuantity, costKnownQuantity, costEstimatedQuantity;
+  final int costHistoryQuantity, costDefaultQuantity, costUnknownQuantity;
+  final bool costSourceBreakdownAvailable;
+  final double costValue, knownCostValue, estimatedCostValue, retailValue;
   final double? effectiveUnitCost, unitProfit, expectedProfitOnStock;
 
   factory StockValuationLine.fromJson(Map<String, dynamic> json) {
@@ -410,6 +418,8 @@ class StockValuationLine {
     final unknown = (json['cost_unknown_quantity'] as num).toInt();
     final cost = (json['cost_value'] as num).toDouble();
     final retail = (json['retail_value'] as num).toDouble();
+    final hasBreakdown = json.containsKey('cost_estimated_quantity');
+    final legacyResolved = (json['cost_known_quantity'] as num).toInt();
     final unitCost =
         (json['effective_unit_cost'] as num?)?.toDouble() ??
         (quantity > 0 && unknown == 0 ? cost / quantity : null);
@@ -418,9 +428,23 @@ class StockValuationLine {
       itemName: json['item_name'] as String,
       categoryName: json['category_name'] as String? ?? 'Uncategorised',
       stockQuantity: quantity,
-      costKnownQuantity: (json['cost_known_quantity'] as num).toInt(),
+      costKnownQuantity: hasBreakdown ? legacyResolved : 0,
+      costEstimatedQuantity: hasBreakdown
+          ? (json['cost_estimated_quantity'] as num).toInt()
+          : legacyResolved,
+      costHistoryQuantity:
+          (json['cost_history_quantity'] as num?)?.toInt() ?? 0,
+      costDefaultQuantity:
+          (json['cost_default_quantity'] as num?)?.toInt() ?? 0,
+      costSourceBreakdownAvailable: hasBreakdown,
       costUnknownQuantity: unknown,
       costValue: cost,
+      knownCostValue: hasBreakdown
+          ? (json['known_cost_value'] as num).toDouble()
+          : 0,
+      estimatedCostValue: hasBreakdown
+          ? (json['estimated_cost_value'] as num).toDouble()
+          : cost,
       retailValue: retail,
       effectiveUnitCost: unitCost,
       unitProfit:

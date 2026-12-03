@@ -16,6 +16,7 @@ class SignInPage extends StatefulWidget {
 class _SignInPageState extends State<SignInPage> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
+  final _displayName = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
   bool _creatingAccount = false;
@@ -25,6 +26,7 @@ class _SignInPageState extends State<SignInPage> {
   @override
   void dispose() {
     _email.dispose();
+    _displayName.dispose();
     _password.dispose();
     _confirmPassword.dispose();
     super.dispose();
@@ -46,6 +48,9 @@ class _SignInPageState extends State<SignInPage> {
         final result = await Supabase.instance.client.auth.signUp(
           email: _email.text.trim(),
           password: _password.text,
+          data: _displayName.text.trim().isEmpty
+              ? null
+              : {'display_name': _displayName.text.trim()},
         );
         if (!mounted) return;
         // Confirmation-disabled projects may immediately create a session.
@@ -329,6 +334,22 @@ class _SignInPageState extends State<SignInPage> {
                 style: const TextStyle(color: Color(0xFF8B928C), fontSize: 14),
               ),
               const SizedBox(height: 30),
+              if (_creatingAccount) ...[
+                _label('Staff name (optional)'),
+                TextFormField(
+                  controller: _displayName,
+                  enabled: !_busy,
+                  textInputAction: TextInputAction.next,
+                  decoration: _decoration(
+                    'Name shown on cashier reports',
+                    Icons.person_outline_rounded,
+                  ),
+                  validator: (value) => (value?.trim().length ?? 0) > 80
+                      ? 'Use 80 characters or fewer'
+                      : null,
+                ),
+                const SizedBox(height: 20),
+              ],
               _label('Email address'),
               TextFormField(
                 controller: _email,

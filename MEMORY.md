@@ -379,3 +379,22 @@ Read this file before project work and update it after each task that changes th
   previously failing SQL ran inside a transaction, so its inserts rolled back.
   `git diff --check` passed; no local PostgreSQL/psql or remote SQL execution
   was available to validate the script against the live schema.
+- Cashier Shifts report now resolves `opened_by` IDs in one
+  `get_cashier_shift_names` RPC from Auth user display metadata, then uses
+  the same resolved label in preview and PDF. Names take priority; absent
+  names show an abbreviated `ID:` label and absent IDs show Unassigned.
+  New signups can provide an optional staff name. Apply
+  `supabase/cashier_shift_names.sql` after cashier_shifts.sql; it was not
+  applied remotely. Existing users without name metadata still show IDs,
+  and anonymous/demo shifts with NULL opened_by remain Unassigned.
+- Current stock valuation now separates exact linked-GRN cost, estimated
+  latest-purchase/default-cost fallback, and unknown units. Apply
+  `supabase/stock_valuation_cost_status.sql` after
+  costing_profit_architecture.sql; it was not applied remotely. The updated
+  RPC returns source-specific quantity/value fields. Before that migration,
+  the Flutter report conservatively labels all old resolved cost as
+  estimated/source unverified. Preview and PDF share status columns, cost
+  notes and KPIs. Unknown costs exclude potential stock profit; sale-time
+  cost snapshots are unchanged and have no separate source-status snapshot.
+  `flutter analyze --no-pub` passed and 14 focused tests passed. SQL runtime
+  validation remains outstanding because no local PostgreSQL was available.

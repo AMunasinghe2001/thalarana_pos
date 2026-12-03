@@ -40,7 +40,31 @@ void main() {
     expect(auto.expected, -3950000);
     expect(counted.status, 'Closed · counted');
     expect(counted.variance, 2000);
-    expect(counted.cashier, '12345678');
+    expect(counted.cashier, 'ID: 12345678');
+  });
+
+  test('cashier display name wins; missing name uses the recorded ID', () {
+    final names = cashierNamesFromRows([
+      {'user_id': 'staff-1', 'display_name': '  Nimal Perera  '},
+      {'user_id': 'staff-2', 'display_name': '   '},
+    ]);
+    expect(names, {'staff-1': 'Nimal Perera'});
+    final named = ShiftReportRow(
+      {'opened_at': '2026-12-02T10:00:00+05:30', 'opened_by': 'staff-1'},
+      null,
+      names['staff-1'],
+    );
+    expect(named.cashier, 'Nimal Perera');
+    final unnamed = ShiftReportRow(
+      {'opened_at': '2026-12-02T10:00:00+05:30', 'opened_by': 'staff-2'},
+      null,
+      names['staff-2'],
+    );
+    expect(unnamed.cashier, 'ID: staff-2');
+    expect(
+      ShiftReportRow({'opened_at': '2026-12-02T10:00:00+05:30'}).cashier,
+      'Unassigned',
+    );
   });
 
   test('negative expected cash is explained by reconciled components', () {

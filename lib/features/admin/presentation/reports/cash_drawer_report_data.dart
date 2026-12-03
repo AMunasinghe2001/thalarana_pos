@@ -2,11 +2,20 @@ import '../../../accounts/data/business_report.dart';
 
 int shiftCents(Object? value) => (value as num?)?.toInt() ?? 0;
 
+Map<String, String> cashierNamesFromRows(Iterable<dynamic> rows) => {
+  for (final raw in rows)
+    if (raw is Map &&
+        raw['user_id'] != null &&
+        (raw['display_name'] as String?)?.trim().isNotEmpty == true)
+      raw['user_id'].toString(): (raw['display_name'] as String).trim(),
+};
+
 class ShiftReportRow {
-  const ShiftReportRow(this.data, [this.breakdown]);
+  const ShiftReportRow(this.data, [this.breakdown, this.cashierName]);
 
   final Map<String, dynamic> data;
   final Map<String, dynamic>? breakdown;
+  final String? cashierName;
 
   DateTime get openedAt => DateTime.parse(data['opened_at'] as String);
   DateTime? get closedAt => DateTime.tryParse('${data['closed_at'] ?? ''}');
@@ -20,12 +29,14 @@ class ShiftReportRow {
       ? 'Closed · counted'
       : 'Closed · uncounted';
   String get cashier {
+    final name = cashierName?.trim();
+    if (name != null && name.isNotEmpty) return name;
     final id = (data['opened_by'] ?? '').toString();
     return id.isEmpty
         ? 'Unassigned'
         : id.length <= 8
-        ? id
-        : id.substring(0, 8);
+        ? 'ID: $id'
+        : 'ID: ${id.substring(0, 8)}';
   }
 
   int get opening => shiftCents(data['opening_cash_cents']);
