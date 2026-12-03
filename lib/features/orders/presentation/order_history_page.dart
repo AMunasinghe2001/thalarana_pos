@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/business_report.dart';
 import '../data/order_history_repository.dart';
+import '../../pos/data/repositories/unpaid_bill_repository.dart';
 import 'order_detail_dialog.dart';
 import 'order_change_history.dart';
 import 'order_history_cubit.dart';
@@ -126,6 +127,9 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     BusinessDate.today(),
   );
   String _type = 'all';
+  bool _unpaidOnly = false;
+  bool _allUnpaidDates = false;
+  Future<UnpaidBillsSummary>? _unpaidSummaryFuture;
   ReportPeriod _period = ReportPeriod.day;
   DateTime _anchor = BusinessDate.today();
   @override
@@ -151,24 +155,45 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
 
   void _apply() {
     _debounce?.cancel();
+    if (_unpaidOnly) {
+      _unpaidSummaryFuture = _repository.unpaidSummary();
+    }
     _cubit.load(
       HistoryFilter(
         range: _range,
         search: _search.text,
         type: _type == 'all' ? null : _type,
+        unpaidOnly: _unpaidOnly,
+        allUnpaidDates: _allUnpaidDates,
       ),
     );
+  }
+
+  void showUnpaidOnly() {
+    if (!mounted) return;
+    setState(() {
+      _unpaidOnly = true;
+      _allUnpaidDates = true;
+      _type = 'all';
+      _search.clear();
+    });
+    _apply();
   }
 
   /// Allows the shared admin app bar to refresh this section without a second
   /// Scaffold/app bar. Repeated refresh taps do not stack identical requests.
   void refresh() {
     if (mounted && !_cubit.state.loading) {
+      if (_unpaidOnly) {
+        setState(() => _unpaidSummaryFuture = _repository.unpaidSummary());
+      }
       _cubit.load(
         HistoryFilter(
           range: _range,
           search: _search.text,
           type: _type == 'all' ? null : _type,
+          unpaidOnly: _unpaidOnly,
+          allUnpaidDates: _allUnpaidDates,
         ),
         true,
       );
@@ -201,6 +226,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     setState(() {
       _period = ReportPeriod.custom;
       _range = ReportRange(picked.start, picked.end);
+      _allUnpaidDates = false;
     });
     _apply();
   }
@@ -210,6 +236,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
       _period = period;
       _anchor = BusinessDate.today();
       _range = ReportRange.forPeriod(period, _anchor);
+      _allUnpaidDates = false;
     });
     _apply();
   }
@@ -234,6 +261,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     setState(() {
       _anchor = next;
       _range = range;
+      _allUnpaidDates = false;
     });
     _apply();
   }
@@ -256,6 +284,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     setState(() {
       _anchor = BusinessDate.date(date);
       _range = ReportRange.forPeriod(_period, _anchor);
+      _allUnpaidDates = false;
     });
     _apply();
   }
@@ -325,6 +354,26 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                         spacing: 8,
                         runSpacing: 6,
                         children: [
+                          FilterChip(
+                            label: const Text('Unpaid only'),
+                            selected: _unpaidOnly,
+                            onSelected: (selected) {
+                              setState(() {
+                                _unpaidOnly = selected;
+                                _allUnpaidDates = selected;
+                              });
+                              _apply();
+                            },
+                          ),
+                          if (_unpaidOnly)
+                            ChoiceChip(
+                              label: const Text('All dates'),
+                              selected: _allUnpaidDates,
+                              onSelected: (_) {
+                                setState(() => _allUnpaidDates = true);
+                                _apply();
+                              },
+                            ),
                           for (final period in ReportPeriod.values.where(
                             (p) => p != ReportPeriod.custom,
                           ))
@@ -335,7 +384,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                 ReportPeriod.month => 'This month',
                                 _ => 'This year',
                               }),
-                              selected: _period == period,
+                              selected: !_allUnpaidDates && _period == period,
                               onSelected: (_) => _preset(period),
                             ),
                         ],
@@ -346,7 +395,8 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          if (_period != ReportPeriod.custom)
+                          if (!_allUnpaidDates &&
+                              _period != ReportPeriod.custom)
                             IconButton(
                               tooltip: 'Previous period',
                               onPressed: _range.start.year > 1999
@@ -355,13 +405,16 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                               icon: const Icon(Icons.chevron_left),
                             ),
                           Text(
-                            '${BusinessDate.iso(_range.start)} → ${BusinessDate.iso(_range.end)}',
+                            _allUnpaidDates
+                                ? 'All unpaid bill dates'
+                                : '${BusinessDate.iso(_range.start)} → ${BusinessDate.iso(_range.end)}',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (_period != ReportPeriod.custom)
+                          if (!_allUnpaidDates &&
+                              _period != ReportPeriod.custom)
                             IconButton(
                               tooltip: 'Next period',
                               onPressed:
@@ -381,6 +434,50 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                           ),
                         ],
                       ),
+                      if (_unpaidOnly && _unpaidSummaryFuture != null) ...[
+                        const SizedBox(height: 12),
+                        FutureBuilder<UnpaidBillsSummary>(
+                          future: _unpaidSummaryFuture,
+                          builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return const Text(
+                                'Unpaid summary unavailable. Refresh to retry.',
+                                style: TextStyle(color: Colors.orangeAccent),
+                              );
+                            }
+                            if (!snapshot.hasData) {
+                              return const LinearProgressIndicator(
+                                minHeight: 2,
+                              );
+                            }
+                            final summary = snapshot.data!;
+                            return Card(
+                              color: AppTheme.posPanel,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Wrap(
+                                  spacing: 24,
+                                  runSpacing: 8,
+                                  children: [
+                                    Text('${summary.count} unpaid bills (all dates)'),
+                                    Text(
+                                      'Outstanding (all dates) ${money(summary.totalCents)}',
+                                    ),
+                                    Text(
+                                      summary.oldestDate == null
+                                          ? 'Oldest: none'
+                                          : 'Oldest: ${BusinessDate.iso(summary.oldestDate!)} · ${summary.oldestAgeDays} days',
+                                    ),
+                                    Text(
+                                      '${summary.over30DaysCount} older than 30 days',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       LayoutBuilder(
                         builder: (_, box) {

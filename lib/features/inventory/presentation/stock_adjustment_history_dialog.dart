@@ -189,7 +189,7 @@ class _StockAdjustmentHistoryDialogState
                 ),
                 const SizedBox(height: 5),
                 const Text(
-                  'All damaged, expired, lost and other manually removed stock in one place.',
+                  'Damaged, expired, lost and other removals. For date filters, reason totals, estimated cost and PDF export, open Reports > Stock Wastage.',
                   style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
                 ),
                 const SizedBox(height: 16),

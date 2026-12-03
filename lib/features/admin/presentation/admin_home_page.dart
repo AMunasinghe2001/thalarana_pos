@@ -12,9 +12,13 @@ import '../../accounts/presentation/finance_categories_page.dart';
 import '../../inventory/presentation/inventory_page.dart';
 import '../../inventory/data/inventory_repository.dart';
 import '../../pos/data/repositories/menu_repository.dart';
+import '../../pos/data/repositories/pending_fulfillment_store.dart';
+import '../../pos/data/repositories/unpaid_bill_repository.dart';
+import '../../pos/presentation/widgets/pending_orders_dialog.dart';
 import '../../orders/presentation/order_history_page.dart';
 import '../../orders/data/order_history_repository.dart';
 import 'admin_dashboard.dart';
+import 'expiry_alerts_dialog.dart';
 import 'audit_log_page.dart';
 import 'daily_report_panel.dart';
 import '../../suppliers/data/supplier_repository.dart';
@@ -78,6 +82,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _receiptDesign = false, _receiptDesignOpened = false;
   bool _reports = false, _reportsOpened = false;
   String? _reportsSection;
+  bool _reportLowStockOnly = false;
   bool _profile = false, _profileOpened = false;
   bool _auditStockOnly = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
@@ -276,6 +281,101 @@ class _AdminHomePageState extends State<AdminHomePage> {
     }
   }
 
+  void _openDashboardReport(String section, {bool lowStockOnly = false}) {
+    setState(() {
+      _dailyReport = false;
+      _finance = false;
+      _financeCategories = false;
+      _history = false;
+      _inventory = false;
+      _suppliers = false;
+      _audit = false;
+      _cashDrawer = false;
+      _receiptDesign = false;
+      _profile = false;
+      _reports = true;
+      _reportsOpened = true;
+      _reportsSection = section;
+      _reportLowStockOnly = lowStockOnly;
+    });
+    _reportsKey.currentState?.setSection(section);
+  }
+
+  void _openDashboardUnpaidBills() {
+    setState(() {
+      _dailyReport = false;
+      _finance = false;
+      _financeCategories = false;
+      _reports = false;
+      _inventory = false;
+      _suppliers = false;
+      _audit = false;
+      _cashDrawer = false;
+      _receiptDesign = false;
+      _profile = false;
+      _history = true;
+      _historyOpened = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _historyKey.currentState?.showUnpaidOnly();
+    });
+  }
+
+  void _openDashboardCashDrawer() {
+    setState(() {
+      _dailyReport = false;
+      _finance = false;
+      _financeCategories = false;
+      _reports = false;
+      _history = false;
+      _inventory = false;
+      _suppliers = false;
+      _audit = false;
+      _cashDrawer = true;
+      _cashDrawerOpened = true;
+      _receiptDesign = false;
+      _profile = false;
+    });
+  }
+
+  Future<void> _openDashboardPending() async {
+    await showPendingOrdersDialog(
+      context,
+      PendingFulfillmentStore(),
+      unpaidBills: UnpaidBillRepository(Supabase.instance.client),
+      onChanged: _load,
+    );
+  }
+
+  Future<void> _openDashboardVoidsDiscounts() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Voids and discounts today'),
+        content: const Text('Choose what to review.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _showAuditLog();
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _auditKey.currentState?.setSearch('bill_voided');
+              });
+            },
+            child: const Text('Voided bills'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _openDashboardReport('sales');
+            },
+            child: const Text('Sales and discounts'),
+          ),
+        ],
+      ),
+    );
+  }
+
   bool _selected(String label) => _inventory
       ? label == 'Inventory & Menu'
       : _history
@@ -312,6 +412,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
     ('suppliers', 'Supplier Dues', Icons.storefront_outlined),
     ('cash_drawer', 'Cashier Shifts', Icons.point_of_sale_outlined),
     ('grn', 'GRN Stock Report', Icons.receipt_long_outlined),
+    ('wastage', 'Stock Wastage', Icons.delete_sweep_outlined),
   ];
 
   String _reportLabel(String key) => _reportSubItems
@@ -543,6 +644,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _reports = true;
                     _reportsOpened = true;
                     _reportsSection = null;
+                    _reportLowStockOnly = false;
                   });
                   _reportsKey.currentState?.setSection(null);
                   if (wasOpened) _reportsKey.currentState?.refresh();
@@ -564,6 +666,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _reports = true;
                     _reportsOpened = true;
                     _reportsSection = key;
+                    _reportLowStockOnly = false;
                   });
                   _reportsKey.currentState?.setSection(key);
                 } else if (entry.$1 == 'Business Profile & Reports') {
@@ -916,6 +1019,25 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                         supplierId: supplierId,
                                         purchaseDate: purchaseDate,
                                       ),
+                                  onOpenLowStock: () => _openDashboardReport(
+                                    'inventory',
+                                    lowStockOnly: true,
+                                  ),
+                                  onOpenExpiry: (days) =>
+                                      showExpiryAlertsDialog(
+                                        context,
+                                        Supabase.instance.client,
+                                        days: days,
+                                      ),
+                                  onOpenWastage: () =>
+                                      _openDashboardReport('wastage'),
+                                  onOpenValuation: () =>
+                                      _openDashboardReport('inventory'),
+                                  onOpenUnpaidBills: _openDashboardUnpaidBills,
+                                  onOpenCashDrawer: _openDashboardCashDrawer,
+                                  onOpenVoidsDiscounts:
+                                      _openDashboardVoidsDiscounts,
+                                  onOpenPendingHandovers: _openDashboardPending,
                                 ),
                           ],
                         ),
@@ -994,6 +1116,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         ReportsPage(
                           key: _reportsKey,
                           selectedSection: _reportsSection,
+                          inventoryLowStockOnly: _reportLowStockOnly,
                           onSelectSection: (sec) {
                             setState(() => _reportsSection = sec);
                           },

@@ -92,13 +92,24 @@ List<ReportBarItem> inventoryStockValueChartItems(
 }
 
 class InventoryReportPage extends StatefulWidget {
-  const InventoryReportPage({super.key});
+  const InventoryReportPage({super.key, this.initialLowStockOnly = false});
+  final bool initialLowStockOnly;
 
   @override
   State<InventoryReportPage> createState() => InventoryReportPageState();
 }
 
 class InventoryReportPageState extends State<InventoryReportPage> {
+  late bool _lowStockOnly = widget.initialLowStockOnly;
+
+  @override
+  void didUpdateWidget(covariant InventoryReportPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialLowStockOnly != widget.initialLowStockOnly) {
+      setState(() => _lowStockOnly = widget.initialLowStockOnly);
+    }
+  }
+
   bool _loading = true;
   final bool _pdfPreview = true;
   String? _error;
@@ -150,10 +161,15 @@ class InventoryReportPageState extends State<InventoryReportPage> {
     }
   }
 
-  InventoryValuationTotals get _totals => inventoryValuationTotals(_rows);
+  List<StockValuationLine> get _visibleRows => _lowStockOnly
+      ? _rows.where((r) => r.stockQuantity <= _lowStockThreshold).toList()
+      : _rows;
+
+  InventoryValuationTotals get _totals =>
+      inventoryValuationTotals(_visibleRows);
 
   List<List<String>> get _tableRows =>
-      inventoryValuationTableRows(_rows, _lowStockThreshold);
+      inventoryValuationTableRows(_visibleRows, _lowStockThreshold);
 
   List<String> get _totalRow => [
     'Total',
@@ -169,7 +185,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
   ];
 
   String get _subtitle =>
-      'Current tracked stock snapshot as of ${BusinessDate.iso(_snapshotDate)}';
+      '${_lowStockOnly ? 'Low / sold out tracked stock' : 'Current tracked stock'} snapshot as of ${BusinessDate.iso(_snapshotDate)}';
 
   String? get _costNote => _totals.costUnknownQuantity == 0
       ? null
@@ -205,7 +221,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
 
   Future<void> _exportPdf() async {
     final totals = _totals;
-    final lowCount = _rows
+    final lowCount = _visibleRows
         .where((r) => r.stockQuantity <= _lowStockThreshold)
         .length;
     final path = await exportReportPdf(
@@ -213,7 +229,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
       title: 'Inventory & Stock Valuation Report',
       subtitle: _subtitle,
       kpis: [
-        ('Tracked Items', '${_rows.length}'),
+        ('Tracked Items', '${_visibleRows.length}'),
         ('Low / Sold Out', '$lowCount'),
         ('Cost Pending Units', '${totals.costUnknownQuantity}'),
         ('Known Cost Value', money(totals.costCents)),
@@ -238,9 +254,9 @@ class InventoryReportPageState extends State<InventoryReportPage> {
       tableRows: _tableRows,
       totalRow: _totalRow,
       tableNote: _costNote,
-      extraTables: [_nonTrackedTable],
+      extraTables: _lowStockOnly ? const [] : [_nonTrackedTable],
       chartTitle: 'Top Stock Value Items (Retail)',
-      chartItems: inventoryStockValueChartItems(_rows),
+      chartItems: inventoryStockValueChartItems(_visibleRows),
       pageFormat: PdfPageFormat.a4.landscape,
     );
     if (path == null) return;
@@ -253,11 +269,11 @@ class InventoryReportPageState extends State<InventoryReportPage> {
   @override
   Widget build(BuildContext context) {
     final totals = _totals;
-    final lowCount = _rows
+    final lowCount = _visibleRows
         .where((r) => r.stockQuantity <= _lowStockThreshold)
         .length;
 
-    final chartItems = inventoryStockValueChartItems(_rows);
+    final chartItems = inventoryStockValueChartItems(_visibleRows);
 
     return SingleChildScrollView(
       child: Column(
@@ -279,6 +295,22 @@ class InventoryReportPageState extends State<InventoryReportPage> {
             ],
           ),
           const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('All stock'),
+                selected: !_lowStockOnly,
+                onSelected: (_) => setState(() => _lowStockOnly = false),
+              ),
+              ChoiceChip(
+                label: const Text('Low / sold out'),
+                selected: _lowStockOnly,
+                onSelected: (_) => setState(() => _lowStockOnly = true),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (_loading)
             const Center(
               child: Padding(
@@ -293,7 +325,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
               reportTitle: 'Inventory & Stock Valuation Report',
               subtitle: _subtitle,
               kpis: [
-                ('Tracked Items', '${_rows.length}'),
+                ('Tracked Items', '${_visibleRows.length}'),
                 ('Low / Sold Out', '$lowCount'),
                 ('Cost Pending Units', '${totals.costUnknownQuantity}'),
                 ('Known Cost Value', money(totals.costCents)),
@@ -318,7 +350,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
               rows: _tableRows,
               totalRow: _totalRow,
               tableNote: _costNote,
-              extraTables: [_nonTrackedTable],
+              extraTables: _lowStockOnly ? const [] : [_nonTrackedTable],
               chartTitle: 'Top Stock Value Items (Retail)',
               chartItems: chartItems,
             )
@@ -329,7 +361,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
               children: [
                 ReportKpiCard(
                   label: 'Tracked Items',
-                  value: '${_rows.length}',
+                  value: '${_visibleRows.length}',
                   icon: Icons.inventory_2_outlined,
                 ),
                 ReportKpiCard(

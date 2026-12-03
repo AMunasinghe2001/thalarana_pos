@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/data/paged_fetch.dart';
 import '../../../core/data/app_data_sync.dart';
+import '../../accounts/data/business_report.dart';
 import '../../pos/data/models/menu_models.dart';
 
 class InventoryRepository {
@@ -247,6 +249,41 @@ class InventoryRepository {
         .toList(growable: false);
   }
 
+  Future<List<WastageLine>> fetchWastage(
+    ReportRange range, {
+    bool includeCost = true,
+  }) async {
+    final start = '${BusinessDate.iso(range.start)} 00:00:00+05:30';
+    final end =
+        '${BusinessDate.iso(range.end.add(const Duration(days: 1)))} 00:00:00+05:30';
+    final rows = await fetchAllPages((from, to) async {
+      final page = await client
+          .from('stock_adjustments')
+          .select('id,item_id,item_name,quantity,reason,note,created_at')
+          .inFilter('reason', ['damaged', 'expired', 'lost', 'other'])
+          .gte('created_at', start)
+          .lt('created_at', end)
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .range(from, to);
+      return page.map((row) => Map<String, dynamic>.from(row)).toList();
+    });
+    Map<String, double?> costByItem = const {};
+    if (includeCost) {
+      try {
+        costByItem = {
+          for (final line in await fetchStockValuation())
+            if (line.itemId != null) line.itemId!: line.effectiveUnitCost,
+        };
+      } catch (_) {
+        // Missing valuation data must not hide known adjustment quantities.
+      }
+    }
+    return rows
+        .map((row) => WastageLine.fromJson(row, costByItem[row['item_id']]))
+        .toList(growable: false);
+  }
+
   Future<List<NonTrackedMarginLine>> fetchNonTrackedMargins() async {
     final rows = await client.rpc('get_non_tracked_margin_report');
     return (rows as List)
@@ -258,8 +295,98 @@ class InventoryRepository {
   }
 }
 
+class WastageLine {
+  const WastageLine({
+    required this.itemName,
+    required this.quantity,
+    required this.reason,
+    required this.note,
+    required this.createdAt,
+    required this.currentUnitCost,
+  });
+
+  final String itemName, reason, note;
+  final int quantity;
+  final DateTime createdAt;
+  final double? currentUnitCost;
+
+  int? get estimatedCostCents => currentUnitCost == null
+      ? null
+      : (currentUnitCost! * quantity * 100).round();
+
+  factory WastageLine.fromJson(Map<String, dynamic> row, double? unitCost) =>
+      WastageLine(
+        itemName: row['item_name'] as String? ?? 'Unknown item',
+        quantity: (row['quantity'] as num).toInt(),
+        reason: row['reason'] as String,
+        note: row['note'] as String? ?? '',
+        createdAt: DateTime.parse(row['created_at'] as String).toUtc(),
+        currentUnitCost: unitCost,
+      );
+}
+
+class WastageSummary {
+  const WastageSummary({
+    required this.totalUnits,
+    required this.knownCostCents,
+    required this.unknownCostUnits,
+    required this.unitsByReason,
+    required this.knownCostByReason,
+    required this.unknownUnitsByReason,
+  });
+
+  final int totalUnits, knownCostCents, unknownCostUnits;
+  final Map<String, int> unitsByReason;
+  final Map<String, int> knownCostByReason, unknownUnitsByReason;
+
+  factory WastageSummary.fromLines(Iterable<WastageLine> lines) {
+    var units = 0, knownCost = 0, unknownUnits = 0;
+    final reasons = <String, int>{
+      'damaged': 0,
+      'expired': 0,
+      'lost': 0,
+      'other': 0,
+    };
+    final costs = <String, int>{for (final reason in reasons.keys) reason: 0};
+    final unknown = <String, int>{for (final reason in reasons.keys) reason: 0};
+    for (final line in lines) {
+      units += line.quantity;
+      reasons.update(
+        line.reason,
+        (value) => value + line.quantity,
+        ifAbsent: () => line.quantity,
+      );
+      final cost = line.estimatedCostCents;
+      if (cost == null) {
+        unknownUnits += line.quantity;
+        unknown.update(
+          line.reason,
+          (value) => value + line.quantity,
+          ifAbsent: () => line.quantity,
+        );
+      } else {
+        knownCost += cost;
+        costs.update(
+          line.reason,
+          (value) => value + cost,
+          ifAbsent: () => cost,
+        );
+      }
+    }
+    return WastageSummary(
+      totalUnits: units,
+      knownCostCents: knownCost,
+      unknownCostUnits: unknownUnits,
+      unitsByReason: reasons,
+      knownCostByReason: costs,
+      unknownUnitsByReason: unknown,
+    );
+  }
+}
+
 class StockValuationLine {
   const StockValuationLine({
+    this.itemId,
     required this.itemName,
     required this.categoryName,
     required this.stockQuantity,
@@ -272,6 +399,7 @@ class StockValuationLine {
     this.expectedProfitOnStock,
   });
 
+  final String? itemId;
   final String itemName, categoryName;
   final int stockQuantity, costKnownQuantity, costUnknownQuantity;
   final double costValue, retailValue;
@@ -286,6 +414,7 @@ class StockValuationLine {
         (json['effective_unit_cost'] as num?)?.toDouble() ??
         (quantity > 0 && unknown == 0 ? cost / quantity : null);
     return StockValuationLine(
+      itemId: json['item_id'] as String?,
       itemName: json['item_name'] as String,
       categoryName: json['category_name'] as String? ?? 'Uncategorised',
       stockQuantity: quantity,

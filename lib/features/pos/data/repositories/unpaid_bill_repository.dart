@@ -1,5 +1,50 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/data/app_data_sync.dart';
+import '../../../../core/data/paged_fetch.dart';
+import '../../../accounts/data/business_report.dart';
+
+class UnpaidBillsSummary {
+  const UnpaidBillsSummary({
+    required this.count,
+    required this.totalCents,
+    required this.oldestDate,
+    required this.oldestAgeDays,
+    required this.over30DaysCount,
+  });
+
+  final int count, totalCents, oldestAgeDays, over30DaysCount;
+  final DateTime? oldestDate;
+
+  static UnpaidBillsSummary fromRows(
+    Iterable<Map<String, dynamic>> rows, {
+    required DateTime today,
+  }) {
+    var count = 0, total = 0, oldestAge = 0, over30 = 0;
+    DateTime? oldest;
+    final localToday = BusinessDate.date(today);
+    for (final row in rows) {
+      final created = DateTime.parse(row['created_at'] as String).toUtc();
+      final localDay = BusinessDate.date(
+        created.add(const Duration(hours: 5, minutes: 30)),
+      );
+      final age = localToday.difference(localDay).inDays;
+      count++;
+      total += ((row['total_amount'] as num) * 100).round();
+      if (oldest == null || localDay.isBefore(oldest)) {
+        oldest = localDay;
+        oldestAge = age < 0 ? 0 : age;
+      }
+      if (age > 30) over30++;
+    }
+    return UnpaidBillsSummary(
+      count: count,
+      totalCents: total,
+      oldestDate: oldest,
+      oldestAgeDays: oldestAge,
+      over30DaysCount: over30,
+    );
+  }
+}
 
 class UnpaidBillRepository {
   UnpaidBillRepository(this._client);
@@ -16,11 +61,28 @@ class UnpaidBillRepository {
   }
 
   Future<List<Map<String, dynamic>>> pending() async {
-    final rows = await _client
-        .from('unpaid_bills')
-        .select()
-        .order('created_at', ascending: false);
-    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+    return fetchAllPages((from, to) async {
+      final rows = await _client
+          .from('unpaid_bills')
+          .select()
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .range(from, to);
+      return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+    });
+  }
+
+  Future<UnpaidBillsSummary> pendingSummary() async {
+    final rows = await fetchAllPages((from, to) async {
+      final page = await _client
+          .from('unpaid_bills')
+          .select('id,created_at,total_amount')
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .range(from, to);
+      return page.map((row) => Map<String, dynamic>.from(row)).toList();
+    });
+    return UnpaidBillsSummary.fromRows(rows, today: BusinessDate.today());
   }
 
   Future<void> markIssued(

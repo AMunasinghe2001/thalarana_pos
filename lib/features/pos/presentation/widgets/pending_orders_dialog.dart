@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../data/repositories/pending_fulfillment_store.dart';
+import '../../data/repositories/pending_handover_summary.dart';
 import '../../data/repositories/unpaid_bill_repository.dart';
 import '../../../../core/presentation/business_time.dart';
 
@@ -47,6 +48,7 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
   }
 
   Future<void> _reload() async {
+    await widget.store.clearOld();
     final results = await Future.wait([
       widget.store.pending(),
       widget.unpaidBills.pending(),
@@ -114,6 +116,10 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
   @override
   Widget build(BuildContext context) {
     final orders = _orders;
+    final pendingCounts = pendingHandoverCounts(
+      orders ?? const <PendingFulfillment>[],
+      _unpaidOrders,
+    );
     final entries =
         <
             ({
@@ -169,7 +175,7 @@ class _PendingOrdersDialogState extends State<_PendingOrdersDialog> {
               radius: 14,
               backgroundColor: Colors.orangeAccent,
               child: Text(
-                '${entries.length}',
+                '${pendingCounts.total}',
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,

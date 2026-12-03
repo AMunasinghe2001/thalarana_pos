@@ -8,6 +8,7 @@ import 'reports/inventory_report_page.dart';
 import 'reports/sales_report_page.dart';
 import 'reports/supplier_report_page.dart';
 import 'reports/report_settings_panel.dart';
+import 'reports/wastage_report_page.dart';
 
 /// Reports landing page. Each report gets its own sub-page from here.
 class ReportsPage extends StatefulWidget {
@@ -16,10 +17,12 @@ class ReportsPage extends StatefulWidget {
     this.navigation,
     this.selectedSection,
     this.onSelectSection,
+    this.inventoryLowStockOnly = false,
   });
   final Widget? navigation;
   final String? selectedSection;
   final ValueChanged<String?>? onSelectSection;
+  final bool inventoryLowStockOnly;
 
   @override
   State<ReportsPage> createState() => ReportsPageState();
@@ -32,6 +35,7 @@ class ReportsPageState extends State<ReportsPage> {
   final _inventoryKey = GlobalKey<InventoryReportPageState>();
   final _supplierKey = GlobalKey<SupplierReportPageState>();
   final _cashDrawerKey = GlobalKey<CashDrawerReportPageState>();
+  final _wastageKey = GlobalKey<WastageReportPageState>();
   String? _internalSection;
 
   // Older navigation may still request the former settings sub-page.
@@ -64,15 +68,21 @@ class ReportsPageState extends State<ReportsPage> {
         _supplierKey.currentState?.refresh();
       case 'cash_drawer':
         _cashDrawerKey.currentState?.refresh();
+      case 'wastage':
+        _wastageKey.currentState?.refresh();
     }
   }
 
   Widget? _buildSubPage() => switch (section) {
     'sales' => SalesReportPage(key: _salesKey),
     'finance' => FinanceReportPage(key: _financeKey),
-    'inventory' => InventoryReportPage(key: _inventoryKey),
+    'inventory' => InventoryReportPage(
+      key: _inventoryKey,
+      initialLowStockOnly: widget.inventoryLowStockOnly,
+    ),
     'suppliers' => SupplierReportPage(key: _supplierKey),
     'cash_drawer' => CashDrawerReportPage(key: _cashDrawerKey),
+    'wastage' => WastageReportPage(key: _wastageKey),
     'grn' => GrnStockReportPage(key: _grnKey, subPage: true),
     _ => null,
   };
@@ -142,6 +152,12 @@ class ReportsPageState extends State<ReportsPage> {
         'GRN Stock Report',
         'Goods received notes, supplier batches, expiry dates and stock-in records.',
         Icons.receipt_long_outlined,
+      ),
+      (
+        'wastage',
+        'Stock Wastage Report',
+        'Damaged, expired, lost and other stock removals, with cost estimates and PDF export.',
+        Icons.delete_sweep_outlined,
       ),
     ];
 

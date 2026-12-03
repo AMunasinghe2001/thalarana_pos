@@ -1,6 +1,6 @@
 # Thalarana POS — project memory
 
-Last updated: 2026-12-02 (Asia/Colombo).
+Last updated: 2026-12-03 (Asia/Colombo).
 
 ## Working agreement
 
@@ -355,3 +355,27 @@ Read this file before project work and update it after each task that changes th
   and order-history tests passed. Offset-paged queries may shift if records
   are concurrently inserted during a long fetch; no remote runtime check was
   performed.
+- Admin Dashboard Action needed tiles now open filtered views for low/sold-out
+  stock, expiry batches, wastage, unpaid bills, cash drawer, voided bills and
+  sales/discounts, and pending handovers. Supplier dues navigation remains.
+  Failed metrics show Unavailable rather than a false zero. Pending handover
+  counts use local fulfillment plus unissued unpaid batches.
+- Stock Wastage is a report subpage with date controls, paged adjustments,
+  reason/quantity breakdown and matching preview/PDF tables. Known wastage
+  cost is estimated using current valuation cost; unknown cost stays N/A
+  because adjustment-time cost was not stored. Expiry drill-down uses active
+  linked batch remaining quantities. Unpaid-only history adds an all-date
+  outstanding total, oldest bill and over-30-days count, with paged loading.
+  No new SQL was applied remotely; audit-log paging SQL remains pending.
+  Focused dashboard/history/report tests: 29 passed; admin home: 9 passed;
+  admin inventory shell and valuation: 4 passed. `flutter analyze --no-pub`
+  passed after the report code changes. A stale admin-home test assumed the
+  previous date appears exactly twice; it now accepts extra matching context.
+- `supabase/sample_yesterday_daily_report.sql` now skips its sample cashier
+  shift if any shift already opened for yesterday's Colombo business date,
+  matching the one-shift-per-day trigger without changing the existing shift.
+  It uses the dated sample income row as a rerun marker to avoid duplicate
+  sample orders/payments and takes the cashier ledger advisory lock. The
+  previously failing SQL ran inside a transaction, so its inserts rolled back.
+  `git diff --check` passed; no local PostgreSQL/psql or remote SQL execution
+  was available to validate the script against the live schema.

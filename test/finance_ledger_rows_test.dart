@@ -76,4 +76,14 @@ void main() {
       '',
     ]);
   });
+
+  test('finance ledger uses every fetched entry beyond overview limit', () {
+    final report = _report(const []);
+    final entries = _report(List.filled(225, 'expense')).entries;
+    final rows = financeLedgerRows(report, entries: entries);
+    expect(rows.length, 225);
+    expect(rows.last[4], 'category-224');
+    expect(rows.every((row) => row.length == 6), isTrue);
+    expect(financeLedgerNote, contains('all non-voided finance entries'));
+  });
 }

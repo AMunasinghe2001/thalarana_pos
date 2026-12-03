@@ -14,12 +14,29 @@ enum _AuditFilter {
   stock('stock_adjusted', 'Adjustments & wastage'),
   shifts('cash_shift', 'Cash shifts'),
   drawer('cash_drawer_movement', 'Cash movements'),
-  suppliers('supplier_payment', 'Supplier payments');
+  suppliers('supplier_payment', 'Supplier payments'),
+  voids('bill_voided', 'Voided bills');
 
   const _AuditFilter(this.query, this.label);
   final String? query;
   final String label;
 }
+
+Map<String, dynamic> auditLogPageParams({
+  required ReportRange range,
+  String? category,
+  String search = '',
+  Map<String, dynamic>? before,
+}) => {
+  'p_start': BusinessDate.iso(range.start),
+  'p_end': BusinessDate.iso(range.end),
+  'p_category': category,
+  'p_search': search.trim(),
+  'p_limit': 101,
+  'p_before_event_at': before?['event_at'],
+  'p_before_event_type': before?['event_type'],
+  'p_before_id': before?['id'],
+};
 
 class AuditLogPage extends StatefulWidget {
   const AuditLogPage({
@@ -46,7 +63,8 @@ class AuditLogPageState extends State<AuditLogPage>
   Timer? _debounce;
   List<Map<String, dynamic>> _events = const [];
   bool _loading = true;
-  bool _hasLoaded = false;
+  bool _loadingMore = false;
+  bool _hasMore = false;
   _AuditFilter _filter = _AuditFilter.all;
   bool _stockAdjustmentsOnly = false;
   ReportPeriod _period = ReportPeriod.day;
@@ -87,46 +105,70 @@ class AuditLogPageState extends State<AuditLogPage>
   Future<void> _load() async {
     final request = ++_request;
     setState(() {
-      _loading = !_hasLoaded;
-      if (_events.isEmpty) _error = null;
+      _loading = true;
+      _loadingMore = false;
+      _error = null;
     });
     try {
-      final result = await _client.rpc(
-        'get_business_audit_log',
-        params: {
-          'p_search': _stockAdjustmentsOnly && _search.text.trim().isNotEmpty
-              ? _search.text.trim()
-              : _filter.query ?? _search.text.trim(),
-          'p_limit': 200,
-        },
-      );
+      final events = await _fetchPage();
       if (mounted && request == _request) {
         setState(() {
-          final events = (result as List).cast<Map<String, dynamic>>();
-          final inRange = events.where(_isInSelectedDateRange).toList();
-          _events = _stockAdjustmentsOnly
-              ? inRange
-                    .where((event) {
-                      final reason = (event['details'] as Map?)?['reason'];
-                      return const {
-                        'damaged',
-                        'expired',
-                        'lost',
-                        'other',
-                      }.contains(reason);
-                    })
-                    .toList(growable: false)
-              : inRange;
-          _hasLoaded = true;
+          _hasMore = events.length > 100;
+          _events = events.take(100).toList(growable: false);
           _error = null;
         });
       }
     } catch (error) {
-      if (mounted && request == _request && _events.isEmpty) {
-        setState(() => _error = _message(error));
+      if (mounted && request == _request) {
+        setState(() {
+          _events = const [];
+          _hasMore = false;
+          _error = _message(error);
+        });
       }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchPage({
+    Map<String, dynamic>? before,
+  }) async {
+    final result = await _client.rpc(
+      'get_business_audit_log_page',
+      params: auditLogPageParams(
+        range: _range,
+        category: _filter.query,
+        search: _search.text,
+        before: before,
+      ),
+    );
+    return (result as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore || _events.isEmpty) return;
+    final request = _request;
+    setState(() {
+      _loadingMore = true;
+      _error = null;
+    });
+    try {
+      final events = await _fetchPage(before: _events.last);
+      if (mounted && request == _request) {
+        setState(() {
+          _hasMore = events.length > 100;
+          _events = [..._events, ...events.take(100)];
+        });
+      }
+    } catch (error) {
+      if (mounted && request == _request) {
+        setState(() => _error = _message(error));
+      }
+    } finally {
+      if (mounted && request == _request) {
+        setState(() => _loadingMore = false);
+      }
     }
   }
 
@@ -135,9 +177,10 @@ class AuditLogPageState extends State<AuditLogPage>
   Future<void> setSearch(String value) {
     _debounce?.cancel();
     setState(() {
-      _filter = value == 'stock_adjusted'
-          ? _AuditFilter.stock
-          : _AuditFilter.all;
+      _filter = _AuditFilter.values.firstWhere(
+        (filter) => filter.query == value,
+        orElse: () => _AuditFilter.all,
+      );
       _stockAdjustmentsOnly = value == 'stock_adjusted';
       _search.clear();
     });
@@ -147,7 +190,7 @@ class AuditLogPageState extends State<AuditLogPage>
   String _message(Object error) {
     if (error is PostgrestException &&
         (error.code == 'PGRST202' || error.code == '42883')) {
-      return 'Audit log setup is missing. Apply supabase/void_orders_audit.sql in Supabase.';
+      return 'Audit log paging setup is missing. Apply supabase/audit_log_paged.sql in Supabase.';
     }
     if (error is PostgrestException && error.code == '42501') {
       return 'Audit log access is denied. Check the staff SELECT policies.';
@@ -156,9 +199,6 @@ class AuditLogPageState extends State<AuditLogPage>
   }
 
   void _searchChanged(String _) {
-    if (_filter != _AuditFilter.all && !_stockAdjustmentsOnly) {
-      setState(() => _filter = _AuditFilter.all);
-    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), _load);
   }
@@ -166,15 +206,6 @@ class AuditLogPageState extends State<AuditLogPage>
   String _date(Object? value) {
     if (value is! String) return 'Time unavailable';
     return sriLankaDateTime(DateTime.parse(value).toUtc());
-  }
-
-  bool _isInSelectedDateRange(Map<String, dynamic> event) {
-    final raw = event['event_at'];
-    if (raw is! String) return false;
-    final localDay = BusinessDate.date(
-      DateTime.parse(raw).toUtc().add(const Duration(hours: 5, minutes: 30)),
-    );
-    return !localDay.isBefore(_range.start) && !localDay.isAfter(_range.end);
   }
 
   @override
@@ -265,12 +296,17 @@ class AuditLogPageState extends State<AuditLogPage>
               ),
               const SizedBox(height: 12),
               Text(
-                '${_events.length} recent events',
+                '${_events.length} events loaded${_hasMore ? ' · More available' : ''}',
                 style: const TextStyle(color: Color(0xFF99A69B)),
               ),
+              if (_error != null && _events.isNotEmpty)
+                Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.orangeAccent),
+                ),
               const SizedBox(height: 8),
               Expanded(
-                child: _loading && _events.isEmpty
+                child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : _error != null && _events.isEmpty
                     ? Center(
@@ -289,10 +325,25 @@ class AuditLogPageState extends State<AuditLogPage>
                     : _events.isEmpty
                     ? const Center(child: Text('No audit events found.'))
                     : ListView.separated(
-                        itemCount: _events.length,
+                        itemCount: _events.length + (_hasMore ? 1 : 0),
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) =>
-                            _eventCard(_events[index]),
+                        itemBuilder: (context, index) => index < _events.length
+                            ? _eventCard(_events[index])
+                            : Center(
+                                child: TextButton.icon(
+                                  onPressed: _loadingMore ? null : _loadMore,
+                                  icon: _loadingMore
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.expand_more),
+                                  label: const Text('Load older events'),
+                                ),
+                              ),
                       ),
               ),
             ],

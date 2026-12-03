@@ -1,6 +1,8 @@
 -- Complete sample dataset for YESTERDAY ((now() at time zone 'Asia/Colombo')::date - 1)
 -- Covers every Daily Report section: Orders (Cash/Card/Transfer, Takeaway/Dining/Party,
 -- Discounts, unit_cost_at_sale), Other Income, Expenses, Supplier Payments, Voids, and Cashier Shift.
+-- Safe to rerun after a successful run: the dated sample income entry is the
+-- marker. An existing cashier shift for yesterday is left untouched.
 begin;
 
 do $$
@@ -24,6 +26,21 @@ declare
   v_invoice text;
   v_pay_id uuid := gen_random_uuid();
 begin
+  -- Serialize this sample with the cashier ledger and another copy of itself.
+  perform pg_advisory_xact_lock(hashtextextended('thalarana_cashier_shift_ledger', 0));
+  if exists (
+    select 1 from public.finance_entries
+    where entry_date = v_yesterday
+      and created_at = v_ts_lunch
+      and entry_type = 'income'
+      and amount = 1500.00
+      and category = 'Delivery service tip/charge'
+      and note = 'Yesterday event delivery'
+  ) then
+    raise notice 'Yesterday sample for % already exists; no rows inserted', v_yesterday;
+    return;
+  end if;
+
   -- Pick up to 3 available untracked menu items with their actual prices
   select id, name, price into v_item1, v_name1, v_price1
   from public.items where is_available = true and stock_quantity is null order by name limit 1;
@@ -108,9 +125,19 @@ begin
     );
   end if;
 
-  -- 5. Cashier Shift (opened & closed yesterday)
-  insert into public.cashier_shifts (opened_at, closed_at, opening_cash_cents, expected_cash_cents, actual_cash_cents)
-  values (v_ts_morning - interval '30 minutes', v_ts_close, 1000000, 1240000, 1240000);
+  -- 5. A business day may have only one shift, even if it is already closed.
+  -- Never alter or replace a real shift to make room for demonstration data.
+  if exists (
+    select 1 from public.cashier_shifts
+    where (opened_at at time zone 'Asia/Colombo')::date = v_yesterday
+  ) then
+    raise notice 'Cashier shift for % already exists; sample shift skipped', v_yesterday;
+  else
+    insert into public.cashier_shifts
+      (opened_at, closed_at, opening_cash_cents, expected_cash_cents, actual_cash_cents)
+    values
+      (v_ts_morning - interval '30 minutes', v_ts_close, 1000000, 1240000, 1240000);
+  end if;
 end $$;
 
 commit;

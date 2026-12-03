@@ -8,6 +8,11 @@ import '../data/admin_profile_model.dart';
 import '../data/admin_profile_repository.dart';
 import 'business_trend_chart.dart';
 import 'supplier_due_alerts_panel.dart';
+import 'dashboard_action_helpers.dart';
+import '../../pos/data/repositories/pending_fulfillment_store.dart';
+import '../../pos/data/repositories/pending_handover_summary.dart';
+import '../../pos/data/repositories/unpaid_bill_repository.dart';
+import '../../inventory/data/inventory_repository.dart';
 
 class DashboardPanel extends StatelessWidget {
   const DashboardPanel({super.key, required this.child, this.color});
@@ -39,6 +44,14 @@ class AdminDashboard extends StatelessWidget {
     this.supplierDueSummary,
     this.onOpenSuppliers,
     this.onOpenSupplier,
+    this.onOpenLowStock,
+    this.onOpenExpiry,
+    this.onOpenWastage,
+    this.onOpenValuation,
+    this.onOpenUnpaidBills,
+    this.onOpenCashDrawer,
+    this.onOpenVoidsDiscounts,
+    this.onOpenPendingHandovers,
   });
   final BusinessReport report;
   final bool monthly, hourly;
@@ -49,6 +62,10 @@ class AdminDashboard extends StatelessWidget {
   final SupplierDueSummary? supplierDueSummary;
   final VoidCallback? onOpenSuppliers;
   final void Function(String supplierId, DateTime purchaseDate)? onOpenSupplier;
+  final VoidCallback? onOpenLowStock, onOpenWastage;
+  final ValueChanged<int>? onOpenExpiry;
+  final VoidCallback? onOpenValuation, onOpenUnpaidBills, onOpenCashDrawer;
+  final VoidCallback? onOpenVoidsDiscounts, onOpenPendingHandovers;
   static const orange = Color(0xFFEAA263);
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -100,7 +117,17 @@ class AdminDashboard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ActionNeededPanel(onOpenSuppliers: onOpenSuppliers),
+          _ActionNeededPanel(
+            onOpenSuppliers: onOpenSuppliers,
+            onOpenLowStock: onOpenLowStock,
+            onOpenExpiry: onOpenExpiry,
+            onOpenWastage: onOpenWastage,
+            onOpenValuation: onOpenValuation,
+            onOpenUnpaidBills: onOpenUnpaidBills,
+            onOpenCashDrawer: onOpenCashDrawer,
+            onOpenVoidsDiscounts: onOpenVoidsDiscounts,
+            onOpenPendingHandovers: onOpenPendingHandovers,
+          ),
           const SizedBox(height: 18),
           SupplierDueAlertsPanel(
             initialSummary: supplierDueSummary,
@@ -434,9 +461,23 @@ class AdminDashboard extends StatelessWidget {
 }
 
 class _ActionNeededPanel extends StatefulWidget {
-  const _ActionNeededPanel({this.onOpenSuppliers});
+  const _ActionNeededPanel({
+    this.onOpenSuppliers,
+    this.onOpenLowStock,
+    this.onOpenExpiry,
+    this.onOpenWastage,
+    this.onOpenValuation,
+    this.onOpenUnpaidBills,
+    this.onOpenCashDrawer,
+    this.onOpenVoidsDiscounts,
+    this.onOpenPendingHandovers,
+  });
 
   final VoidCallback? onOpenSuppliers;
+  final VoidCallback? onOpenLowStock, onOpenWastage;
+  final ValueChanged<int>? onOpenExpiry;
+  final VoidCallback? onOpenValuation, onOpenUnpaidBills, onOpenCashDrawer;
+  final VoidCallback? onOpenVoidsDiscounts, onOpenPendingHandovers;
 
   @override
   State<_ActionNeededPanel> createState() => _ActionNeededPanelState();
@@ -477,102 +518,99 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
 
   Future<_ActionNeededData> _load() async {
     final client = Supabase.instance.client;
-    final profile = await _safe(
-      () => AdminProfileRepository(client).fetchProfile(),
-      const AdminProfile(),
-    );
+    final errors = <String>[];
+    final profile =
+        await _safe(
+          'Alert settings',
+          () => AdminProfileRepository(client).fetchProfile(),
+          errors,
+        ) ??
+        const AdminProfile();
     final today = BusinessDate.today();
     final expiryEnd = today.add(Duration(days: profile.expiryWarningDays));
     final supplierSummaryFuture = _safe(
+      'Supplier dues',
       () => fetchSupplierDueSummary(
         client: client,
         today: today,
         creditDays: profile.supplierCreditDays,
       ),
-      SupplierDueSummary.empty,
+      errors,
     );
-    final values = await Future.wait<int>([
-      _safe(() async {
+    final values = await Future.wait<Object?>([
+      _safe('Low stock', () async {
         final rows = await client
             .from('items')
             .select('id')
             .not('stock_quantity', 'is', null)
             .lte('stock_quantity', profile.lowStockThreshold);
         return rows.length;
-      }, 0),
-      _safe(() async {
-        final rows = await client
-            .from('goods_received_note_lines')
-            .select('id')
-            .not('expiry_date', 'is', null)
-            .gte('expiry_date', BusinessDate.iso(today))
-            .lte('expiry_date', BusinessDate.iso(expiryEnd));
-        return rows.length;
-      }, 0),
-      _safe(() async {
-        final rows = await client.from('unpaid_bills').select('total_amount');
-        return rows.fold<int>(
-          0,
-          (sum, row) =>
-              sum +
-              (((row['total_amount'] as num?)?.toDouble() ?? 0) * 100).round(),
-        );
-      }, 0),
-      _safe(() async {
+      }, errors),
+      _safe('Expiry', () async {
+        final lines = <Map<String, dynamic>>[];
+        for (var offset = 0; ; offset += 500) {
+          final page = await client
+              .from('goods_received_note_lines')
+              .select('purchase_item_id')
+              .gte('expiry_date', BusinessDate.iso(today))
+              .lte('expiry_date', BusinessDate.iso(expiryEnd))
+              .range(offset, offset + 499);
+          lines.addAll(page.map((row) => Map<String, dynamic>.from(row)));
+          if (page.length < 500) break;
+        }
+        if (lines.isEmpty) return 0;
+        final batches = <Map<String, dynamic>>[];
+        for (var offset = 0; ; offset += 500) {
+          final page = await client
+              .from('item_stock_price_batches')
+              .select('supplier_purchase_item_id,remaining_quantity')
+              .not('supplier_purchase_item_id', 'is', null)
+              .gt('remaining_quantity', 0)
+              .range(offset, offset + 499);
+          batches.addAll(page.map((row) => Map<String, dynamic>.from(row)));
+          if (page.length < 500) break;
+        }
+        return activeExpiringBatchCount(lines, batches);
+      }, errors),
+      _safe('Unpaid bills', () async {
+        return (await UnpaidBillRepository(client).pendingSummary()).totalCents;
+      }, errors),
+      _safe('Cash drawer', () async {
         final row = await client.rpc('get_current_cashier_shift');
-        if (row == null) return -1;
-        return (row as Map)['expected_cash_cents'] as int? ?? 0;
-      }, -1),
-      _safe(() async {
-        final rows = await client
-            .from('stock_adjustments')
-            .select('quantity')
-            .gte(
-              'created_at',
-              BusinessDate.iso(DateTime.utc(today.year, today.month)),
-            )
-            .inFilter('reason', ['damaged', 'expired', 'lost', 'other']);
-        return rows.fold<int>(
-          0,
-          (sum, row) => sum + ((row['quantity'] as num?)?.toInt() ?? 0),
+        if (row == null) return (hasShift: false, cents: 0);
+        return (
+          hasShift: true,
+          cents: ((row as Map)['expected_cash_cents'] as num).toInt(),
         );
-      }, 0),
-      _safe(() async {
+      }, errors),
+      _safe('Monthly wastage', () async {
+        final range = ReportRange.forPeriod(ReportPeriod.month, today);
+        final lines = await InventoryRepository(
+          client,
+        ).fetchWastage(range, includeCost: false);
+        return WastageSummary.fromLines(lines).totalUnits;
+      }, errors),
+      _safe('Stock valuation', () async {
         final rows = await client.rpc('get_stock_valuation_report');
-        return (rows as List).fold<int>(
-          0,
-          (sum, row) =>
-              sum +
-              ((((row as Map)['cost_value'] as num?)?.toDouble() ?? 0) * 100)
-                  .round(),
-        );
-      }, 0),
-      _safe(() async {
-        final rows = await client.rpc('get_stock_valuation_report');
-        return (rows as List).fold<int>(
-          0,
-          (sum, row) =>
-              sum +
-              ((((row as Map)['retail_value'] as num?)?.toDouble() ?? 0) * 100)
-                  .round(),
-        );
-      }, 0),
-      _safe(() async {
+        var cost = 0, retail = 0;
+        for (final row in rows as List) {
+          final values = row as Map;
+          cost += (((values['cost_value'] as num?)?.toDouble() ?? 0) * 100)
+              .round();
+          retail += (((values['retail_value'] as num?)?.toDouble() ?? 0) * 100)
+              .round();
+        }
+        return (cost: cost, retail: retail);
+      }, errors),
+      _safe('Voided orders', () async {
         final start = BusinessDate.iso(today);
         final rows = await client
             .from('order_voids')
             .select('id')
             .gte('voided_at', '$start 00:00:00+05:30');
         return rows.length;
-      }, 0),
-      _safe(() async {
-        final rows = await client
-            .from('unpaid_bills')
-            .select('id,order_type')
-            .isFilter('issued_at', null);
-        return rows.length;
-      }, 0),
-      _safe(() async {
+      }, errors),
+      _safe('Discounts', () async {
         final start = BusinessDate.iso(today);
         final rows = await client
             .from('orders')
@@ -586,42 +624,49 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               (((row['discount_amount'] as num?)?.toDouble() ?? 0) * 100)
                   .round(),
         );
-      }, 0),
-      _safe(() async {
-        final rows = await client
-            .from('unpaid_bills')
-            .select('id,order_type')
-            .isFilter('issued_at', null)
-            .eq('order_type', 'takeaway');
-        return rows.length;
-      }, 0),
+      }, errors),
+      _safe('Pending handovers', () async {
+        final store = PendingFulfillmentStore();
+        await store.clearOld();
+        final local = await store.pending();
+        final bills = await UnpaidBillRepository(client).pending();
+        return pendingHandoverCounts(local, bills);
+      }, errors),
     ]);
     final supplierSummary = await supplierSummaryFuture;
+    final drawer = values[3] as ({bool hasShift, int cents})?;
+    final pending = values[8] as ({int total, int takeaway})?;
+    final valuation = values[5] as ({int cost, int retail})?;
     return _ActionNeededData(
-      lowStock: values[0],
-      expiringSoon: values[1],
-      unpaidCents: values[2],
-      supplierDueCents: supplierSummary.totalDueCents,
-      supplierOverdueCount: supplierSummary.overdueCount,
-      supplierDueTodayCount: supplierSummary.dueTodayCount,
-      expectedCashCents: values[3],
-      wastageUnits: values[4],
-      stockCostCents: values[5],
-      stockRetailCents: values[6],
-      voidsToday: values[7],
-      pendingOrders: values[8],
-      discountTodayCents: values[9],
-      pendingTakeaways: values[10],
+      lowStock: values[0] as int?,
+      expiringSoon: values[1] as int?,
+      expiryWarningDays: profile.expiryWarningDays,
+      unpaidCents: values[2] as int?,
+      supplierDueCents: supplierSummary?.totalDueCents,
+      supplierOverdueCount: supplierSummary?.overdueCount,
+      supplierDueTodayCount: supplierSummary?.dueTodayCount,
+      expectedCashCents: drawer == null
+          ? null
+          : drawer.hasShift
+          ? drawer.cents
+          : null,
+      cashDrawerAvailable: drawer != null,
+      wastageUnits: values[4] as int?,
+      stockCostCents: valuation?.cost,
+      stockRetailCents: valuation?.retail,
+      voidsToday: values[6] as int?,
+      pendingOrders: pending?.total,
+      discountTodayCents: values[7] as int?,
+      pendingTakeaways: pending?.takeaway,
+      errors: errors,
     );
   }
 
-  Future<T> _safe<T>(Future<T> Function() action, T fallback) async {
-    try {
-      return await action();
-    } catch (_) {
-      return fallback;
-    }
-  }
+  Future<T?> _safe<T>(
+    String label,
+    Future<T> Function() action,
+    List<String> errors,
+  ) => loadActionMetric(label, action, errors);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<_ActionNeededData>(
@@ -634,68 +679,103 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
           Icons.warning_amber_rounded,
           Colors.orangeAccent,
           'Low stock',
-          '${data.lowStock} item${data.lowStock == 1 ? '' : 's'} need replenishing',
+          data.lowStock == null
+              ? 'Unavailable'
+              : '${data.lowStock} item${data.lowStock == 1 ? '' : 's'} need replenishing',
+          onTap: data.lowStock == null ? null : widget.onOpenLowStock,
         ),
         _ActionTile(
           Icons.event_busy_outlined,
           Colors.amberAccent,
-          'Expiry within 30 days',
-          '${data.expiringSoon} batch${data.expiringSoon == 1 ? '' : 'es'} need checking',
+          'Expiry within ${data.expiryWarningDays} days',
+          data.expiringSoon == null
+              ? 'Unavailable'
+              : '${data.expiringSoon} batch${data.expiringSoon == 1 ? '' : 'es'} need checking',
+          onTap: data.expiringSoon == null || widget.onOpenExpiry == null
+              ? null
+              : () => widget.onOpenExpiry!(data.expiryWarningDays),
         ),
         _ActionTile(
           Icons.delete_sweep_outlined,
           Colors.deepOrangeAccent,
           'Monthly wastage',
-          '${data.wastageUnits} damaged, expired or lost units',
+          data.wastageUnits == null
+              ? 'Unavailable'
+              : '${data.wastageUnits} damaged, expired, lost or other units',
+          onTap: data.wastageUnits == null ? null : widget.onOpenWastage,
         ),
         _ActionTile(
           Icons.inventory_2_outlined,
           Colors.lightBlueAccent,
           'Stock valuation',
-          'Cost ${money(data.stockCostCents)} · Retail ${money(data.stockRetailCents)}',
+          data.stockCostCents == null || data.stockRetailCents == null
+              ? 'Unavailable'
+              : 'Cost ${money(data.stockCostCents!)} · Retail ${money(data.stockRetailCents!)}',
+          onTap: data.stockCostCents == null || data.stockRetailCents == null
+              ? null
+              : widget.onOpenValuation,
         ),
         _ActionTile(
           Icons.receipt_long_outlined,
           Colors.lightBlueAccent,
           'Unpaid bills',
-          data.unpaidCents == 0 ? 'No unpaid balance' : money(data.unpaidCents),
+          data.unpaidCents == null
+              ? 'Unavailable'
+              : data.unpaidCents == 0
+              ? 'No unpaid balance'
+              : money(data.unpaidCents!),
+          onTap: data.unpaidCents == null ? null : widget.onOpenUnpaidBills,
         ),
         _ActionTile(
           Icons.storefront_outlined,
-          data.supplierOverdueCount > 0
+          (data.supplierOverdueCount ?? 0) > 0
               ? Colors.redAccent
-              : data.supplierDueTodayCount > 0
+              : (data.supplierDueTodayCount ?? 0) > 0
               ? Colors.orangeAccent
-              : data.supplierDueCents > 0
+              : (data.supplierDueCents ?? 0) > 0
               ? Colors.lightBlueAccent
               : AppTheme.posGreen,
           'Supplier dues',
-          data.supplierDueCents == 0
+          data.supplierDueCents == null
+              ? 'Unavailable'
+              : data.supplierDueCents == 0
               ? 'No unpaid supplier dues'
-              : data.supplierOverdueCount > 0 || data.supplierDueTodayCount > 0
-              ? '${data.supplierOverdueCount} overdue · ${data.supplierDueTodayCount} due today · ${money(data.supplierDueCents)}'
-              : '${money(data.supplierDueCents)} upcoming (3d terms)',
-          onTap: widget.onOpenSuppliers,
+              : (data.supplierOverdueCount ?? 0) > 0 ||
+                    (data.supplierDueTodayCount ?? 0) > 0
+              ? '${data.supplierOverdueCount} overdue · ${data.supplierDueTodayCount} due today · ${money(data.supplierDueCents!)}'
+              : '${money(data.supplierDueCents!)} upcoming (3d terms)',
+          onTap: data.supplierDueCents == null ? null : widget.onOpenSuppliers,
         ),
         _ActionTile(
           Icons.point_of_sale_outlined,
           AppTheme.posGreen,
           'Cash drawer',
-          data.expectedCashCents < 0
-              ? 'No shift is open'
-              : 'Expected ${money(data.expectedCashCents)}',
+          data.cashDrawerAvailable
+              ? cashDrawerAlertText(data.expectedCashCents)
+              : 'Unavailable',
+          onTap: data.cashDrawerAvailable ? widget.onOpenCashDrawer : null,
         ),
         _ActionTile(
           Icons.block_outlined,
           Colors.orangeAccent,
           'Voids / discounts today',
-          '${data.voidsToday} voided · ${money(data.discountTodayCents)} discounts',
+          data.voidsToday == null || data.discountTodayCents == null
+              ? 'Unavailable'
+              : '${data.voidsToday} voided · ${money(data.discountTodayCents!)} discounts',
+          onTap: data.voidsToday == null || data.discountTodayCents == null
+              ? null
+              : widget.onOpenVoidsDiscounts,
         ),
         _ActionTile(
           Icons.restaurant_outlined,
           Colors.purpleAccent,
-          'Pending kitchen orders',
-          '${data.pendingOrders} pending · ${data.pendingTakeaways} takeaway',
+          'Pending handovers',
+          data.pendingOrders == null
+              ? 'Unavailable'
+              : '${data.pendingOrders} pending · ${data.pendingTakeaways} takeaway (local + unpaid)',
+          onTap: data.pendingOrders == null
+              ? null
+              : widget.onOpenPendingHandovers,
         ),
       ];
       return DashboardPanel(
@@ -719,6 +799,16 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
             ),
             const SizedBox(height: 16),
+            if (data.errors.isNotEmpty) ...[
+              Text(
+                'Some alerts are unavailable: ${data.errors.join(', ')}. Refresh to retry.',
+                style: const TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             Wrap(
               spacing: 12,
               runSpacing: 12,
@@ -737,11 +827,13 @@ class _ActionNeededData {
   const _ActionNeededData({
     required this.lowStock,
     required this.expiringSoon,
+    required this.expiryWarningDays,
     required this.unpaidCents,
     required this.supplierDueCents,
     required this.supplierOverdueCount,
     required this.supplierDueTodayCount,
     required this.expectedCashCents,
+    required this.cashDrawerAvailable,
     required this.wastageUnits,
     required this.stockCostCents,
     required this.stockRetailCents,
@@ -749,8 +841,12 @@ class _ActionNeededData {
     required this.pendingOrders,
     required this.pendingTakeaways,
     required this.discountTodayCents,
+    required this.errors,
   });
-  final int lowStock,
+  final int expiryWarningDays;
+  final bool cashDrawerAvailable;
+  final List<String> errors;
+  final int? lowStock,
       expiringSoon,
       unpaidCents,
       supplierDueCents,
@@ -812,6 +908,10 @@ class _ActionTile extends StatelessWidget {
               ],
             ),
           ),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right, size: 18, color: Color(0xFF99A69B)),
+          ],
         ],
       ),
     );

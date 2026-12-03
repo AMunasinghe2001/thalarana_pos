@@ -17,16 +17,20 @@ class FinanceReportPage extends StatefulWidget {
 }
 
 /// Each side of the ledger has date, description, and amount cells.
-List<List<String>> financeLedgerRows(BusinessReport report) {
+List<List<String>> financeLedgerRows(
+  BusinessReport report, {
+  List<FinanceEntry>? entries,
+}) {
+  final ledgerEntries = entries ?? report.entries;
   final incomeRows = <List<String>>[
     ['-', 'POS sales (period total)', money(report.sales)],
-    for (final entry in report.entries.where(
+    for (final entry in ledgerEntries.where(
       (entry) => entry.type == 'income' && !entry.voided,
     ))
       [BusinessDate.iso(entry.date), entry.category, money(entry.amountCents)],
   ];
   final expenseRows = <List<String>>[
-    for (final entry in report.entries.where(
+    for (final entry in ledgerEntries.where(
       (entry) => entry.type == 'expense' && !entry.voided,
     ))
       [BusinessDate.iso(entry.date), entry.category, money(entry.amountCents)],
@@ -65,7 +69,7 @@ List<String> financeLedgerBalance(BusinessReport report) => [
 ];
 
 const financeLedgerNote =
-    'POS sales is the period total. The ledger shows up to 100 recent entries; totals include all non-voided entries in the selected period.';
+    'POS sales is the period total. The ledger includes all non-voided finance entries in the selected period.';
 
 class IncomeExpensePaperPreview extends StatelessWidget {
   const IncomeExpensePaperPreview({
@@ -291,6 +295,8 @@ class FinanceReportPageState extends State<FinanceReportPage> {
   final bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
+  List<FinanceEntry> _ledgerEntries = const [];
+  int _request = 0;
 
   @override
   void initState() {
@@ -299,19 +305,25 @@ class FinanceReportPageState extends State<FinanceReportPage> {
   }
 
   Future<void> refresh() async {
+    final request = ++_request;
+    final range = _range;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final report = await _repo.fetch(_range);
-      if (!mounted) return;
+      final results = await Future.wait<Object>([
+        _repo.fetch(range),
+        _repo.fetchFinanceEntries(range),
+      ]);
+      if (!mounted || request != _request) return;
       setState(() {
-        _report = report;
+        _report = results[0] as BusinessReport;
+        _ledgerEntries = results[1] as List<FinanceEntry>;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _error = accountsError(e);
         _loading = false;
@@ -323,7 +335,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
     final report = _report;
     if (report == null) return;
     final totalIncome = report.sales + report.income;
-    final ledgerRows = financeLedgerRows(report);
+    final ledgerRows = financeLedgerRows(report, entries: _ledgerEntries);
     final path = await exportReportPdf(
       filePrefix: 'finance_report',
       title: 'Income & Expenses (P&L) Report',
@@ -382,7 +394,9 @@ class FinanceReportPageState extends State<FinanceReportPage> {
                 ),
               ),
               FilledButton.icon(
-                onPressed: report == null ? null : _exportPdf,
+                onPressed: _loading || _error != null || report == null
+                    ? null
+                    : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                 label: const Text('Export PDF'),
               ),
@@ -430,7 +444,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
                 'Expense details',
                 'Amount',
               ],
-              rows: financeLedgerRows(report),
+              rows: financeLedgerRows(report, entries: _ledgerEntries),
               tableNote: financeLedgerNote,
               totalRow: financeLedgerTotals(report),
               balanceRow: financeLedgerBalance(report),
@@ -502,7 +516,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
               title: 'Income & Expense Entries',
               columns: const ['Date', 'Type', 'Category', 'Note', 'Amount'],
               rows: [
-                for (final entry in report.entries)
+                for (final entry in _ledgerEntries)
                   [
                     BusinessDate.iso(entry.date),
                     entry.type.toUpperCase(),

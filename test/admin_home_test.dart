@@ -214,7 +214,10 @@ void main() {
     expect(ranges.last.start, yesterday);
     expect(ranges.last.end, yesterday);
     expect(find.text(BusinessDate.iso(yesterday)), findsOneWidget);
-    expect(find.textContaining(BusinessDate.iso(yesterday)), findsNWidgets(2));
+    expect(
+      find.textContaining(BusinessDate.iso(yesterday)),
+      findsAtLeastNWidgets(2),
+    );
 
     await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();

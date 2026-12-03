@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/data/app_data_sync.dart';
+import '../../../core/data/paged_fetch.dart';
 import 'business_report.dart';
 
 class FinanceCategory {
@@ -80,6 +81,36 @@ class AccountsRepository {
       data = await _fetchReport(range, 'day');
     }
     return BusinessReport.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Full finance ledger for report preview/export. The overview RPC embeds
+  /// only 100 recent entries so it stays small on the dashboard.
+  Future<List<FinanceEntry>> fetchFinanceEntries(ReportRange range) async {
+    final rows = await fetchAllPages((from, to) async {
+      final page = await client
+          .from('finance_entries')
+          .select(
+            'id,entry_date,entry_type,amount,category,note,created_at,voided_at',
+          )
+          .gte('entry_date', BusinessDate.iso(range.start))
+          .lte('entry_date', BusinessDate.iso(range.end))
+          .isFilter('voided_at', null)
+          .order('entry_date', ascending: false)
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .range(from, to);
+      return page.map((row) => Map<String, dynamic>.from(row)).toList();
+    });
+    return rows
+        .map(
+          (row) => FinanceEntry.fromJson({
+            ...row,
+            'amount_cents': ((row['amount'] as num) * 100).round(),
+            'category': row['category'] ?? '',
+            'note': row['note'] ?? '',
+          }),
+        )
+        .toList(growable: false);
   }
 
   Future<dynamic> _fetchReport(ReportRange range, String bucket) => client.rpc(
