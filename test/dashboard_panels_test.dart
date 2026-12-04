@@ -72,7 +72,7 @@ void main() {
       final shortTile = tester.getRect(find.byType(ActionNeededTile).first);
       final longTile = tester.getRect(find.byType(ActionNeededTile).last);
       expect(shortTile.size, longTile.size);
-      expect(shortTile.height, 108);
+      expect(shortTile.height, 96);
       expect(tester.takeException(), isNull);
     });
   }

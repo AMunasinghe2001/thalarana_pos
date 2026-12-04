@@ -468,13 +468,13 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
         children: [
           Text(
             '${id == null ? widget.items.length : widget.items.where((i) => i.categoryId == id).length}',
-            style: const TextStyle(fontSize: 11),
+            style: const TextStyle(fontSize: 10),
           ),
           if (id != null && widget.onEditCategory != null) ...[
-            const SizedBox(width: 2),
+            const SizedBox(width: 1),
             IconButton(
               tooltip: 'Edit $name',
-              constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+              constraints: const BoxConstraints.tightFor(width: 40, height: 44),
               padding: EdgeInsets.zero,
               iconSize: 18,
               onPressed: () {
@@ -656,10 +656,15 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
               icon: const Icon(Icons.add, size: 18),
               label: const Text('Add stock'),
             ),
-            if (item.tracksStockDirectly && widget.onAdjustStock != null) ...[
+            if (widget.onAdjustStock != null) ...[
               const SizedBox(width: 4),
               FilledButton.tonalIcon(
-                onPressed: () => widget.onAdjustStock?.call(item),
+                // Keep the action in every item row.  A disabled button makes
+                // it clear that non-tracked items cannot be adjusted while
+                // preserving the same visual action alignment.
+                onPressed: item.tracksStockDirectly
+                    ? () => widget.onAdjustStock?.call(item)
+                    : null,
                 style: FilledButton.styleFrom(
                   foregroundColor: Colors.orangeAccent,
                   backgroundColor: Colors.orangeAccent.withValues(alpha: .10),

@@ -146,17 +146,16 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
               ('income', Icons.add_circle_outline, 'Add income category'),
               ('expense', Icons.remove_circle_outline, 'Add expense category'),
             ])
-              SizedBox(
-                width: 260,
-                height: 48,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(260, 48),
-                  ),
-                  onPressed: _loading ? null : () => _add(action.$1),
-                  icon: Icon(action.$2),
-                  label: Text(action.$3),
+              FilledButton.icon(
+                // Match the compact 44px admin action controls rather than
+                // reserving an oversized fixed-width button.
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
+                onPressed: _loading ? null : () => _add(action.$1),
+                icon: Icon(action.$2, size: 18),
+                label: Text(action.$3),
               ),
           ],
         ),

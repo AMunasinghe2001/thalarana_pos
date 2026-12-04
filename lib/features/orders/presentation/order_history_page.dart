@@ -231,11 +231,11 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                               Text(
                                 'Past orders & receipts',
                                 style: TextStyle(
-                                  fontSize: 24,
+                                  fontSize: 26,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              SizedBox(height: 5),
+                              SizedBox(height: 4),
                               Text(
                                 'Paid and unpaid orders · Reprints never create a new sale',
                                 style: TextStyle(

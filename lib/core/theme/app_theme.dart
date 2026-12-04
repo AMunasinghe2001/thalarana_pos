@@ -113,6 +113,31 @@ abstract final class AppTheme {
     child: child ?? const SizedBox.shrink(),
   );
 
+  /// Flutter's landscape range calendar defaults to a fullscreen surface.
+  /// Keep that calendar design inside the inset modal frame used elsewhere in
+  /// the tablet workspace so the page remains visible around it.
+  static Widget dateRangePickerBuilder(BuildContext context, Widget? child) {
+    final media = MediaQuery.of(context);
+    final dialogWidth = media.size.width >= 900
+        ? media.size.width * .60
+        : media.size.width - 32;
+    // On tablet the range picker reads best aligned to the top edge, with the
+    // workspace clearly visible on both sides.
+    const verticalInset = 0.0;
+    final size = Size(dialogWidth, media.size.height - verticalInset * 2);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SizedBox(
+        width: size.width,
+        height: size.height,
+        child: MediaQuery(
+          data: media.copyWith(size: size),
+          child: datePickerBuilder(context, child),
+        ),
+      ),
+    );
+  }
+
   static Color? _calendarOverlay(Set<WidgetState> states) {
     if (states.contains(WidgetState.disabled)) return Colors.transparent;
     if (states.contains(WidgetState.pressed)) {

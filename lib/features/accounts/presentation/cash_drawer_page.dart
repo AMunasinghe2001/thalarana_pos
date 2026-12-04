@@ -569,18 +569,18 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                         const Text(
                           'Shift & cash drawer',
                           style: TextStyle(
-                            fontSize: 27,
+                            fontSize: 26,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           widget.adminView
                               ? 'Review shift totals and cash movements, or record a counted open/close amount.'
                               : 'Enter the counted opening float to start service, then enter the drawer count when closing.',
                           style: TextStyle(color: PosPalette.of(context).muted),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
                         if (widget.navigation != null) ...[
                           widget.navigation!,
                           const SizedBox(height: 16),
@@ -781,6 +781,15 @@ class CashDrawerPageState extends State<CashDrawerPage> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Card(
+        color: PosPalette.of(context).panel,
+        surfaceTintColor: Colors.transparent,
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: PosPalette.of(context).accent.withValues(alpha: .42),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(22),
           child: Column(
@@ -862,8 +871,13 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: PosPalette.of(context).bar,
+                    color: PosPalette.of(context).accent.withValues(alpha: .10),
                     borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: PosPalette.of(
+                        context,
+                      ).accent.withValues(alpha: .35),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -940,6 +954,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
     final earlierShifts = _recentShifts
         .where((shift) => shift.id != _shift?.id)
         .toList();
+    final palette = PosPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -971,6 +986,13 @@ class CashDrawerPageState extends State<CashDrawerPage> {
         const SizedBox(height: 16),
         if (_historyError != null) _notice(_historyError!, Colors.orangeAccent),
         Card(
+          color: palette.panel,
+          surfaceTintColor: Colors.transparent,
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: palette.border),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -1074,6 +1096,13 @@ class CashDrawerPageState extends State<CashDrawerPage> {
         ),
         const SizedBox(height: 16),
         Card(
+          color: palette.panel,
+          surfaceTintColor: Colors.transparent,
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: palette.border),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -1090,42 +1119,7 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                   const Text('No earlier shifts in this date range.')
                 else
                   for (final shift in earlierShifts) ...[
-                    ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: Text('Opened ${_dateTime(shift.openedAt)}'),
-                      subtitle: Text(
-                        shift.closedAt == null
-                            ? 'In progress'
-                            : '${shift.autoClosed ? 'Auto-closed' : 'Closed'} ${_dateTime(shift.closedAt!)}',
-                      ),
-                      trailing: Text(
-                        shift.closedAt == null
-                            ? 'Open'
-                            : shift.autoClosed
-                            ? 'Not counted'
-                            : _money(shift.actualCents ?? 0),
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      childrenPadding: const EdgeInsets.only(bottom: 12),
-                      children: [
-                        _summaryRow('Opening cash', shift.openingCents),
-                        if (shift.closedAt != null) ...[
-                          _summaryRow('Expected cash', shift.expectedCents),
-                          if (shift.autoClosed)
-                            const Text(
-                              'Cash was not counted at automatic close.',
-                            )
-                          else ...[
-                            _summaryRow('Actual cash', shift.actualCents ?? 0),
-                            _summaryRow(
-                              'Over / (short)',
-                              shift.varianceCents ?? 0,
-                              highlight: true,
-                            ),
-                          ],
-                        ],
-                      ],
-                    ),
+                    _shiftTallyCard(shift),
                   ],
                 if (_recentShifts.length >= _shiftLimit)
                   Align(
@@ -1145,6 +1139,110 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _shiftTallyCard(CashierShift shift) {
+    final palette = PosPalette.of(context);
+    final statusColor = shift.closedAt == null
+        ? palette.accent
+        : shift.autoClosed
+        ? Colors.orangeAccent
+        : Colors.lightBlueAccent;
+    final status = shift.closedAt == null
+        ? 'Open'
+        : shift.autoClosed
+        ? 'Not counted'
+        : _money(shift.actualCents ?? 0);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: statusColor.withValues(alpha: .055),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: statusColor.withValues(alpha: .28)),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          collapsedShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          title: Text(
+            'Opened ${_dateTime(shift.openedAt)}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            shift.closedAt == null
+                ? 'In progress'
+                : '${shift.autoClosed ? 'Auto-closed' : 'Closed'} ${_dateTime(shift.closedAt!)}',
+            style: TextStyle(fontSize: 12, color: palette.muted),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: .13),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.expand_more),
+            ],
+          ),
+          children: [
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: palette.panel,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: palette.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _summaryRow('Opening cash', shift.openingCents),
+                  if (shift.closedAt != null) ...[
+                    _summaryRow('Expected cash', shift.expectedCents),
+                    if (shift.autoClosed)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Cash was not counted at automatic close.',
+                          style: TextStyle(color: Colors.orangeAccent),
+                        ),
+                      )
+                    else ...[
+                      _summaryRow('Actual cash', shift.actualCents ?? 0),
+                      const Divider(height: 18),
+                      _summaryRow(
+                        'Over / (short)',
+                        shift.varianceCents ?? 0,
+                        highlight: true,
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1197,6 +1295,12 @@ class CashDrawerPageState extends State<CashDrawerPage> {
         width: 170,
         child: Card(
           color: PosPalette.of(context).panel,
+          surfaceTintColor: Colors.transparent,
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: color.withValues(alpha: .48)),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(

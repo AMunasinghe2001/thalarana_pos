@@ -474,7 +474,7 @@ class SuppliersPageState extends State<SuppliersPage> {
             : _supplierDetail(_selected!, compact: compactDetail);
 
         return Padding(
-          padding: EdgeInsets.all(wide ? 22 : 14),
+          padding: EdgeInsets.all(wide ? 20 : 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -493,7 +493,7 @@ class SuppliersPageState extends State<SuppliersPage> {
                 const SizedBox(height: 12),
                 _errorPanel(_error!),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               if (_loading && _suppliers.isEmpty)
                 const Expanded(
                   child: Center(child: CircularProgressIndicator()),

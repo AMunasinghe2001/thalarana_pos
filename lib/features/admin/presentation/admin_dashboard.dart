@@ -15,19 +15,25 @@ import '../../pos/data/repositories/unpaid_bill_repository.dart';
 import '../../inventory/data/inventory_repository.dart';
 
 class DashboardPanel extends StatelessWidget {
-  const DashboardPanel({super.key, required this.child, this.color});
+  const DashboardPanel({
+    super.key,
+    required this.child,
+    this.color,
+    this.compact = false,
+  });
   final Widget child;
   final Color? color;
+  final bool compact;
   @override
   Widget build(BuildContext context) => AnimatedContainer(
     duration: MediaQuery.disableAnimationsOf(context)
         ? const Duration(milliseconds: 1)
         : const Duration(milliseconds: 180),
     curve: Curves.easeOutCubic,
-    padding: const EdgeInsets.all(16),
+    padding: EdgeInsets.all(compact ? 12 : 16),
     decoration: BoxDecoration(
       color: color ?? PosPalette.of(context).panel,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(compact ? 14 : 16),
       border: Border.all(color: PosPalette.of(context).border),
     ),
     child: child,
@@ -161,19 +167,20 @@ class AdminDashboard extends StatelessWidget {
                   (stat) => SizedBox(
                     width: width,
                     child: DashboardPanel(
+                      compact: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            width: 34,
-                            height: 34,
+                            width: 30,
+                            height: 30,
                             decoration: BoxDecoration(
                               color: stat.$4.withValues(alpha: .12),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Icon(stat.$3, size: 18, color: stat.$4),
+                            child: Icon(stat.$3, size: 17, color: stat.$4),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 7),
                           Text(
                             stat.$1,
                             style: TextStyle(
@@ -181,7 +188,7 @@ class AdminDashboard extends StatelessWidget {
                               color: palette.muted,
                             ),
                           ),
-                          const SizedBox(height: 5),
+                          const SizedBox(height: 3),
                           SizedBox(
                             width: double.infinity,
                             child: FittedBox(
@@ -190,7 +197,7 @@ class AdminDashboard extends StatelessWidget {
                               child: Text(
                                 stat.$2,
                                 style: TextStyle(
-                                  fontSize: 22,
+                                  fontSize: 20,
                                   fontWeight: FontWeight.w800,
                                   color: stat.$4,
                                 ),
@@ -795,7 +802,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
                 ),
               ],
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 3),
             Text(
               'Stock, expiry, dues and cash items that need attention.',
               style: TextStyle(
@@ -803,7 +810,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
                 fontSize: 12,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             if (data.errors.isNotEmpty) ...[
               Text(
                 'Some alerts are unavailable: ${data.errors.join(', ')}. Refresh to retry.',
@@ -916,7 +923,7 @@ class ActionNeededTile extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   value,
-                  maxLines: 3,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: palette.muted,
@@ -935,11 +942,11 @@ class ActionNeededTile extends StatelessWidget {
       ),
     );
     if (onTap == null) {
-      return SizedBox(width: 218, height: 108, child: child);
+      return SizedBox(width: 218, height: 96, child: child);
     }
     return SizedBox(
       width: 218,
-      height: 108,
+      height: 96,
       child: Material(
         color: Colors.transparent,
         child: InkWell(

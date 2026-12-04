@@ -89,7 +89,7 @@ class AdminDateFilterBar extends StatelessWidget {
     if (custom || preset == AdminDatePreset.custom) {
       final value = await showDateRangePicker(
         context: context,
-        builder: AppTheme.datePickerBuilder,
+        builder: AppTheme.dateRangePickerBuilder,
         firstDate: DateTime(1999),
         lastDate: lastDate ?? BusinessDate.calendarEnd,
         selectableDayPredicate: lastDate == null

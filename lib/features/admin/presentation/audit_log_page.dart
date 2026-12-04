@@ -248,14 +248,14 @@ class AuditLogPageState extends State<AuditLogPage>
                     : 'Business audit log',
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
               Text(
                 _stockAdjustmentsOnly
                     ? 'All manually removed stock: damaged, expired, lost or other wastage.'
                     : 'Bills, stock, pricing, shifts, drawer movements and supplier payments.',
                 style: TextStyle(color: PosPalette.of(context).muted),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               BusinessDateControls(
                 period: _period,
                 range: _range,

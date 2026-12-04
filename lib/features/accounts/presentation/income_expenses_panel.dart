@@ -133,8 +133,8 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
   Widget build(BuildContext context) {
     final report = widget.report;
     final actionStyle = FilledButton.styleFrom(
-      minimumSize: const Size(180, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
     );
     final entries = report.entries
         .where(
@@ -157,21 +157,24 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
                 FilledButton.icon(
                   style: actionStyle,
                   onPressed: _voiding ? null : () => _add('income'),
-                  icon: const Icon(Icons.add_circle_outline),
+                  icon: const Icon(Icons.add_circle_outline, size: 18),
                   label: const Text('Other income'),
                 ),
                 FilledButton.icon(
                   style: actionStyle,
                   onPressed: _voiding ? null : () => _add('expense'),
-                  icon: const Icon(Icons.remove_circle_outline),
+                  icon: const Icon(Icons.remove_circle_outline, size: 18),
                   label: const Text('Add expense'),
                 ),
               ],
             );
             final manage = OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(190, 48)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
               onPressed: _voiding ? null : widget.onManageCategories,
-              icon: const Icon(Icons.category_outlined),
+              icon: const Icon(Icons.category_outlined, size: 18),
               label: const Text('Manage categories'),
             );
             return Wrap(

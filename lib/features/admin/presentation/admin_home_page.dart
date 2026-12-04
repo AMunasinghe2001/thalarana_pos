@@ -961,7 +961,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                             ? 'admin-ledger'
                             : 'admin-dashboard',
                       ),
-                      padding: EdgeInsets.all(wide ? 24 : 16),
+                      padding: EdgeInsets.all(wide ? 20 : 16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -972,11 +972,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                 ? 'Income & Expenses'
                                 : 'Your restaurant, at a glance.',
                             style: const TextStyle(
-                              fontSize: 28,
+                              fontSize: 26,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 4),
                           Text(
                             'Thalarana Rice & Koththu  •  ${BusinessDate.iso(_dailyReport ? _range.start : BusinessDate.today())}',
                             style: TextStyle(
@@ -991,7 +991,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                               child: _navigation(compact: true),
                             ),
                           ],
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 14),
                           if (_dailyReport)
                             _DailyReportDateControls(
                               date: _range.start,
@@ -1015,7 +1015,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                 _load();
                               },
                             ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 16),
                           if (_loading && _report == null)
                             const Padding(
                               padding: EdgeInsets.all(56),

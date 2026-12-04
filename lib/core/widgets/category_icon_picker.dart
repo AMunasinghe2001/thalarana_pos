@@ -56,7 +56,7 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         TextField(
           enabled: widget.onChanged != null,
           onChanged: (text) => setState(() {
@@ -68,7 +68,7 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
             hintText: 'Search rice, koththu, drinks…',
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -90,7 +90,7 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
                   )
                   .toList(),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, box) {
             final columns = ((box.maxWidth - 12) / 100).floor().clamp(2, 5);
@@ -103,18 +103,20 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
               children: [
                 // Whole rows only, no inner scroll viewport cutting through cards.
                 SizedBox(
-                  height: 196,
+                  // Keep the two icon rows compact enough for the category
+                  // form to fit a tablet viewport without a form scrollbar.
+                  height: 154,
                   child: visible.isEmpty
                       ? const Center(child: Text('No icons match your search.'))
                       : GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: columns,
-                                mainAxisExtent: 88,
-                                mainAxisSpacing: 8,
+                                mainAxisExtent: 72,
+                                mainAxisSpacing: 6,
                                 crossAxisSpacing: 8,
                               ),
                           itemCount: visible.length,
@@ -122,7 +124,7 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
                               _tile(visible[index]),
                         ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 2),
                 Row(
                   children: [
                     Expanded(
@@ -166,6 +168,7 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
 
   Widget _tile(CategoryIconChoice choice) {
     final selected = CategoryIcons.resolve(widget.value).key == choice.key;
+    final palette = PosPalette.of(context);
     return Semantics(
       selected: selected,
       button: true,
@@ -173,14 +176,12 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
       child: Material(
         color: selected
             ? AppTheme.posGreen.withValues(alpha: .12)
-            : const Color(0xFF151C18),
+            : palette.field,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: selected
-                ? AppTheme.posGreen
-                : Colors.white.withValues(alpha: .10),
+            color: selected ? AppTheme.posGreen : palette.border,
           ),
         ),
         child: InkWell(
@@ -191,26 +192,31 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
             children: [
               Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       CategorySymbol(
                         iconKey: choice.key,
-                        size: 28,
+                        size: 22,
                         color: selected
                             ? AppTheme.posGreen
-                            : const Color(0xFFBCD2BE),
+                            : palette.dark
+                            ? const Color(0xFFBCD2BE)
+                            : palette.accent,
                       ),
-                      const SizedBox(height: 7),
+                      const SizedBox(height: 2),
                       Text(
                         choice.label,
-                        maxLines: 2,
+                        maxLines: 1,
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10,
-                          color: selected ? AppTheme.posGreen : null,
+                          fontSize: 9,
+                          color: selected ? AppTheme.posGreen : palette.muted,
                         ),
                       ),
                     ],

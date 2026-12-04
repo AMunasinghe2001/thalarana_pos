@@ -928,54 +928,70 @@ class _DailyReportPanelState extends State<DailyReportPanel> {
       ),
     ];
 
-    return Wrap(
-      spacing: 14,
-      runSpacing: 14,
-      children: [
-        for (final c in cards)
-          SizedBox(
-            width: 235,
-            child: DashboardPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(c.$4, color: c.$5),
-                  const SizedBox(height: 12),
-                  Text(
-                    c.$1,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: PosPalette.of(context).muted,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      c.$2,
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w800,
-                        color: c.$5,
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Five concise KPIs fit cleanly across the standard tablet workspace;
+        // narrower layouts step down without leaving a partially wrapped row.
+        final columns = box.maxWidth >= 1120
+            ? 5
+            : box.maxWidth >= 880
+            ? 4
+            : box.maxWidth >= 620
+            ? 3
+            : 2;
+        const gap = 10.0;
+        final width = (box.maxWidth - (columns - 1) * gap) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final c in cards)
+              SizedBox(
+                width: width,
+                child: DashboardPanel(
+                  compact: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(c.$4, color: c.$5, size: 20),
+                      const SizedBox(height: 7),
+                      Text(
+                        c.$1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: PosPalette.of(context).muted,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          c.$2,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: c.$5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        c.$3,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: PosPalette.of(context).muted,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    c.$3,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: PosPalette.of(context).muted,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 
