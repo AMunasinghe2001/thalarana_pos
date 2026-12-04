@@ -31,7 +31,7 @@ void main() {
             .onPressed,
         isNull,
       );
-      await tester.tap(find.text('Choose day'));
+      await tester.tap(find.text('Choose date'));
       await tester.pumpAndSettle();
       final picker = tester.widget<PosDatePickerDialog>(
         find.byType(PosDatePickerDialog),

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
 import '../../inventory/data/inventory_repository.dart';
@@ -481,6 +482,12 @@ class SuppliersPageState extends State<SuppliersPage> {
                 const SizedBox(height: 16),
               ],
               header,
+              const SizedBox(height: 14),
+              BusinessDateControls(
+                period: _purchasePeriod,
+                range: _purchaseRange,
+                onChanged: _setPurchaseRange,
+              ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 _errorPanel(_error!),
@@ -911,14 +918,6 @@ class SuppliersPageState extends State<SuppliersPage> {
                 ? 'Purchased stock, invoices, payments and outstanding balances.'
                 : 'Returns are linked to the selected old/new purchase batch. Credit waits for the next purchase of the same item.',
             style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: BusinessDateControls(
-            period: _purchasePeriod,
-            range: _purchaseRange,
-            onChanged: _setPurchaseRange,
           ),
         ),
         if (_purchaseError != null && _purchases.isEmpty && _returns.isEmpty)
@@ -1782,6 +1781,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                 'Purchase date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
               ),
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: _invoice,
               maxLength: 100,
@@ -1898,22 +1898,19 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                       children: [
                         Expanded(
                           flex: 2,
-                          child: DropdownButtonFormField<String>(
-                            initialValue: _lines[i].purchaseUnit,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Purchase as',
-                            ),
-                            items: _purchaseUnits.entries
+                          child: PosSelectField<String>(
+                            label: 'Purchase as',
+                            value: _lines[i].purchaseUnit,
+                            options: _purchaseUnits.entries
                                 .map(
-                                  (entry) => DropdownMenuItem(
-                                    value: entry.key,
-                                    child: Text(entry.value),
+                                  (entry) => PosSelectOption(
+                                    entry.key,
+                                    entry.value,
+                                    Icons.inventory_2_outlined,
                                   ),
                                 )
                                 .toList(growable: false),
                             onChanged: (value) => setState(() {
-                              if (value == null) return;
                               _lines[i].purchaseUnit = value;
                               if (value == 'unit') {
                                 _lines[i].unitsPerPurchase.text = '1';
@@ -1999,6 +1996,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                     ],
                     const SizedBox(height: 7),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: TextField(
@@ -2011,18 +2009,24 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                         ),
                         const SizedBox(width: 7),
                         Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _chooseExpiry(_lines[i]),
-                            icon: const Icon(Icons.event_outlined, size: 18),
-                            label: Text(
-                              _lines[i].expiryDate == null
-                                  ? 'Expiry date (optional)'
-                                  : 'Expiry: ${_isoDate(_lines[i].expiryDate!)}',
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: () => _chooseExpiry(_lines[i]),
+                              icon: const Icon(Icons.event_outlined, size: 18),
+                              label: Text(
+                                _lines[i].expiryDate == null
+                                    ? 'Expiry date (optional)'
+                                    : 'Expiry: ${_isoDate(_lines[i].expiryDate!)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: _lines[i].freeStockUnits,
                       onChanged: (_) => setState(() {}),
@@ -2115,6 +2119,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
             TextField(
               controller: _qualityNote,
               maxLength: 500,
@@ -2123,6 +2128,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                 labelText: 'Quality / condition note (optional)',
               ),
             ),
+            const SizedBox(height: 10),
             TextField(
               controller: _note,
               maxLines: 2,
@@ -2455,20 +2461,16 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
             ),
             const SizedBox(height: 10),
             if (_selectedItemId != null) ...[
-              DropdownButtonFormField<int>(
-                initialValue: _selectedIndex,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Purchase batch (old / new stock)',
-                ),
-                items: _selectedBatches
+              PosSelectField<int>(
+                label: 'Purchase batch (old / new stock)',
+                hint: 'Select purchase batch',
+                value: _selectedIndex,
+                options: _selectedBatches
                     .map(
-                      (entry) => DropdownMenuItem<int>(
-                        value: entry.key,
-                        child: Text(
-                          _batchLabel(entry.value.source),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      (entry) => PosSelectOption<int>(
+                        entry.key,
+                        _batchLabel(entry.value.source),
+                        Icons.inventory_2_outlined,
                       ),
                     )
                     .toList(growable: false),
@@ -2510,28 +2512,22 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                       children: [
                         Expanded(
                           flex: 3,
-                          child: DropdownButtonFormField<String>(
-                            initialValue: item.purchaseUnit,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Return as',
-                            ),
-                            items: const ['unit', 'pack', 'case', 'carton', 'crate']
+                          child: PosSelectField<String>(
+                            label: 'Return as',
+                            value: item.purchaseUnit,
+                            options: const ['unit', 'pack', 'case', 'carton', 'crate']
                                 .map(
-                                  (unit) => DropdownMenuItem(
-                                    value: unit,
-                                    child: Text(
-                                      unit == 'unit'
-                                          ? 'Single units'
-                                          : '${unit[0].toUpperCase()}${unit.substring(1)}',
-                                    ),
+                                  (unit) => PosSelectOption<String>(
+                                    unit,
+                                    unit == 'unit'
+                                        ? 'Single units'
+                                        : '${unit[0].toUpperCase()}${unit.substring(1)}',
+                                    Icons.assignment_return_outlined,
                                   ),
                                 )
                                 .toList(),
-                            onChanged: (value) {
-                              if (value == null) return;
-                              setState(() => _changeReturnUnit(item, value));
-                            },
+                            onChanged: (value) =>
+                                setState(() => _changeReturnUnit(item, value)),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -2604,6 +2600,7 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                 labelText: 'Return reason / note',
               ),
             ),
+            const SizedBox(height: 10),
             Text(
               'Stock decrease · $_stockUnits items',
               textAlign: TextAlign.end,
@@ -3019,6 +3016,7 @@ class _SupplierPaymentDialogState extends State<SupplierPaymentDialog> {
             'Outstanding · Rs. ${(widget.outstandingCents / 100).toStringAsFixed(2)}',
             style: const TextStyle(color: Colors.orangeAccent),
           ),
+          const SizedBox(height: 10),
           TextField(
             controller: _amount,
             autofocus: true,
@@ -3026,21 +3024,17 @@ class _SupplierPaymentDialogState extends State<SupplierPaymentDialog> {
             decoration: const InputDecoration(labelText: 'Amount paid (Rs.)'),
           ),
           const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            initialValue: _method,
-            decoration: const InputDecoration(labelText: 'Payment method'),
-            items: const [
-              DropdownMenuItem(value: 'cash', child: Text('Cash')),
-              DropdownMenuItem(
-                value: 'bank_transfer',
-                child: Text('Bank transfer'),
-              ),
-              DropdownMenuItem(value: 'card', child: Text('Card')),
+          PosSelectField<String>(
+            label: 'Payment method',
+            value: _method,
+            options: const [
+              PosSelectOption('cash', 'Cash', Icons.payments_outlined),
+              PosSelectOption('bank_transfer', 'Bank transfer', Icons.account_balance_outlined),
+              PosSelectOption('card', 'Card', Icons.credit_card_outlined),
             ],
-            onChanged: (value) {
-              if (value != null) setState(() => _method = value);
-            },
+            onChanged: (value) => setState(() => _method = value),
           ),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _chooseDate,
             icon: const Icon(Icons.calendar_today_outlined),
@@ -3048,6 +3042,7 @@ class _SupplierPaymentDialogState extends State<SupplierPaymentDialog> {
               'Payment date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
             ),
           ),
+          const SizedBox(height: 10),
           TextField(
             controller: _note,
             maxLength: 300,

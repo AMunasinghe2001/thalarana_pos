@@ -13,6 +13,7 @@ import 'package:thalarana_pos/features/orders/data/order_history_repository.dart
 import 'package:thalarana_pos/features/orders/presentation/order_history_cubit.dart';
 import 'package:thalarana_pos/features/orders/presentation/order_history_page.dart';
 import 'package:thalarana_pos/features/orders/presentation/order_detail_dialog.dart';
+import 'package:thalarana_pos/features/pos/data/repositories/unpaid_bill_repository.dart';
 import 'package:thalarana_pos/features/printer/data/printer_service.dart';
 import 'package:thalarana_pos/features/printer/data/receipt_settings.dart';
 
@@ -49,6 +50,14 @@ class FakeHistoryRepository extends OrderHistoryRepository {
   FakeHistoryRepository(super.client);
   final filters = <HistoryFilter>[];
   int details = 0;
+  @override
+  Future<UnpaidBillsSummary> unpaidSummary() async => const UnpaidBillsSummary(
+    count: 0,
+    totalCents: 0,
+    oldestDate: null,
+    oldestAgeDays: 0,
+    over30DaysCount: 0,
+  );
   @override
   Future<HistoryPage> fetch(HistoryFilter filter, {PastOrder? before}) async {
     filters.add(filter);
@@ -107,6 +116,39 @@ class CapturingPrinter extends PrinterService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
+  testWidgets('order status chips are exclusive and drive repository filters', (
+    tester,
+  ) async {
+    final client = (await tester.runAsync(
+      () async => SupabaseClient('https://example.supabase.co', 'test-key'),
+    ))!;
+    final repository = FakeHistoryRepository(client);
+    await tester.pumpWidget(
+      MaterialApp(home: OrderHistoryPage(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('All orders'), findsOneWidget);
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Unpaid'), findsOneWidget);
+    expect(find.text('Unpaid only'), findsNothing);
+    await tester.tap(find.text('Paid'));
+    await tester.pumpAndSettle();
+    expect(repository.filters.last.paidOnly, isTrue);
+    expect(repository.filters.last.unpaidOnly, isFalse);
+    await tester.tap(find.text('Unpaid'));
+    await tester.pumpAndSettle();
+    expect(repository.filters.last.paidOnly, isFalse);
+    expect(repository.filters.last.unpaidOnly, isTrue);
+    expect(repository.filters.last.allUnpaidDates, isTrue);
+    await tester.tap(find.text('All orders'));
+    await tester.pumpAndSettle();
+    expect(repository.filters.last.paidOnly, isFalse);
+    expect(repository.filters.last.unpaidOnly, isFalse);
+    expect(repository.filters.last.allUnpaidDates, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() => client.dispose());
+  });
   test(
     'background history refresh keeps loaded orders without a loader',
     () async {
@@ -173,14 +215,14 @@ void main() {
         repository.filters.last.range.start,
         ReportRange.forPeriod(ReportPeriod.week, today).start,
       );
-      expect(repository.filters.last.range.end.weekday, DateTime.sunday);
+      expect(repository.filters.last.range.end, today);
       await tester.tap(find.text('This month'));
       await tester.pumpAndSettle();
       expect(
         repository.filters.last.range.start,
         DateTime.utc(today.year, today.month),
       );
-      expect(find.text('Choose month'), findsOneWidget);
+      expect(find.text('Choose date'), findsOneWidget);
       await tester.tap(find.byTooltip('Previous period'));
       await tester.pumpAndSettle();
       expect(
@@ -196,11 +238,8 @@ void main() {
       );
       await tester.tap(find.text('This year'));
       await tester.pumpAndSettle();
-      expect(
-        repository.filters.last.range.end,
-        DateTime.utc(today.year, 12, 31),
-      );
-      await tester.tap(find.text('Choose year'));
+      expect(repository.filters.last.range.end, today);
+      await tester.tap(find.text('Choose date'));
       await tester.pumpAndSettle();
       expect(find.byType(PosDatePickerDialog), findsOneWidget);
       expect(
@@ -403,37 +442,38 @@ void main() {
       await tester.runAsync(() => client.dispose());
     });
   }
-  testWidgets(
-    'receipt reprint uses fetched data without saving another order',
-    (tester) async {
-      final client = (await tester.runAsync(
-        () async => SupabaseClient('https://example.supabase.co', 'test-key'),
-      ))!;
-      final repository = FakeHistoryRepository(client);
-      final printer = CapturingPrinter();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.pos,
-          home: Scaffold(
-            body: OrderDetailDialog(
-              orderId: 'order-id',
-              repository: repository,
-              printer: printer,
-            ),
+  testWidgets('receipt reprint uses fetched data without saving another order', (
+    tester,
+  ) async {
+    final client = (await tester.runAsync(
+      () async => SupabaseClient('https://example.supabase.co', 'test-key'),
+    ))!;
+    final repository = FakeHistoryRepository(client);
+    final printer = CapturingPrinter();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.pos,
+        home: Scaffold(
+          body: OrderDetailDialog(
+            orderId: 'order-id',
+            repository: repository,
+            printer: printer,
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Reprint Receipt'));
-      await tester.pumpAndSettle();
-      expect(printer.writes, 1);
-      expect(repository.details, 1);
-      expect(
-        find.text('Receipt and kitchen token sent to printer. No sale or stock was changed.'),
-        findsOneWidget,
-      );
-      await tester.pumpWidget(const SizedBox());
-      await tester.runAsync(() => client.dispose());
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reprint Receipt'));
+    await tester.pumpAndSettle();
+    expect(printer.writes, 1);
+    expect(repository.details, 1);
+    expect(
+      find.text(
+        'Receipt and kitchen token sent to printer. No sale or stock was changed.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() => client.dispose());
+  });
 }

@@ -468,3 +468,45 @@ Read this file before project work and update it after each task that changes th
   logo and footer settings are honored. The save-location dialog remains in
   place. Daily item sales now use the fetched item-movement list instead of the
   dashboard's top-eight list (existing RPC caps that list at 200 items).
+- Admin date filtering now uses one shared `AdminDateFilterBar` for overview,
+  income/expenses, audit, suppliers, order history, cash drawer, and dated
+  reports. Presets and Custom range share chip dimensions and styling; the
+  period stepper and picker share layout across pages. Same-day ranges show one
+  date, multi-day ranges show start and end. Supplier dues retains All dates,
+  Last 7 days, and future due-date selection; Order History keeps Unpaid only
+  outside the date bar. Existing callbacks still reload/filter page data.
+  No SQL changes. `flutter analyze --no-pub` passed; the focused date,
+  history, dashboard, ledger, and supplier suite passed all 33 tests, and
+  the audit, cash drawer, report preview/settings suite passed all 8 tests.
+- The shared Admin date filter bar is now a single compact Wrap: preset chips,
+  the date/range stepper, and the date/month picker appear in one 44px-high row
+  when width allows, wrapping only at narrower tablet sizes. The stepper and
+  picker use matching light/dark panel borders and spacing. Widget tests verify
+  equal heights and one-row alignment in both themes at 1600px, with the
+  existing 600px responsive checks still passing. `flutter analyze --no-pub`
+  and the focused date/history/dashboard/ledger/supplier suite (35 tests) passed.
+- The selected date/range stepper now leads the shared Admin filter row before
+  the preset chips. Its label padding is slightly tighter while preserving
+  the two period arrows and 44px control height. The light/dark widget test
+  checks leading order; `flutter analyze --no-pub` and the focused date,
+  history, and future-date suite (19 tests) passed.
+- Admin Dashboard Action needed tiles now use a shared 218×108 size, centered
+  content, and bounded text so short and long alerts align in both themes.
+  The Sales & orders chart draws a per-series vertical color gradient down to
+  the zero baseline (with lighter Orders shading) and uses a 550ms cubic
+  left-to-right reveal on first display and changed data. Identical refreshed
+  data does not restart the animation; reduced-motion mode shows it immediately.
+- The shared Admin date filter presets now use content-based widths with a
+  uniform 44px height and matching padding, so selected checkmarks cannot
+  truncate `This month` or `Custom range`. The picker is always labeled
+  `Choose date`, including custom and year periods. Single-day labels show one
+  date, while ranges show both endpoints; the existing callbacks still drive
+  filtering. Light/dark tablet tests cover selected labels at 1.3x text scale.
+- Suppliers now places the shared date bar directly below the page header,
+  outside the supplier detail panel; changing it still reloads the selected
+  supplier's purchase and return history. The Choose date action uses the same
+  44px ChoiceChip styling and content-based width as the presets. Order History
+  uses exclusive All orders, Paid, and Unpaid status chips. Paid-only history
+  skips the unpaid-bill query, while Unpaid keeps the all-dates summary flow.
+  Focused widget tests cover supplier placement/reload, chip sizing in both
+  themes, and status transitions. No SQL changes.

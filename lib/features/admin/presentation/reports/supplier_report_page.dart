@@ -3,9 +3,8 @@ import 'package:pdf/pdf.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/data/app_data_sync.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/pos_date_picker.dart';
 import '../../../accounts/data/business_report.dart';
+import '../../../accounts/presentation/business_date_controls.dart';
 import '../../data/admin_profile_repository.dart';
 import '../supplier_due_alerts_panel.dart';
 import 'report_widgets.dart';
@@ -271,81 +270,6 @@ class SupplierReportPageState extends State<SupplierReportPage> {
     ).showSnackBar(SnackBar(content: Text('PDF saved: $path')));
   }
 
-  void _applyPreset(SupplierDatePreset preset) {
-    setState(() {
-      _preset = preset;
-      _range = supplierPresetRange(preset, BusinessDate.today());
-    });
-  }
-
-  DateTimeRange? _stepped(int direction) {
-    final current = _range;
-    if (current == null ||
-        _preset == SupplierDatePreset.all ||
-        _preset == SupplierDatePreset.custom) {
-      return null;
-    }
-    final next = stepSupplierPresetRange(_preset, current, direction);
-    final today = BusinessDate.today();
-    if (next.start.year < 2000 || next.start.year > today.year + 5) return null;
-    if (_dateField != SupplierDateField.due || _mode == _ReportMode.payments) {
-      if (next.start.isAfter(today)) return null;
-    }
-    return next;
-  }
-
-  void _step(int direction) {
-    final next = _stepped(direction);
-    if (next != null) setState(() => _range = next);
-  }
-
-  Future<void> _choosePeriodDay() async {
-    final today = BusinessDate.today();
-    final last =
-        _mode == _ReportMode.purchases && _dateField == SupplierDateField.due
-        ? DateTime.utc(today.year + 5, 12, 31)
-        : today;
-    final initial = _range?.start.isAfter(last) == true
-        ? last
-        : _range?.start ?? today;
-    final selected = await showPosDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime.utc(2000),
-      lastDate: last,
-      helpText: 'Choose a $_dateLabel date',
-    );
-    if (selected == null || !mounted) return;
-    final preset = _preset == SupplierDatePreset.all
-        ? SupplierDatePreset.today
-        : _preset;
-    setState(() {
-      _preset = preset;
-      _range = supplierPresetRange(preset, selected);
-    });
-  }
-
-  Future<void> _chooseRange() async {
-    final today = BusinessDate.today();
-    final last =
-        _mode == _ReportMode.purchases && _dateField == SupplierDateField.due
-        ? DateTime.utc(today.year + 5, 12, 31)
-        : today;
-    final selected = await showDateRangePicker(
-      context: context,
-      builder: AppTheme.datePickerBuilder,
-      firstDate: DateTime.utc(2000),
-      lastDate: last,
-      initialDateRange: _range?.end.isAfter(last) == true ? null : _range,
-      helpText: 'Filter $_dateLabel',
-    );
-    if (selected == null || !mounted) return;
-    setState(() {
-      _range = selected;
-      _preset = SupplierDatePreset.custom;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final suppliers = <String, String>{
@@ -394,104 +318,49 @@ class SupplierReportPageState extends State<SupplierReportPage> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final entry in const [
-                (SupplierDatePreset.all, 'All dates'),
-                (SupplierDatePreset.today, 'Today'),
-                (SupplierDatePreset.week, 'This week'),
-                (SupplierDatePreset.month, 'This month'),
-                (SupplierDatePreset.year, 'This year'),
-                (SupplierDatePreset.lastSeven, 'Last 7 days'),
-              ])
-                ChoiceChip(
-                  label: Text(entry.$2),
-                  selected: _preset == entry.$1,
-                  onSelected: (_) => _applyPreset(entry.$1),
-                ),
-              OutlinedButton.icon(
-                onPressed: _chooseRange,
-                icon: const Icon(Icons.date_range_outlined, size: 18),
-                label: const Text('Custom range'),
-              ),
-              if (_range != null)
-                TextButton.icon(
-                  onPressed: () => _applyPreset(SupplierDatePreset.all),
-                  icon: const Icon(Icons.clear, size: 16),
-                  label: const Text('Clear dates'),
-                ),
-            ],
+          AdminDateFilterBar(
+            preset: switch (_preset) {
+              SupplierDatePreset.all => AdminDatePreset.all,
+              SupplierDatePreset.today => AdminDatePreset.day,
+              SupplierDatePreset.lastSeven => AdminDatePreset.lastSeven,
+              SupplierDatePreset.week => AdminDatePreset.week,
+              SupplierDatePreset.month => AdminDatePreset.month,
+              SupplierDatePreset.year => AdminDatePreset.year,
+              SupplierDatePreset.custom => AdminDatePreset.custom,
+            },
+            range: _range,
+            showAllDates: true,
+            showLastSeven: true,
+            dateFieldLabel: _dateLabel,
+            lastDate:
+                _mode == _ReportMode.purchases &&
+                    _dateField == SupplierDateField.due
+                ? DateTime.utc(BusinessDate.today().year + 5, 12, 31)
+                : BusinessDate.today(),
+            onChanged: (preset, range) {
+              setState(() {
+                _preset = switch (preset) {
+                  AdminDatePreset.all => SupplierDatePreset.all,
+                  AdminDatePreset.day => SupplierDatePreset.today,
+                  AdminDatePreset.lastSeven => SupplierDatePreset.lastSeven,
+                  AdminDatePreset.week => SupplierDatePreset.week,
+                  AdminDatePreset.month => SupplierDatePreset.month,
+                  AdminDatePreset.year => SupplierDatePreset.year,
+                  AdminDatePreset.custom => SupplierDatePreset.custom,
+                };
+                _range = range;
+              });
+            },
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (_preset != SupplierDatePreset.all &&
-                  _preset != SupplierDatePreset.custom)
-                IconButton(
-                  tooltip: 'Previous period',
-                  onPressed: _stepped(-1) == null ? null : () => _step(-1),
-                  icon: const Icon(Icons.chevron_left),
-                ),
-              if (_range == null)
-                const Text(
-                  'All dates',
-                  style: TextStyle(color: Color(0xFF99A69B)),
-                )
-              else ...[
-                Text(
-                  BusinessDate.iso(_range!.start),
-                  style: const TextStyle(
-                    color: Color(0xFF99A69B),
-                    fontSize: 12,
-                  ),
-                ),
-                const Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 14,
-                  color: Color(0xFF99A69B),
-                ),
-                Text(
-                  BusinessDate.iso(_range!.end),
-                  style: const TextStyle(
-                    color: Color(0xFF99A69B),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-              if (_preset != SupplierDatePreset.all &&
-                  _preset != SupplierDatePreset.custom)
-                IconButton(
-                  tooltip: 'Next period',
-                  onPressed: _stepped(1) == null ? null : () => _step(1),
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              TextButton.icon(
-                onPressed: _preset == SupplierDatePreset.custom
-                    ? _chooseRange
-                    : _choosePeriodDay,
-                icon: const Icon(Icons.edit_calendar),
-                label: Text(
-                  _preset == SupplierDatePreset.custom
-                      ? 'Edit range'
-                      : 'Choose ${switch (_preset) {
-                          SupplierDatePreset.week => 'week',
-                          SupplierDatePreset.month => 'month',
-                          SupplierDatePreset.year => 'year',
-                          _ => 'day',
-                        }}',
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: 8),
           Text(
             'Filtering by $_dateLabel',
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            style: TextStyle(
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: .72),
+              fontSize: 12,
+            ),
           ),
           const SizedBox(height: 8),
           Wrap(

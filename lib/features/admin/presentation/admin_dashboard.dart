@@ -677,7 +677,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
       if (!snapshot.hasData) return const SizedBox.shrink();
       final data = snapshot.data!;
       final tiles = [
-        _ActionTile(
+        ActionNeededTile(
           Icons.warning_amber_rounded,
           Colors.orangeAccent,
           'Low stock',
@@ -686,7 +686,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               : '${data.lowStock} item${data.lowStock == 1 ? '' : 's'} need replenishing',
           onTap: data.lowStock == null ? null : widget.onOpenLowStock,
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.event_busy_outlined,
           Colors.amberAccent,
           'Expiry within ${data.expiryWarningDays} days',
@@ -697,7 +697,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               ? null
               : () => widget.onOpenExpiry!(data.expiryWarningDays),
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.delete_sweep_outlined,
           Colors.deepOrangeAccent,
           'Monthly wastage',
@@ -706,7 +706,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               : '${data.wastageUnits} damaged, expired, lost or other units',
           onTap: data.wastageUnits == null ? null : widget.onOpenWastage,
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.inventory_2_outlined,
           Colors.lightBlueAccent,
           'Stock valuation',
@@ -717,7 +717,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               ? null
               : widget.onOpenValuation,
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.receipt_long_outlined,
           Colors.lightBlueAccent,
           'Unpaid bills',
@@ -728,7 +728,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               : money(data.unpaidCents!),
           onTap: data.unpaidCents == null ? null : widget.onOpenUnpaidBills,
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.storefront_outlined,
           (data.supplierOverdueCount ?? 0) > 0
               ? Colors.redAccent
@@ -748,7 +748,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               : '${money(data.supplierDueCents!)} upcoming (3d terms)',
           onTap: data.supplierDueCents == null ? null : widget.onOpenSuppliers,
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.point_of_sale_outlined,
           AppTheme.posGreen,
           'Cash drawer',
@@ -757,7 +757,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               : 'Unavailable',
           onTap: data.cashDrawerAvailable ? widget.onOpenCashDrawer : null,
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.block_outlined,
           Colors.orangeAccent,
           'Voids / discounts today',
@@ -768,7 +768,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               ? null
               : widget.onOpenVoidsDiscounts,
         ),
-        _ActionTile(
+        ActionNeededTile(
           Icons.restaurant_outlined,
           Colors.purpleAccent,
           'Pending handovers',
@@ -814,13 +814,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               ),
               const SizedBox(height: 12),
             ],
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: tiles
-                  .map((tile) => SizedBox(width: 218, child: tile))
-                  .toList(),
-            ),
+            Wrap(spacing: 12, runSpacing: 12, children: tiles),
           ],
         ),
       );
@@ -867,12 +861,13 @@ class _ActionNeededData {
       discountTodayCents;
 }
 
-class _ActionTile extends StatelessWidget {
-  const _ActionTile(
+class ActionNeededTile extends StatelessWidget {
+  const ActionNeededTile(
     this.icon,
     this.color,
     this.title,
     this.value, {
+    super.key,
     this.onTap,
   });
   final IconData icon;
@@ -884,6 +879,7 @@ class _ActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = PosPalette.of(context);
     final child = Container(
+      height: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: palette.panel,
@@ -905,17 +901,28 @@ class _ActionTile extends StatelessWidget {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   value,
-                  maxLines: 2,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: palette.muted, fontSize: 11),
+                  style: TextStyle(
+                    color: palette.muted,
+                    fontSize: 10.5,
+                    height: 1.1,
+                  ),
                 ),
               ],
             ),
@@ -927,13 +934,19 @@ class _ActionTile extends StatelessWidget {
         ],
       ),
     );
-    if (onTap == null) return child;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: child,
+    if (onTap == null) {
+      return SizedBox(width: 218, height: 108, child: child);
+    }
+    return SizedBox(
+      width: 218,
+      height: 108,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: child,
+        ),
       ),
     );
   }

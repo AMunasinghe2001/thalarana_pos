@@ -37,6 +37,47 @@ Finder panel(String title) => find
 
 void main() {
   for (final theme in [AppTheme.light, AppTheme.pos]) {
+    testWidgets('action tiles keep equal bounds with short and long text', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Wrap(
+              children: const [
+                ActionNeededTile(
+                  Icons.warning_amber_rounded,
+                  Colors.orange,
+                  'Low stock',
+                  '2 items need replenishing',
+                ),
+                ActionNeededTile(
+                  Icons.storefront_outlined,
+                  Colors.red,
+                  'Supplier dues',
+                  '6 overdue · 0 due today · Rs. 138300.00',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final shortTile = tester.getRect(find.byType(ActionNeededTile).first);
+      final longTile = tester.getRect(find.byType(ActionNeededTile).last);
+      expect(shortTile.size, longTile.size);
+      expect(shortTile.height, 108);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final theme in [AppTheme.light, AppTheme.pos]) {
     testWidgets('KPI surfaces follow ${theme.brightness} appearance', (
       tester,
     ) async {

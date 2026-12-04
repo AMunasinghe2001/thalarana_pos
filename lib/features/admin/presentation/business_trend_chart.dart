@@ -24,17 +24,54 @@ class BusinessTrendChart extends StatefulWidget {
   State<BusinessTrendChart> createState() => _BusinessTrendChartState();
 }
 
-class _BusinessTrendChartState extends State<BusinessTrendChart> {
+class _BusinessTrendChartState extends State<BusinessTrendChart>
+    with SingleTickerProviderStateMixin {
   int? _selected;
+  late final AnimationController _revealController;
+  late final Animation<double> _reveal;
   static const _height = 198.0;
   static const _inset = 8.0;
   @override
+  void initState() {
+    super.initState();
+    _revealController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    );
+    _reveal = CurvedAnimation(
+      parent: _revealController,
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _revealController.value = 1;
+    } else if (_revealController.isDismissed) {
+      _revealController.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _revealController.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant BusinessTrendChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.points != widget.points ||
+    if (!_samePoints(oldWidget.points, widget.points) ||
         oldWidget.monthly != widget.monthly ||
         oldWidget.hourly != widget.hourly) {
       _selected = null;
+      if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+        _revealController.value = 1;
+      } else {
+        _revealController.forward(from: 0);
+      }
     }
   }
 
@@ -188,6 +225,7 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
                                     _selected,
                                     indices,
                                     gridColor: PosPalette.of(context).border,
+                                    reveal: _reveal,
                                   ),
                                 ),
                               ),
@@ -442,6 +480,20 @@ class _BusinessTrendChartState extends State<BusinessTrendChart> {
   );
 }
 
+bool _samePoints(List<TrendPoint> a, List<TrendPoint> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].date != b[i].date ||
+        a[i].sales != b[i].sales ||
+        a[i].income != b[i].income ||
+        a[i].expense != b[i].expense ||
+        a[i].orderCount != b[i].orderCount) {
+      return false;
+    }
+  }
+  return true;
+}
+
 class _ChartLegend extends StatelessWidget {
   const _ChartLegend(this.label, this.color);
   final String label;
@@ -563,13 +615,15 @@ class _BusinessTrendPainter extends CustomPainter {
     this.selected,
     this.ticks, {
     required this.gridColor,
-  });
+    required this.reveal,
+  }) : super(repaint: reveal);
   final List<TrendPoint> points;
   final int moneyMax, ordersMax;
   final bool hasOrders;
   final int? selected;
   final List<int> ticks;
   final Color gridColor;
+  final Animation<double> reveal;
   @override
   void paint(Canvas canvas, Size size) {
     final grid = Paint()
@@ -600,6 +654,12 @@ class _BusinessTrendPainter extends CustomPainter {
       if (hasOrders)
         (BusinessTrendChart.ordersColor, (p) => p.orderCount!, ordersMax),
     ];
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(0, 0, size.width * reveal.value, size.height),
+    );
+    final baseline = size.height - 8;
+    final paths = <Path>[];
     for (final line in series) {
       final path = Path();
       for (var i = 0; i < points.length; i++) {
@@ -613,8 +673,35 @@ class _BusinessTrendPainter extends CustomPainter {
           path.lineTo(point.dx, point.dy);
         }
       }
+      paths.add(path);
+      // Close each series at the zero baseline. A separate shader keeps the
+      // overlapping areas tied to their own line color.
+      final area = Path.from(path)
+        ..lineTo(_x(points.length - 1, points.length, size.width), baseline)
+        ..lineTo(_x(0, points.length, size.width), baseline)
+        ..close();
+      final top = area.getBounds().top;
+      if (top < baseline) {
+        final opacity = line.$1 == BusinessTrendChart.ordersColor ? .11 : .22;
+        canvas.drawPath(
+          area,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                line.$1.withValues(alpha: opacity),
+                line.$1.withValues(alpha: 0),
+              ],
+            ).createShader(Rect.fromLTRB(0, top, size.width, baseline)),
+        );
+      }
+    }
+    // Keep all strokes above every translucent fill, even when areas overlap.
+    for (var seriesIndex = 0; seriesIndex < series.length; seriesIndex++) {
+      final line = series[seriesIndex];
       canvas.drawPath(
-        path,
+        paths[seriesIndex],
         Paint()
           ..color = line.$1
           ..strokeWidth = 2.5
@@ -631,6 +718,7 @@ class _BusinessTrendPainter extends CustomPainter {
         canvas.drawCircle(point, 3.5, Paint()..color = line.$1);
       }
     }
+    canvas.restore();
   }
 
   @override
@@ -641,5 +729,6 @@ class _BusinessTrendPainter extends CustomPainter {
       ordersMax != old.ordersMax ||
       hasOrders != old.hasOrders ||
       gridColor != old.gridColor ||
+      reveal != old.reveal ||
       !listEquals(ticks, old.ticks);
 }

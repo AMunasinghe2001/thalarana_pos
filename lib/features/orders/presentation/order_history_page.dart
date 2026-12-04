@@ -1,13 +1,13 @@
 import 'dart:async';
 import '../../../core/data/app_data_sync.dart';
 import 'package:flutter/material.dart';
-import '../../../core/widgets/pos_date_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/business_report.dart';
+import '../../accounts/presentation/business_date_controls.dart';
 import '../data/order_history_repository.dart';
 import '../../pos/data/repositories/unpaid_bill_repository.dart';
 import 'order_detail_dialog.dart';
@@ -128,10 +128,10 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
   );
   String _type = 'all';
   bool _unpaidOnly = false;
+  bool _paidOnly = false;
   bool _allUnpaidDates = false;
   Future<UnpaidBillsSummary>? _unpaidSummaryFuture;
   ReportPeriod _period = ReportPeriod.day;
-  DateTime _anchor = BusinessDate.today();
   @override
   void initState() {
     super.initState();
@@ -164,6 +164,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
         search: _search.text,
         type: _type == 'all' ? null : _type,
         unpaidOnly: _unpaidOnly,
+        paidOnly: _paidOnly,
         allUnpaidDates: _allUnpaidDates,
       ),
     );
@@ -173,6 +174,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     if (!mounted) return;
     setState(() {
       _unpaidOnly = true;
+      _paidOnly = false;
       _allUnpaidDates = true;
       _type = 'all';
       _search.clear();
@@ -193,100 +195,12 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
           search: _search.text,
           type: _type == 'all' ? null : _type,
           unpaidOnly: _unpaidOnly,
+          paidOnly: _paidOnly,
           allUnpaidDates: _allUnpaidDates,
         ),
         true,
       );
     }
-  }
-
-  Future<void> _pickRange(BuildContext context) async {
-    final picked = await showDateRangePicker(
-      context: context,
-      builder: AppTheme.datePickerBuilder,
-      firstDate: DateTime(1999),
-      lastDate: BusinessDate.calendarEnd,
-      selectableDayPredicate: BusinessDate.selectableRangeDay,
-      initialDateRange: DateTimeRange(
-        start: _range.start.isAfter(BusinessDate.today())
-            ? BusinessDate.today()
-            : _range.start,
-        end: _range.end.isAfter(BusinessDate.today())
-            ? BusinessDate.today()
-            : _range.end,
-      ),
-    );
-    if (!mounted || !context.mounted || picked == null) return;
-    if (picked.end.difference(picked.start).inDays > 3660) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Choose a range of 10 years or less.')),
-      );
-      return;
-    }
-    setState(() {
-      _period = ReportPeriod.custom;
-      _range = ReportRange(picked.start, picked.end);
-      _allUnpaidDates = false;
-    });
-    _apply();
-  }
-
-  void _preset(ReportPeriod period) {
-    setState(() {
-      _period = period;
-      _anchor = BusinessDate.today();
-      _range = ReportRange.forPeriod(period, _anchor);
-      _allUnpaidDates = false;
-    });
-    _apply();
-  }
-
-  void _stepPeriod(int step) {
-    if (_period == ReportPeriod.custom) return;
-    final next = switch (_period) {
-      ReportPeriod.day => _range.start.add(Duration(days: step)),
-      ReportPeriod.week => _range.start.add(Duration(days: step * 7)),
-      ReportPeriod.month => DateTime.utc(
-        _range.start.year,
-        _range.start.month + step,
-      ),
-      ReportPeriod.year => DateTime.utc(_range.start.year + step),
-      ReportPeriod.custom => _anchor,
-    };
-    final range = ReportRange.forPeriod(_period, next);
-    if (range.end.isBefore(DateTime.utc(2000)) ||
-        range.start.isAfter(BusinessDate.today())) {
-      return;
-    }
-    setState(() {
-      _anchor = next;
-      _range = range;
-      _allUnpaidDates = false;
-    });
-    _apply();
-  }
-
-  Future<void> _choosePeriod(BuildContext context) async {
-    if (_period == ReportPeriod.custom) {
-      await _pickRange(context);
-      return;
-    }
-    final date = await showPosDatePicker(
-      context: context,
-      helpText: 'Choose a date in the ${_period.name}',
-      initialDate: _anchor.isAfter(BusinessDate.today())
-          ? BusinessDate.today()
-          : _anchor,
-      firstDate: DateTime(1999),
-      lastDate: BusinessDate.today(),
-    );
-    if (!mounted || date == null) return;
-    setState(() {
-      _anchor = BusinessDate.date(date);
-      _range = ReportRange.forPeriod(_period, _anchor);
-      _allUnpaidDates = false;
-    });
-    _apply();
   }
 
   @override
@@ -337,141 +251,65 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                               ),
                             ],
                           ),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: () => _pickRange(context),
-                                icon: const Icon(Icons.date_range),
-                                label: const Text('Custom range'),
-                              ),
-                            ],
-                          ),
                         ],
                       ),
                       const SizedBox(height: 14),
+                      AdminDateFilterBar(
+                        preset: _allUnpaidDates
+                            ? AdminDatePreset.all
+                            : switch (_period) {
+                                ReportPeriod.day => AdminDatePreset.day,
+                                ReportPeriod.week => AdminDatePreset.week,
+                                ReportPeriod.month => AdminDatePreset.month,
+                                ReportPeriod.year => AdminDatePreset.year,
+                                ReportPeriod.custom => AdminDatePreset.custom,
+                              },
+                        range: _allUnpaidDates
+                            ? null
+                            : DateTimeRange(
+                                start: _range.start,
+                                end: _range.end,
+                              ),
+                        showAllDates: _unpaidOnly,
+                        onChanged: (preset, value) {
+                          setState(() {
+                            _allUnpaidDates = preset == AdminDatePreset.all;
+                            if (value != null) {
+                              _range = ReportRange(value.start, value.end);
+                              _period = switch (preset) {
+                                AdminDatePreset.day => ReportPeriod.day,
+                                AdminDatePreset.week => ReportPeriod.week,
+                                AdminDatePreset.month => ReportPeriod.month,
+                                AdminDatePreset.year => ReportPeriod.year,
+                                _ => ReportPeriod.custom,
+                              };
+                            }
+                          });
+                          _apply();
+                        },
+                      ),
+                      const SizedBox(height: 12),
                       Wrap(
                         spacing: 8,
-                        runSpacing: 6,
+                        runSpacing: 8,
                         children: [
-                          FilterChip(
-                            label: const Text('Unpaid only'),
-                            selected: _unpaidOnly,
-                            onSelected: (selected) {
-                              setState(() {
-                                _unpaidOnly = selected;
-                                _allUnpaidDates = selected;
-                              });
-                              _apply();
-                            },
-                          ),
-                          if (_unpaidOnly)
-                            ChoiceChip(
-                              label: const Text('All dates'),
-                              selected: _allUnpaidDates,
-                              backgroundColor: PosPalette.of(context).panel,
-                              selectedColor: PosPalette.of(
-                                context,
-                              ).accent.withValues(alpha: .15),
-                              side: BorderSide(
-                                color: _allUnpaidDates
-                                    ? PosPalette.of(
-                                        context,
-                                      ).accent.withValues(alpha: .4)
-                                    : PosPalette.of(context).border,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 7,
-                              ),
+                          for (final status in ['All orders', 'Paid', 'Unpaid'])
+                            FilterChip(
+                              label: Text(status),
+                              selected: switch (status) {
+                                'Paid' => _paidOnly,
+                                'Unpaid' => _unpaidOnly,
+                                _ => !_paidOnly && !_unpaidOnly,
+                              },
                               onSelected: (_) {
-                                setState(() => _allUnpaidDates = true);
+                                setState(() {
+                                  _paidOnly = status == 'Paid';
+                                  _unpaidOnly = status == 'Unpaid';
+                                  _allUnpaidDates = _unpaidOnly;
+                                });
                                 _apply();
                               },
                             ),
-                          for (final period in ReportPeriod.values.where(
-                            (p) => p != ReportPeriod.custom,
-                          ))
-                            ChoiceChip(
-                              label: Text(switch (period) {
-                                ReportPeriod.day => 'Today',
-                                ReportPeriod.week => 'This week',
-                                ReportPeriod.month => 'This month',
-                                _ => 'This year',
-                              }),
-                              selected: !_allUnpaidDates && _period == period,
-                              backgroundColor: PosPalette.of(context).panel,
-                              selectedColor: PosPalette.of(
-                                context,
-                              ).accent.withValues(alpha: .15),
-                              side: BorderSide(
-                                color: !_allUnpaidDates && _period == period
-                                    ? PosPalette.of(
-                                        context,
-                                      ).accent.withValues(alpha: .4)
-                                    : PosPalette.of(context).border,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 7,
-                              ),
-                              onSelected: (_) => _preset(period),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (!_allUnpaidDates &&
-                              _period != ReportPeriod.custom)
-                            IconButton(
-                              tooltip: 'Previous period',
-                              onPressed: _range.start.year > 1999
-                                  ? () => _stepPeriod(-1)
-                                  : null,
-                              icon: const Icon(Icons.chevron_left),
-                            ),
-                          Text(
-                            _allUnpaidDates
-                                ? 'All unpaid bill dates'
-                                : '${BusinessDate.iso(_range.start)} → ${BusinessDate.iso(_range.end)}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: PosPalette.of(context).muted,
-                            ),
-                          ),
-                          if (!_allUnpaidDates &&
-                              _period != ReportPeriod.custom)
-                            IconButton(
-                              tooltip: 'Next period',
-                              onPressed:
-                                  _range.end.isBefore(BusinessDate.today())
-                                  ? () => _stepPeriod(1)
-                                  : null,
-                              icon: const Icon(Icons.chevron_right),
-                            ),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(0, 44),
-                            ),
-                            onPressed: () => _choosePeriod(context),
-                            icon: const Icon(Icons.edit_calendar_outlined),
-                            label: Text(
-                              _period == ReportPeriod.custom
-                                  ? 'Edit range'
-                                  : 'Choose ${_period.name}',
-                            ),
-                          ),
                         ],
                       ),
                       if (_unpaidOnly && _unpaidSummaryFuture != null) ...[

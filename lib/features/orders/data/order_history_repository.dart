@@ -116,12 +116,14 @@ class HistoryFilter {
     this.search = '',
     this.type,
     this.unpaidOnly = false,
+    this.paidOnly = false,
     this.allUnpaidDates = false,
   });
   final ReportRange range;
   final String search;
   final String? type;
   final bool unpaidOnly;
+  final bool paidOnly;
   final bool allUnpaidDates;
 }
 
@@ -175,20 +177,24 @@ class OrderHistoryRepository {
       filter.range.end.month,
       filter.range.end.day + 1,
     ).subtract(offset);
-    final rows = await fetchAllPages((from, to) async {
-      var query = client.from('unpaid_bills').select();
-      if (!filter.allUnpaidDates) {
-        query = query
-            .gte('created_at', start.toIso8601String())
-            .lt('created_at', end.toIso8601String());
-      }
-      if (filter.type != null) query = query.eq('order_type', filter.type!);
-      final page = await query
-          .order('created_at', ascending: false)
-          .order('id', ascending: false)
-          .range(from, to);
-      return page.map((row) => Map<String, dynamic>.from(row)).toList();
-    });
+    final rows = filter.paidOnly
+        ? <Map<String, dynamic>>[]
+        : await fetchAllPages((from, to) async {
+            var query = client.from('unpaid_bills').select();
+            if (!filter.allUnpaidDates) {
+              query = query
+                  .gte('created_at', start.toIso8601String())
+                  .lt('created_at', end.toIso8601String());
+            }
+            if (filter.type != null) {
+              query = query.eq('order_type', filter.type!);
+            }
+            final page = await query
+                .order('created_at', ascending: false)
+                .order('id', ascending: false)
+                .range(from, to);
+            return page.map((row) => Map<String, dynamic>.from(row)).toList();
+          });
     final search = filter.search.trim().toLowerCase();
     final unpaid = rows
         .where(

@@ -53,6 +53,42 @@ Finder detail(String value) => find.descendant(
 );
 
 void main() {
+  testWidgets('chart reveal finishes and restarts only for changed data', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(sample()));
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+
+    // A refreshed list with identical values must not restart the reveal.
+    await tester.pumpWidget(host(sample()));
+    expect(tester.hasRunningAnimations, isFalse);
+
+    final changed = sample();
+    changed[1] = point('2026-11-17', 25040, 3025, 18000, 10);
+    await tester.pumpWidget(host(changed));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reduced motion shows the chart without a running reveal', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: host(sample()),
+      ),
+    );
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(find.byKey(const ValueKey('business-trend-plot')), findsOneWidget);
+  });
+
   test('legacy reports do not invent zero order counts', () {
     expect(point('2026-11-18', 0, 0, 0, null).orderCount, isNull);
     expect(point('2026-11-18', 0, 0, 0, 0).orderCount, 0);
