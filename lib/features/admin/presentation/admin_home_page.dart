@@ -76,6 +76,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _financeCategories = false;
   bool _history = false, _historyOpened = false;
   bool _inventory = false, _inventoryOpened = false;
+  bool _inventoryStockValuation = false;
   bool _suppliers = false, _suppliersOpened = false;
   String? _initialSupplierId;
   DateTime? _initialSupplierPurchaseDate;
@@ -384,7 +385,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   }
 
   bool _selected(String label) => _inventory
-      ? label == 'Inventory & Menu'
+      ? label == 'Inventory & Menu' ||
+            (_inventoryStockValuation && label == 'Stock valuation')
       : _history
       ? label == 'Order History'
       : _suppliers
@@ -427,7 +429,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
       .$2;
 
   bool _isSubItem(String label) =>
-      label == 'Manage categories' || _reportSubItems.any((e) => e.$2 == label);
+      label == 'Manage categories' ||
+      label == 'Stock valuation' ||
+      _reportSubItems.any((e) => e.$2 == label);
 
   Widget _navigation({required bool compact}) {
     final entries = [
@@ -442,6 +446,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
         ('Manage categories', Icons.category_outlined, null),
       ('Order History', Icons.history_rounded, widget.historyBuilder),
       ('Inventory & Menu', Icons.inventory_2_outlined, widget.inventoryBuilder),
+      if (_inventory) ('Stock valuation', Icons.assessment_outlined, null),
       ('Suppliers', Icons.storefront_outlined, null),
       ('Audit log', Icons.fact_check_outlined, null),
       ('Cash drawer', Icons.point_of_sale_outlined, null),
@@ -585,8 +590,19 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _profile = false;
                     _inventory = true;
                     _inventoryOpened = true;
+                    _inventoryStockValuation = false;
                   });
-                  if (wasOpened) _inventoryKey.currentState?.refresh();
+                  if (wasOpened) {
+                    _inventoryKey.currentState?.closeStockValuation();
+                    _inventoryKey.currentState?.refresh();
+                  }
+                } else if (entry.$1 == 'Stock valuation') {
+                  setState(() {
+                    _inventory = true;
+                    _inventoryOpened = true;
+                    _inventoryStockValuation = true;
+                  });
+                  _inventoryKey.currentState?.showStockValuation();
                 } else if (entry.$1 == 'Suppliers' && entry.$3 == null) {
                   _openSuppliers();
                 } else if (entry.$1 == 'Manage categories') {
@@ -1118,6 +1134,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         repository: widget.inventoryRepository,
                         menuRepository: widget.menuRepository,
                         onViewAdjustments: () => _showAuditLog(stockOnly: true),
+                        onStockValuationChanged: (isOpen) {
+                          if (mounted) {
+                            setState(() => _inventoryStockValuation = isOpen);
+                          }
+                        },
                         navigation: wide || !_navigationVisible
                             ? null
                             : _navigation(compact: true),

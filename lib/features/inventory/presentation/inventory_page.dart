@@ -10,6 +10,7 @@ import '../../../core/widgets/pos_select_field.dart';
 import 'inventory_workspace.dart';
 import 'stock_adjustment_dialog.dart';
 import 'stock_adjustment_history_dialog.dart';
+import 'stock_valuation_page.dart';
 import '../../../core/presentation/category_icons.dart';
 import '../../../core/presentation/category_symbol.dart';
 import '../../../core/widgets/category_icon_picker.dart';
@@ -23,10 +24,12 @@ class InventoryPage extends StatefulWidget {
     this.embedded = false,
     this.navigation,
     this.onViewAdjustments,
+    this.onStockValuationChanged,
   });
   final bool embedded;
   final Widget? navigation;
   final VoidCallback? onViewAdjustments;
+  final ValueChanged<bool>? onStockValuationChanged;
   final InventoryRepository? repository;
   final MenuRepository? menuRepository;
   @override
@@ -45,6 +48,7 @@ class InventoryPageState extends State<InventoryPage> {
   bool _loading = true;
   bool _refreshing = false;
   bool _hasLoadedInventory = false;
+  bool _showStockValuation = false;
   int _loadRequest = 0;
 
   @override
@@ -168,37 +172,45 @@ class InventoryPageState extends State<InventoryPage> {
     );
   }
 
-  Future<void> _viewStockValuation() async {
-    await showPosDialog<void>(
-      context: context,
-      builder: (_) => Theme(
-        data: Theme.of(context),
-        child: _StockValuationDialog(repository: _repository),
-      ),
-    );
+  void showStockValuation() {
+    if (_showStockValuation) return;
+    setState(() => _showStockValuation = true);
+    widget.onStockValuationChanged?.call(true);
+  }
+
+  void closeStockValuation() {
+    if (!_showStockValuation) return;
+    setState(() => _showStockValuation = false);
+    widget.onStockValuationChanged?.call(false);
   }
 
   @override
-  Widget build(BuildContext context) => InventoryWorkspace(
-    embedded: widget.embedded,
-    categoriesOnRight: widget.embedded,
-    navigation: widget.navigation,
-    items: _items,
-    categories: _categories,
-    loading: _loading,
-    error: _error,
-    onRefresh: _load,
-    onNewItem: () => _open(_FormMode.item),
-    onEditItem: (item) => _open(_FormMode.item, item: item),
-    onNewCategory: () => _open(_FormMode.category),
-    onAddStock: (item) => _open(_FormMode.stock, item: item),
-    onAdjustStock: _adjustStock,
-    onViewAdjustments: _viewStockAdjustments,
-    onViewValuation: _viewStockValuation,
-    onEditCategory: (category) => _open(_FormMode.category, category: category),
-    onManageModifiers: _manageModifiers,
-    onEditPartySurcharge: _editPartySurcharge,
-  );
+  Widget build(BuildContext context) => _showStockValuation
+      ? StockValuationPage(
+          repository: _repository,
+          navigation: widget.navigation,
+        )
+      : InventoryWorkspace(
+          embedded: widget.embedded,
+          categoriesOnRight: widget.embedded,
+          navigation: widget.navigation,
+          items: _items,
+          categories: _categories,
+          loading: _loading,
+          error: _error,
+          onRefresh: _load,
+          onNewItem: () => _open(_FormMode.item),
+          onEditItem: (item) => _open(_FormMode.item, item: item),
+          onNewCategory: () => _open(_FormMode.category),
+          onAddStock: (item) => _open(_FormMode.stock, item: item),
+          onAdjustStock: _adjustStock,
+          onViewAdjustments: _viewStockAdjustments,
+          onViewValuation: showStockValuation,
+          onEditCategory: (category) =>
+              _open(_FormMode.category, category: category),
+          onManageModifiers: _manageModifiers,
+          onEditPartySurcharge: _editPartySurcharge,
+        );
 
   Future<void> _editPartySurcharge(MenuItem item) async {
     final controller =
@@ -1032,15 +1044,24 @@ class _InventoryFormState extends State<_InventoryForm> {
   }
 }
 
-class _StockValuationDialog extends StatefulWidget {
-  const _StockValuationDialog({required this.repository});
+class _StockValuationView extends StatefulWidget {
+  const _StockValuationView({
+    // ignore: unused_element_parameter
+    super.key,
+    required this.repository,
+    required this.onBack,
+    // ignore: unused_element_parameter
+    this.navigation,
+  });
   final InventoryRepository repository;
+  final VoidCallback onBack;
+  final Widget? navigation;
 
   @override
-  State<_StockValuationDialog> createState() => _StockValuationDialogState();
+  State<_StockValuationView> createState() => _StockValuationViewState();
 }
 
-class _StockValuationDialogState extends State<_StockValuationDialog> {
+class _StockValuationViewState extends State<_StockValuationView> {
   List<StockValuationLine>? _lines;
   String? _error;
 
