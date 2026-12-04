@@ -449,3 +449,14 @@ Read this file before project work and update it after each task that changes th
   dialog tests assert the active theme instead of a forced dark surface.
   `flutter analyze --no-pub` passed; the final admin/report/tablet suite passed
   all 85 tests. Live device visual review remains useful.
+- Admin refinement: Receipt Design editor/preview panels, labels, layout
+  selector and divider follow the active palette while the paper receipt stays
+  printer-like. Audit Log gains embedded edge insets and bordered event cards;
+  supplier purchase/return cards clip hover ink to rounded borders. Inventory
+  header buttons and category count/edit slots are aligned with 44px touch
+  targets. Shared Admin button themes standardize filled/outlined/text/icon
+  actions; date presets and range stepper use theme-aware surfaces, selected
+  states and short transitions. Order History cards gain borders and its date
+  controls use matching colors. Receipt preview tab switching is animated.
+  No repository, calculation, or SQL changes. `flutter analyze --no-pub` and
+  the focused receipt/date/inventory/admin/history/supplier suite passed.

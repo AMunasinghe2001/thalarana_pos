@@ -183,10 +183,9 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
       );
       if (mounted) {
         setState(
-          () =>
-              _notice = _current.printKot
-                  ? 'Sample receipt and kitchen token (KOT) sent to printer. No sale was created.'
-                  : 'Sample receipt sent to printer. No sale was created.',
+          () => _notice = _current.printKot
+              ? 'Sample receipt and kitchen token (KOT) sent to printer. No sale was created.'
+              : 'Sample receipt sent to printer. No sale was created.',
         );
       }
     } catch (error) {
@@ -210,9 +209,9 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
               style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Choose how new and reprinted customer bills look.',
-              style: TextStyle(color: Color(0xFF9DAC9E)),
+              style: TextStyle(color: PosPalette.of(context).muted),
             ),
             if (widget.navigation != null) ...[
               const SizedBox(height: 20),
@@ -246,12 +245,14 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
     },
   );
 
-  Widget _panel(Widget child) => Container(
-    padding: const EdgeInsets.all(24),
+  Widget _panel(Widget child) => AnimatedContainer(
+    duration: const Duration(milliseconds: 200),
+    curve: Curves.easeOutCubic,
+    padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: AppTheme.posPanel,
+      color: PosPalette.of(context).panel,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFF34433A)),
+      border: Border.all(color: PosPalette.of(context).border),
     ),
     child: child,
   );
@@ -267,9 +268,9 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'These settings are saved on this device and used for every receipt print.',
-            style: TextStyle(color: Color(0xFF9DAC9E)),
+            style: TextStyle(color: PosPalette.of(context).muted),
           ),
           const SizedBox(height: 20),
           _field(_name, 'Business name', 48, required: true),
@@ -315,16 +316,16 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
             ],
           ),
           const SizedBox(height: 24),
-          const Divider(color: Color(0xFF34433A)),
+          Divider(color: PosPalette.of(context).border),
           const SizedBox(height: 14),
           const Text(
             'Kitchen Order Token (KOT) for cook',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Prints a preparation slip for the kitchen along with customer bills so the cook prepares items in order.',
-            style: TextStyle(color: Color(0xFF9DAC9E), fontSize: 13),
+            style: TextStyle(color: PosPalette.of(context).muted, fontSize: 13),
           ),
           const SizedBox(height: 12),
           SwitchListTile.adaptive(
@@ -408,12 +409,16 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
     return OutlinedButton.icon(
       onPressed: () => setState(() => _layout = layout),
       style: OutlinedButton.styleFrom(
-        foregroundColor: selected ? AppTheme.posGreen : const Color(0xFFDDE5DD),
+        foregroundColor: selected
+            ? PosPalette.of(context).accent
+            : Theme.of(context).colorScheme.onSurface,
         backgroundColor: selected
-            ? AppTheme.posGreen.withValues(alpha: .13)
+            ? PosPalette.of(context).accent.withValues(alpha: .13)
             : null,
         side: BorderSide(
-          color: selected ? AppTheme.posGreen : const Color(0xFF566359),
+          color: selected
+              ? PosPalette.of(context).accent
+              : PosPalette.of(context).border,
         ),
       ),
       icon: Icon(icon),
@@ -459,13 +464,22 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
             _previewTab == 0
                 ? 'Example customer bill. Paper width and image quality vary by printer.'
                 : 'Example kitchen order token (KOT) given to the cook to prepare food in order.',
-            style: const TextStyle(color: Color(0xFF9DAC9E)),
+            style: TextStyle(color: PosPalette.of(context).muted),
           ),
           const SizedBox(height: 20),
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 370),
-              child: _previewTab == 0 ? _customerReceiptPreview() : _kotPreview(),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOutCubic,
+                child: KeyedSubtree(
+                  key: ValueKey(_previewTab),
+                  child: _previewTab == 0
+                      ? _customerReceiptPreview()
+                      : _kotPreview(),
+                ),
+              ),
             ),
           ),
         ],
@@ -481,10 +495,7 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
       fontSize: 12,
     );
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 22,
-        vertical: 26,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
       color: const Color(0xFFFFFCF3),
       child: DefaultTextStyle(
         style: previewText,
@@ -496,9 +507,7 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
               const SizedBox(height: 12),
             ],
             Text(
-              settings.storeName.isEmpty
-                  ? 'Business name'
-                  : settings.storeName,
+              settings.storeName.isEmpty ? 'Business name' : settings.storeName,
               textAlign: TextAlign.center,
               style: previewText.copyWith(
                 fontSize: 18,
@@ -510,14 +519,10 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
               settings.phone,
               settings.header,
             ])
-              if (line.isNotEmpty)
-                Text(line, textAlign: TextAlign.center),
+              if (line.isNotEmpty) Text(line, textAlign: TextAlign.center),
             const SizedBox(height: 6),
             const Text('Order #5225', textAlign: TextAlign.center),
-            const Text(
-              '2026-11-24 12:32',
-              textAlign: TextAlign.center,
-            ),
+            const Text('2026-11-24 12:32', textAlign: TextAlign.center),
             const Divider(color: Color(0xFF778076)),
             const Text('Order type: TAKEAWAY'),
             const Text('Payment: CASH'),
@@ -554,11 +559,7 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
                   : 'Chicken Koththu',
             ),
             if (settings.layout == ReceiptLayout.itemized)
-              const _PreviewColumns(
-                qty: '1',
-                price: '850.00',
-                amount: '850.00',
-              )
+              const _PreviewColumns(qty: '1', price: '850.00', amount: '850.00')
             else
               const _PreviewRow('  1 x 850.00', '850.00'),
             const Divider(color: Color(0xFF778076)),
@@ -584,10 +585,7 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
       fontSize: 12,
     );
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 22,
-        vertical: 26,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
       color: const Color(0xFFFFF9E6), // Distinct kitchen slip tint
       child: DefaultTextStyle(
         style: previewText,
@@ -610,10 +608,7 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
-            const Text(
-              '2026-11-24 12:32',
-              textAlign: TextAlign.center,
-            ),
+            const Text('2026-11-24 12:32', textAlign: TextAlign.center),
             const Divider(color: Color(0xFF778076)),
             const Text(
               'Order Type: TAKEAWAY',
@@ -624,10 +619,16 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
               children: [
                 SizedBox(
                   width: 40,
-                  child: Text('QTY', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: Text(
+                    'QTY',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
                 Expanded(
-                  child: Text('ITEM / PREPARATION', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: Text(
+                    'ITEM / PREPARATION',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -655,7 +656,10 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
                         padding: EdgeInsets.only(top: 2, left: 6),
                         child: Text(
                           '>> Meat portion x1',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11,
+                          ),
                         ),
                       ),
                     ],

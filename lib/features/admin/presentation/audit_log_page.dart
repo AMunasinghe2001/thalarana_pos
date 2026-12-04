@@ -231,7 +231,10 @@ class AuditLogPageState extends State<AuditLogPage>
             ),
       body: SafeArea(
         child: Padding(
-          padding: EdgeInsets.all(widget.embedded ? 0 : 20),
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.embedded ? 16 : 20,
+            vertical: widget.embedded ? 12 : 20,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -250,7 +253,7 @@ class AuditLogPageState extends State<AuditLogPage>
                 _stockAdjustmentsOnly
                     ? 'All manually removed stock: damaged, expired, lost or other wastage.'
                     : 'Bills, stock, pricing, shifts, drawer movements and supplier payments.',
-                style: TextStyle(color: Color(0xFF99A69B)),
+                style: TextStyle(color: PosPalette.of(context).muted),
               ),
               const SizedBox(height: 18),
               BusinessDateControls(
@@ -297,7 +300,7 @@ class AuditLogPageState extends State<AuditLogPage>
               const SizedBox(height: 12),
               Text(
                 '${_events.length} events loaded${_hasMore ? ' · More available' : ''}',
-                style: const TextStyle(color: Color(0xFF99A69B)),
+                style: TextStyle(color: PosPalette.of(context).muted),
               ),
               if (_error != null && _events.isNotEmpty)
                 Text(
@@ -397,6 +400,11 @@ class AuditLogPageState extends State<AuditLogPage>
     return Card(
       color: PosPalette.of(context).panel,
       elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: PosPalette.of(context).border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(

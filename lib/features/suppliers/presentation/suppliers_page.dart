@@ -976,6 +976,11 @@ class SuppliersPageState extends State<SuppliersPage> {
     return Card(
       margin: EdgeInsets.zero,
       color: PosPalette.of(context).panel,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: PosPalette.of(context).border),
+      ),
       child: ExpansionTile(
         title: Text(
           'Purchase #${purchase['purchase_number']}',
@@ -1093,6 +1098,11 @@ class SuppliersPageState extends State<SuppliersPage> {
     return Card(
       margin: EdgeInsets.zero,
       color: PosPalette.of(context).panel,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: PosPalette.of(context).border),
+      ),
       child: ExpansionTile(
         leading: const CircleAvatar(
           backgroundColor: Color(0x3328C77B),

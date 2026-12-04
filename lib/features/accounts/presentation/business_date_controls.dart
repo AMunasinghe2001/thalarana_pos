@@ -68,99 +68,147 @@ class BusinessDateControls extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final value in [
-            ReportPeriod.day,
-            ReportPeriod.week,
-            ReportPeriod.month,
-            ReportPeriod.year,
-          ])
-            ChoiceChip(
-              label: Text(switch (value) {
-                ReportPeriod.day => 'Today',
-                ReportPeriod.week => 'This week',
-                ReportPeriod.month => 'This month',
-                _ => 'This year',
-              }),
-              selected: period == value,
-              onSelected: (_) => onChanged(
-                value,
-                _bounded(ReportRange.forPeriod(value, BusinessDate.today())),
-              ),
-            ),
-          OutlinedButton.icon(
-            onPressed: () => _pick(context, custom: true),
-            icon: const Icon(Icons.date_range),
-            label: const Text('Custom range'),
-          ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (period != ReportPeriod.custom)
-            IconButton(
-              tooltip: 'Previous period',
-              onPressed:
-                  range.start.year >= 2000 &&
-                      range.start.isAfter(DateTime.utc(2000))
-                  ? () => _step(-1)
-                  : null,
-              icon: const Icon(Icons.chevron_left),
-            ),
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                BusinessDate.iso(range.start),
-                style: TextStyle(
-                  color: PosPalette.of(context).muted,
-                  fontSize: 12,
+  Widget build(BuildContext context) {
+    final palette = PosPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final value in [
+              ReportPeriod.day,
+              ReportPeriod.week,
+              ReportPeriod.month,
+              ReportPeriod.year,
+            ])
+              ChoiceChip(
+                label: Text(switch (value) {
+                  ReportPeriod.day => 'Today',
+                  ReportPeriod.week => 'This week',
+                  ReportPeriod.month => 'This month',
+                  _ => 'This year',
+                }),
+                selected: period == value,
+                showCheckmark: true,
+                checkmarkColor: palette.accent,
+                backgroundColor: palette.panel,
+                selectedColor: palette.accent.withValues(alpha: .15),
+                side: BorderSide(
+                  color: period == value
+                      ? palette.accent.withValues(alpha: .4)
+                      : palette.border,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                onSelected: (_) => onChanged(
+                  value,
+                  _bounded(ReportRange.forPeriod(value, BusinessDate.today())),
                 ),
               ),
-              Icon(
-                Icons.arrow_forward_rounded,
-                size: 14,
-                color: PosPalette.of(context).muted,
-              ),
-              Text(
-                BusinessDate.iso(range.end),
-                style: TextStyle(
-                  color: PosPalette.of(context).muted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-          if (period != ReportPeriod.custom)
-            IconButton(
-              tooltip: 'Next period',
-              onPressed: range.end.isBefore(BusinessDate.today())
-                  ? () => _step(1)
-                  : null,
-              icon: const Icon(Icons.chevron_right),
+            OutlinedButton.icon(
+              onPressed: () => _pick(context, custom: true),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              icon: const Icon(Icons.date_range, size: 18),
+              label: const Text('Custom range'),
             ),
-          TextButton.icon(
-            onPressed: () => _pick(context),
-            icon: const Icon(Icons.edit_calendar),
-            label: Text(
-              period == ReportPeriod.custom
-                  ? 'Edit range'
-                  : 'Choose ${period.name}',
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: palette.panel,
+                border: Border.all(color: palette.border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (period != ReportPeriod.custom)
+                    IconButton(
+                      tooltip: 'Previous period',
+                      onPressed:
+                          range.start.year >= 2000 &&
+                              range.start.isAfter(DateTime.utc(2000))
+                          ? () => _step(-1)
+                          : null,
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOutCubic,
+                      child: Row(
+                        key: ValueKey(
+                          '${BusinessDate.iso(range.start)}-${BusinessDate.iso(range.end)}',
+                        ),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            BusinessDate.iso(range.start),
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 14,
+                              color: palette.muted,
+                            ),
+                          ),
+                          Text(
+                            BusinessDate.iso(range.end),
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (period != ReportPeriod.custom)
+                    IconButton(
+                      tooltip: 'Next period',
+                      onPressed: range.end.isBefore(BusinessDate.today())
+                          ? () => _step(1)
+                          : null,
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    ],
-  );
+            TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () => _pick(context),
+              icon: const Icon(Icons.edit_calendar, size: 18),
+              label: Text(
+                period == ReportPeriod.custom
+                    ? 'Edit range'
+                    : 'Choose ${period.name}',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

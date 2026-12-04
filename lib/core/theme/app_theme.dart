@@ -48,6 +48,43 @@ abstract final class AppTheme {
   static const posGreen = Color(0xFF26C778);
   static const posPanel = Color(0xFF202623);
 
+  /// Consistent, touch-friendly actions throughout the Admin workspace.
+  static ThemeData adminControls(ThemeData base) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+    );
+    const size = WidgetStatePropertyAll(Size(0, 44));
+    const padding = WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 14),
+    );
+    return base.copyWith(
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: size,
+          padding: padding,
+          shape: WidgetStatePropertyAll(shape),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: size,
+          padding: padding,
+          shape: WidgetStatePropertyAll(shape),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: size,
+          padding: padding,
+          shape: WidgetStatePropertyAll(shape),
+        ),
+      ),
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(44, 44))),
+      ),
+    );
+  }
+
   /// Shared calendar palette. Individual controls retain shaped hover,
   /// pressed and keyboard feedback, including the custom month/year button.
   static Widget datePickerBuilder(BuildContext context, Widget? child) => Theme(

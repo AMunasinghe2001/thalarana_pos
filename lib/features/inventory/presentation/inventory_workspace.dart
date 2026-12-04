@@ -92,7 +92,7 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
               )
               .toList();
           final categoryPanel = SizedBox(
-            width: 220,
+            width: 232,
             child: _panel(
               ListView(
                 children: [
@@ -182,6 +182,9 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                   children: [
                                     if (widget.onViewAdjustments != null)
                                       OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 44),
+                                        ),
                                         onPressed: widget.loading
                                             ? null
                                             : widget.onViewAdjustments,
@@ -195,6 +198,9 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                       ),
                                     if (widget.onViewValuation != null)
                                       OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 44),
+                                        ),
                                         onPressed: widget.loading
                                             ? null
                                             : widget.onViewValuation,
@@ -218,6 +224,9 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                         label: const Text('New category'),
                                       ),
                                     FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(0, 44),
+                                      ),
                                       onPressed:
                                           widget.loading || widget.error != null
                                           ? null
@@ -435,6 +444,9 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
   );
 
   Widget _categoryTile(String? id, String name) => ListTile(
+    minTileHeight: 48,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+    horizontalTitleGap: 8,
     selected: _category == id,
     selectedColor: AppTheme.posGreen,
     selectedTileColor: AppTheme.posGreen.withValues(alpha: .12),
@@ -448,29 +460,35 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
             size: 20,
           ),
     title: Text(name, style: const TextStyle(fontSize: 13)),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '${id == null ? widget.items.length : widget.items.where((i) => i.categoryId == id).length}',
-          style: const TextStyle(fontSize: 11),
-        ),
-        if (id != null && widget.onEditCategory != null) ...[
-          const SizedBox(width: 2),
-          IconButton(
-            tooltip: 'Edit $name',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
-            onPressed: () {
-              final category = widget.categories
-                  .where((category) => category.id == id)
-                  .firstOrNull;
-              if (category != null) widget.onEditCategory!(category);
-            },
-            icon: const Icon(Icons.edit_outlined),
+    trailing: SizedBox(
+      width: 64,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Text(
+            '${id == null ? widget.items.length : widget.items.where((i) => i.categoryId == id).length}',
+            style: const TextStyle(fontSize: 11),
           ),
+          if (id != null && widget.onEditCategory != null) ...[
+            const SizedBox(width: 2),
+            IconButton(
+              tooltip: 'Edit $name',
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+              padding: EdgeInsets.zero,
+              iconSize: 18,
+              onPressed: () {
+                final category = widget.categories
+                    .where((category) => category.id == id)
+                    .firstOrNull;
+                if (category != null) widget.onEditCategory!(category);
+              },
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          ] else
+            const SizedBox(width: 40),
         ],
-      ],
+      ),
     ),
     onTap: () => setState(() => _category = id),
   );

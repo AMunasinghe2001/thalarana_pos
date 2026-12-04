@@ -131,6 +131,42 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
+  testWidgets('receipt editor panels follow light and dark themes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    for (final theme in [AppTheme.light, AppTheme.pos]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const Scaffold(body: ReceiptDesignPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panels = tester
+          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+          .where(
+            (panel) =>
+                panel.decoration is BoxDecoration &&
+                (panel.decoration! as BoxDecoration).borderRadius ==
+                    BorderRadius.circular(20),
+          )
+          .toList();
+      expect(panels, hasLength(2));
+      for (final panel in panels) {
+        expect(
+          (panel.decoration! as BoxDecoration).color,
+          theme.brightness == Brightness.dark
+              ? const Color(0xFF202623)
+              : Colors.white,
+        );
+      }
+      expect(find.text('Printed details'), findsOneWidget);
+      expect(find.text('Live preview'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('sample print sends the edited design without saving a sale', (
     tester,
   ) async {
@@ -158,40 +194,43 @@ void main() {
     expect(find.textContaining('No sale was created'), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
-  test('KOT bytes contains item sequence and preparation information', () async {
-    final bytes = await PrinterService().buildKotBytes(
-      orderNumber: 5225,
-      dateTime: DateTime.utc(2026, 11, 24, 12, 32),
-      lines: const [
-        ReceiptLine(
-          'Mixed Fried Rice',
-          2,
-          1150,
-          modifiers: [
-            ReceiptModifier(
-              id: null,
-              name: 'Extra chicken',
-              quantity: 1,
-              unitCents: 20000,
-            ),
-          ],
-        ),
-        ReceiptLine('Chicken Koththu', 1, 850),
-      ],
-      orderType: 'takeaway',
-    );
-    final text = latin1.decode(bytes);
-    expect(text, contains('KITCHEN ORDER (KOT)'));
-    expect(text, contains('Order #5225'));
-    expect(text, contains('TAKEAWAY'));
-    expect(text, contains('QTY'));
-    expect(text, contains('2x'));
-    expect(text, contains('1. Mixed Fried Rice'));
-    expect(text, contains('>> Extra chicken x1'));
-    expect(text, contains('1x'));
-    expect(text, contains('2. Chicken Koththu'));
-    expect(text, contains('Total items: 3'));
-  });
+  test(
+    'KOT bytes contains item sequence and preparation information',
+    () async {
+      final bytes = await PrinterService().buildKotBytes(
+        orderNumber: 5225,
+        dateTime: DateTime.utc(2026, 11, 24, 12, 32),
+        lines: const [
+          ReceiptLine(
+            'Mixed Fried Rice',
+            2,
+            1150,
+            modifiers: [
+              ReceiptModifier(
+                id: null,
+                name: 'Extra chicken',
+                quantity: 1,
+                unitCents: 20000,
+              ),
+            ],
+          ),
+          ReceiptLine('Chicken Koththu', 1, 850),
+        ],
+        orderType: 'takeaway',
+      );
+      final text = latin1.decode(bytes);
+      expect(text, contains('KITCHEN ORDER (KOT)'));
+      expect(text, contains('Order #5225'));
+      expect(text, contains('TAKEAWAY'));
+      expect(text, contains('QTY'));
+      expect(text, contains('2x'));
+      expect(text, contains('1. Mixed Fried Rice'));
+      expect(text, contains('>> Extra chicken x1'));
+      expect(text, contains('1x'));
+      expect(text, contains('2. Chicken Koththu'));
+      expect(text, contains('Total items: 3'));
+    },
+  );
 
   testWidgets('live preview switches between customer bill and cook KOT', (
     tester,

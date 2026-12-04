@@ -369,6 +369,24 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                             ChoiceChip(
                               label: const Text('All dates'),
                               selected: _allUnpaidDates,
+                              backgroundColor: PosPalette.of(context).panel,
+                              selectedColor: PosPalette.of(
+                                context,
+                              ).accent.withValues(alpha: .15),
+                              side: BorderSide(
+                                color: _allUnpaidDates
+                                    ? PosPalette.of(
+                                        context,
+                                      ).accent.withValues(alpha: .4)
+                                    : PosPalette.of(context).border,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
                               onSelected: (_) {
                                 setState(() => _allUnpaidDates = true);
                                 _apply();
@@ -385,6 +403,24 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                 _ => 'This year',
                               }),
                               selected: !_allUnpaidDates && _period == period,
+                              backgroundColor: PosPalette.of(context).panel,
+                              selectedColor: PosPalette.of(
+                                context,
+                              ).accent.withValues(alpha: .15),
+                              side: BorderSide(
+                                color: !_allUnpaidDates && _period == period
+                                    ? PosPalette.of(
+                                        context,
+                                      ).accent.withValues(alpha: .4)
+                                    : PosPalette.of(context).border,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
                               onSelected: (_) => _preset(period),
                             ),
                         ],
@@ -408,9 +444,10 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                             _allUnpaidDates
                                 ? 'All unpaid bill dates'
                                 : '${BusinessDate.iso(_range.start)} → ${BusinessDate.iso(_range.end)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
+                              color: PosPalette.of(context).muted,
                             ),
                           ),
                           if (!_allUnpaidDates &&
@@ -424,6 +461,9 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                               icon: const Icon(Icons.chevron_right),
                             ),
                           TextButton.icon(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                            ),
                             onPressed: () => _choosePeriod(context),
                             icon: const Icon(Icons.edit_calendar_outlined),
                             label: Text(
@@ -453,6 +493,12 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                             final summary = snapshot.data!;
                             return Card(
                               color: PosPalette.of(context).panel,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: PosPalette.of(context).border,
+                                ),
+                              ),
                               child: Padding(
                                 padding: const EdgeInsets.all(14),
                                 child: Wrap(
@@ -629,6 +675,9 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                         clipBehavior: Clip.antiAlias,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: PosPalette.of(context).border,
+                          ),
                         ),
                         child: InkWell(
                           onTap: () => showDialog<void>(

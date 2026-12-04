@@ -51,6 +51,7 @@ void main() {
               onRefresh: () {},
               onNewItem: () {},
               onNewCategory: () {},
+              onEditCategory: (_) {},
               onAddStock: (item) => selected = item,
               onEditItem: (item) => edited = item,
             ),
@@ -60,6 +61,14 @@ void main() {
         expect(find.text('Chicken Rice'), findsOneWidget);
         if (size.width >= 950) {
           expect(find.byIcon(Icons.coffee_rounded), findsWidgets);
+          final category = tester.widget<ListTile>(
+            find.widgetWithText(ListTile, 'Rice'),
+          );
+          expect((category.trailing! as SizedBox).width, 64);
+          expect(
+            tester.getSize(find.byTooltip('Edit Rice')),
+            const Size(40, 44),
+          );
         }
         final riceRow = find
             .ancestor(of: find.text('Chicken Rice'), matching: find.byType(Row))
