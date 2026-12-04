@@ -147,7 +147,7 @@ Future<void> fillEntry(
     matching: find.byType(TextFormField),
   );
   await tester.enterText(fields.at(0), amount);
-  await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+  await tester.tap(find.text('Select a category'));
   await tester.pumpAndSettle();
   await tester.tap(find.text(category).last);
   await tester.pumpAndSettle();

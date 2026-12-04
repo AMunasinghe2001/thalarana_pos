@@ -6,7 +6,7 @@ import 'package:thalarana_pos/features/suppliers/presentation/suppliers_page.dar
 
 void main() {
   testWidgets(
-    'supplier purchase searches and selects tracked inventory items only',
+    'supplier purchase selects and changes tracked inventory items only',
     (tester) async {
       Object? saved;
       const items = [
@@ -63,24 +63,22 @@ void main() {
 
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      final itemField = find.widgetWithText(
-        TextField,
-        'Tracked inventory item',
-      );
-      await tester.tap(itemField);
+      await tester.tap(find.text('Select an item'));
       await tester.pumpAndSettle();
       expect(find.text('Bottled Water 1L'), findsOneWidget);
       expect(find.text('Cola 400ml'), findsOneWidget);
       expect(find.text('Vegetable Fried Rice'), findsNothing);
 
-      await tester.enterText(itemField, 'water');
-      await tester.pumpAndSettle();
-
-      expect(find.text('Bottled Water 1L'), findsOneWidget);
-      expect(find.text('Cola 400ml'), findsNothing);
-      expect(find.text('Vegetable Fried Rice'), findsNothing);
-
       await tester.tap(find.text('Bottled Water 1L'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bottled Water 1L'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cola 400ml').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Rs. 200.00'), findsOneWidget);
+      await tester.tap(find.text('Cola 400ml'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bottled Water 1L').last);
       await tester.pumpAndSettle();
       expect(find.text('Rs. 200.00'), findsOneWidget);
       expect(
@@ -91,9 +89,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Case').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Contains inner packs / boxes'));
+      final innerPacks = find.text('Contains inner packs / boxes');
+      await tester.ensureVisible(innerPacks);
+      await tester.tap(innerPacks);
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Qty bought'), '3');
+      final quantity = find.widgetWithText(TextField, 'Qty bought');
+      await tester.ensureVisible(quantity);
+      await tester.enterText(quantity, '3');
       await tester.enterText(
         find.widgetWithText(TextField, 'Packs inside'),
         '10',
@@ -266,7 +268,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Purchase batch (old / new stock)'), findsOneWidget);
-    await tester.tap(find.text('Purchase batch (old / new stock)'));
+    final batchField = find.text('Purchase batch (old / new stock)');
+    await tester.ensureVisible(batchField);
+    await tester.tap(batchField);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Purchase #7').last);
     await tester.pumpAndSettle();

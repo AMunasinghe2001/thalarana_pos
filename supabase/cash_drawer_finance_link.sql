@@ -29,12 +29,12 @@ returns jsonb language sql stable security invoker set search_path = public as $
   ), supplier_out as (
     select coalesce(sum(round(p.amount * 100)::bigint),0) as cents
     from public.supplier_payments p cross join shift s
-    where p.payment_method = 'cash' and p.created_at >= s.opened_at and p.created_at < p_as_of
+    where p.payment_method = 'cash_drawer' and p.created_at >= s.opened_at and p.created_at < p_as_of
   ), expense_out as (
     select coalesce(sum(round(e.amount * 100)::bigint),0) as cents
     from public.finance_entries e cross join shift s
     where e.entry_type = 'expense' and e.voided_at is null
-      and e.supplier_payment_id is null and e.payment_method = 'cash'
+      and e.supplier_payment_id is null and e.payment_method = 'cash_drawer'
       and e.created_at >= s.opened_at and e.created_at < p_as_of
       and not exists (
         select 1 from public.cash_drawer_movements m

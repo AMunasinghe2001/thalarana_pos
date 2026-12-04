@@ -9,7 +9,7 @@ alter table public.finance_entries
   drop constraint if exists finance_entries_payment_method_check;
 alter table public.finance_entries
   add constraint finance_entries_payment_method_check
-  check (payment_method is null or payment_method in ('cash','card','bank_transfer','other'));
+  check (payment_method is null or payment_method in ('cash','cash_drawer','card','bank_transfer','other'));
 
 drop function if exists public.add_finance_entry(date,text,bigint,text,text,uuid);
 create or replace function public.add_finance_entry(
@@ -23,7 +23,7 @@ begin
     or p_amount_cents is null or p_amount_cents <= 0 or p_amount_cents > 999999999999
     or p_category is null or length(btrim(p_category)) not between 1 and 80
     or length(coalesce(p_note,'')) > 300
-    or (p_type = 'expense' and coalesce(p_payment_method,'') not in ('cash','card','bank_transfer','other')) then
+    or (p_type = 'expense' and coalesce(p_payment_method,'') not in ('cash','cash_drawer','card','bank_transfer','other')) then
     raise exception 'Invalid income/expense entry';
   end if;
   if not exists (select 1 from public.finance_categories c
@@ -114,12 +114,12 @@ returns jsonb language sql stable security invoker set search_path = public as $
   ), supplier_out as (
     select coalesce(sum(round(p.amount * 100)::bigint),0) as cents
     from public.supplier_payments p cross join shift s
-    where p.payment_method = 'cash' and p.created_at >= s.opened_at and p.created_at < p_as_of
+    where p.payment_method = 'cash_drawer' and p.created_at >= s.opened_at and p.created_at < p_as_of
   ), expense_out as (
     select coalesce(sum(round(e.amount * 100)::bigint),0) as cents
     from public.finance_entries e cross join shift s
     where e.entry_type = 'expense' and e.voided_at is null
-      and e.supplier_payment_id is null and e.payment_method = 'cash'
+      and e.supplier_payment_id is null and e.payment_method = 'cash_drawer'
       and e.created_at >= s.opened_at and e.created_at < p_as_of
   ), movement as (
     select coalesce(sum(amount_cents) filter (where movement_type = 'paid_in'),0)::bigint as paid_in,

@@ -794,7 +794,7 @@ declare
 begin
   if p_purchase_id is null or p_amount_cents is null or p_amount_cents <= 0
     or p_amount_cents > 999999999999 or p_payment_date is null
-    or p_payment_method not in ('cash','bank_transfer','card')
+    or p_payment_method not in ('cash','cash_drawer','bank_transfer','card')
     or length(coalesce(p_note,'')) > 300 then
     raise exception 'Enter a valid supplier payment';
   end if;

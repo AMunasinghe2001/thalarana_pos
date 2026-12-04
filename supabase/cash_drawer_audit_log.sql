@@ -16,7 +16,7 @@ declare
 begin
   if p_purchase_id is null or p_amount_cents is null or p_amount_cents <= 0
     or p_amount_cents > 999999999999 or p_payment_date is null
-    or p_payment_method not in ('cash','bank_transfer','card')
+    or p_payment_method not in ('cash','cash_drawer','bank_transfer','card')
     or length(coalesce(p_note,'')) > 300 then
     raise exception 'Enter a valid supplier payment';
   end if;
@@ -60,7 +60,7 @@ create or replace function public.get_business_audit_log(
     union all select s.id, 'cash_shift_opened', s.opened_at, 'Cash shift opened', jsonb_build_object('opening_cash_cents',s.opening_cash_cents),s.opened_by from public.cashier_shifts s
     union all select s.id, 'cash_shift_closed', s.closed_at, 'Cash shift closed', jsonb_build_object('expected_cash_cents',s.expected_cash_cents,'actual_cash_cents',s.actual_cash_cents,'variance_cents',s.variance_cents),s.closed_by from public.cashier_shifts s where s.closed_at is not null
     union all select m.id, 'cash_drawer_movement', m.created_at, case when m.movement_type='paid_in' then 'Cash paid in' else 'Cash paid out' end, jsonb_build_object('movement_type',m.movement_type,'amount_cents',m.amount_cents,'reason',m.reason,'finance_entry_id',m.finance_entry_id),m.created_by from public.cash_drawer_movements m
-    union all select pay.id, 'supplier_payment', pay.created_at, case when pay.payment_method='cash' then 'Supplier paid by cash' else 'Supplier payment recorded' end, jsonb_build_object('supplier_name',sup.name,'purchase_number',purchase.purchase_number,'payment_method',pay.payment_method,'amount_cents',round(pay.amount*100)::bigint,'payment_date',pay.payment_date,'note',pay.note),pay.created_by from public.supplier_payments pay join public.supplier_purchases purchase on purchase.id=pay.purchase_id join public.suppliers sup on sup.id=purchase.supplier_id
+    union all select pay.id, 'supplier_payment', pay.created_at, case when pay.payment_method='cash_drawer' then 'Supplier paid from cash drawer' else 'Supplier payment recorded' end, jsonb_build_object('supplier_name',sup.name,'purchase_number',purchase.purchase_number,'payment_method',pay.payment_method,'amount_cents',round(pay.amount*100)::bigint,'payment_date',pay.payment_date,'note',pay.note),pay.created_by from public.supplier_payments pay join public.supplier_purchases purchase on purchase.id=pay.purchase_id join public.suppliers sup on sup.id=purchase.supplier_id
   )
   select e.id,e.event_type,e.event_at,e.title,e.details,e.actor_id from events e
   where coalesce(trim(p_search),'')='' or e.title ilike '%'||trim(p_search)||'%'

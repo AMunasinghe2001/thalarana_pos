@@ -129,7 +129,8 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
   String _type = 'all';
   bool _unpaidOnly = false;
   bool _paidOnly = false;
-  bool _allUnpaidDates = false;
+  // Kept null: unpaid history now follows the selected period and has no
+  // all-time aging summary panel.
   Future<UnpaidBillsSummary>? _unpaidSummaryFuture;
   ReportPeriod _period = ReportPeriod.day;
   @override
@@ -155,9 +156,6 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
 
   void _apply() {
     _debounce?.cancel();
-    if (_unpaidOnly) {
-      _unpaidSummaryFuture = _repository.unpaidSummary();
-    }
     _cubit.load(
       HistoryFilter(
         range: _range,
@@ -165,7 +163,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
         type: _type == 'all' ? null : _type,
         unpaidOnly: _unpaidOnly,
         paidOnly: _paidOnly,
-        allUnpaidDates: _allUnpaidDates,
+        allUnpaidDates: false,
       ),
     );
   }
@@ -175,7 +173,6 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     setState(() {
       _unpaidOnly = true;
       _paidOnly = false;
-      _allUnpaidDates = true;
       _type = 'all';
       _search.clear();
     });
@@ -186,9 +183,6 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
   /// Scaffold/app bar. Repeated refresh taps do not stack identical requests.
   void refresh() {
     if (mounted && !_cubit.state.loading) {
-      if (_unpaidOnly) {
-        setState(() => _unpaidSummaryFuture = _repository.unpaidSummary());
-      }
       _cubit.load(
         HistoryFilter(
           range: _range,
@@ -196,7 +190,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
           type: _type == 'all' ? null : _type,
           unpaidOnly: _unpaidOnly,
           paidOnly: _paidOnly,
-          allUnpaidDates: _allUnpaidDates,
+          allUnpaidDates: false,
         ),
         true,
       );
@@ -255,25 +249,20 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                       ),
                       const SizedBox(height: 14),
                       AdminDateFilterBar(
-                        preset: _allUnpaidDates
-                            ? AdminDatePreset.all
-                            : switch (_period) {
-                                ReportPeriod.day => AdminDatePreset.day,
-                                ReportPeriod.week => AdminDatePreset.week,
-                                ReportPeriod.month => AdminDatePreset.month,
-                                ReportPeriod.year => AdminDatePreset.year,
-                                ReportPeriod.custom => AdminDatePreset.custom,
-                              },
-                        range: _allUnpaidDates
-                            ? null
-                            : DateTimeRange(
-                                start: _range.start,
-                                end: _range.end,
-                              ),
-                        showAllDates: _unpaidOnly,
+                        preset: switch (_period) {
+                          ReportPeriod.day => AdminDatePreset.day,
+                          ReportPeriod.week => AdminDatePreset.week,
+                          ReportPeriod.month => AdminDatePreset.month,
+                          ReportPeriod.year => AdminDatePreset.year,
+                          ReportPeriod.custom => AdminDatePreset.custom,
+                        },
+                        range: DateTimeRange(
+                          start: _range.start,
+                          end: _range.end,
+                        ),
+                        showAllDates: false,
                         onChanged: (preset, value) {
                           setState(() {
-                            _allUnpaidDates = preset == AdminDatePreset.all;
                             if (value != null) {
                               _range = ReportRange(value.start, value.end);
                               _period = switch (preset) {
@@ -305,7 +294,6 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                 setState(() {
                                   _paidOnly = status == 'Paid';
                                   _unpaidOnly = status == 'Unpaid';
-                                  _allUnpaidDates = _unpaidOnly;
                                 });
                                 _apply();
                               },

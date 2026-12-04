@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/pos_date_picker.dart';
+import '../../../core/widgets/pos_select_field.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/widgets/pos_dialog.dart';
 import '../data/accounts_repository.dart';
@@ -81,7 +82,6 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
   Widget build(BuildContext context) => Theme(
     data: Theme.of(context),
     child: AlertDialog(
-      scrollable: true,
       title: PosDialogHeader(
         icon: widget.type == 'income'
             ? Icons.add_circle_outline
@@ -143,19 +143,16 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
                   },
                 ),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _categoryId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  hint: const Text('Select a category'),
-                  items: [
+                PosSelectField<String>(
+                  label: 'Category',
+                  hint: 'Select a category',
+                  value: _categoryId,
+                  options: [
                     for (final category in widget.categories)
-                      DropdownMenuItem(
-                        value: category.id,
-                        child: Text(
-                          category.name,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      PosSelectOption(
+                        category.id,
+                        category.name,
+                        Icons.category_outlined,
                       ),
                   ],
                   onChanged: _saving
@@ -166,29 +163,35 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
                 ),
                 if (widget.type == 'expense') ...[
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: _paymentMethod,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Paid using',
-                      prefixIcon: Icon(Icons.payments_outlined),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                      DropdownMenuItem(value: 'card', child: Text('Card')),
-                      DropdownMenuItem(
-                        value: 'bank_transfer',
-                        child: Text('Bank transfer'),
+                  PosSelectField<String>(
+                    label: 'Paid using',
+                    value: _paymentMethod,
+                    options: const [
+                      PosSelectOption('cash', 'Cash', Icons.payments_outlined),
+                      PosSelectOption(
+                        'cash_drawer',
+                        'Cash - Cash drawer',
+                        Icons.point_of_sale_outlined,
                       ),
-                      DropdownMenuItem(value: 'other', child: Text('Other')),
+                      PosSelectOption(
+                        'card',
+                        'Card',
+                        Icons.credit_card_outlined,
+                      ),
+                      PosSelectOption(
+                        'bank_transfer',
+                        'Bank transfer',
+                        Icons.account_balance_outlined,
+                      ),
+                      PosSelectOption(
+                        'other',
+                        'Other',
+                        Icons.more_horiz_rounded,
+                      ),
                     ],
                     onChanged: _saving
                         ? null
-                        : (value) {
-                            if (value != null) {
-                              setState(() => _paymentMethod = value);
-                            }
-                          },
+                        : (value) => setState(() => _paymentMethod = value),
                   ),
                 ],
                 const SizedBox(height: 8),

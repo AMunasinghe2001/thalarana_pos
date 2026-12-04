@@ -26,9 +26,9 @@ begin
       where status = 'completed' and payment_method = 'cash'
         and created_at >= v_boundary)
     or exists (select 1 from public.supplier_payments
-      where payment_method = 'cash' and created_at >= v_boundary)
+      where payment_method = 'cash_drawer' and created_at >= v_boundary)
     or exists (select 1 from public.finance_entries
-      where entry_type = 'expense' and payment_method = 'cash'
+      where entry_type = 'expense' and payment_method = 'cash_drawer'
         and created_at >= v_boundary)
     or exists (select 1 from public.cash_drawer_movements
       where shift_id = v_shift.id and created_at >= v_boundary) then
@@ -57,10 +57,10 @@ begin
   if TG_TABLE_NAME = 'orders' then
     v_cash_write := new.status = 'completed' and new.payment_method = 'cash';
   elsif TG_TABLE_NAME = 'finance_entries' then
-    v_cash_write := new.entry_type = 'expense' and new.payment_method = 'cash'
+    v_cash_write := new.entry_type = 'expense' and new.payment_method = 'cash_drawer'
       and new.voided_at is null;
   elsif TG_TABLE_NAME = 'supplier_payments' then
-    v_cash_write := new.payment_method = 'cash';
+    v_cash_write := new.payment_method = 'cash_drawer';
   elsif TG_TABLE_NAME = 'cash_drawer_movements' then
     v_cash_write := true;
   end if;

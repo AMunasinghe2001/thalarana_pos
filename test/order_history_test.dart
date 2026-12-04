@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.filters.last.paidOnly, isFalse);
     expect(repository.filters.last.unpaidOnly, isTrue);
-    expect(repository.filters.last.allUnpaidDates, isTrue);
+    expect(repository.filters.last.allUnpaidDates, isFalse);
     await tester.tap(find.text('All orders'));
     await tester.pumpAndSettle();
     expect(repository.filters.last.paidOnly, isFalse);

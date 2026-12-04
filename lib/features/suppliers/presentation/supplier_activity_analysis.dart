@@ -120,6 +120,7 @@ class SupplierActivityAnalysisDialog extends StatelessWidget {
   static String _paymentMethod(String method) => switch (method) {
     'bank_transfer' => 'Bank transfer',
     'card' => 'Card',
+    'cash_drawer' => 'Cash - Cash drawer',
     'cash' => 'Cash',
     _ => method.isEmpty ? 'Payment' : method,
   };

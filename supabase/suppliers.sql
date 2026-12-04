@@ -41,7 +41,7 @@ create table if not exists public.supplier_payments (
   id uuid primary key default gen_random_uuid(),
   purchase_id uuid not null references public.supplier_purchases(id) on delete restrict,
   amount numeric(12,2) not null check (amount > 0),
-  payment_method text not null check (payment_method in ('cash', 'bank_transfer', 'card')),
+  payment_method text not null check (payment_method in ('cash', 'cash_drawer', 'bank_transfer', 'card')),
   payment_date date not null,
   note text not null default '' check (length(note) <= 300),
   created_at timestamptz not null default now()
@@ -191,7 +191,7 @@ declare
 begin
   if p_purchase_id is null or p_amount_cents is null or p_amount_cents <= 0
     or p_amount_cents > 999999999999 or p_payment_date is null
-    or p_payment_method not in ('cash','bank_transfer','card')
+    or p_payment_method not in ('cash','cash_drawer','bank_transfer','card')
     or length(coalesce(p_note,'')) > 300 then
     raise exception 'Enter a valid supplier payment';
   end if;
