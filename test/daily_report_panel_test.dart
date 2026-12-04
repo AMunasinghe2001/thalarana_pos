@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thalarana_pos/core/theme/app_theme.dart';
 import 'package:thalarana_pos/features/accounts/data/business_report.dart';
 import 'package:thalarana_pos/features/admin/presentation/daily_report_panel.dart';
+import 'package:thalarana_pos/features/admin/presentation/reports/report_widgets.dart';
 
 void main() {
   BusinessReport sampleDayReport() => BusinessReport.fromJson({
@@ -44,24 +45,107 @@ void main() {
     ],
   });
 
-  test('DailyProfitSummary.fromJson parses known and incomplete cost states', () {
-    final complete = DailyProfitSummary.fromJson({
-      'known_cost': 900.0,
-      'unknown_lines': 0,
-      'realized_profit': 600.0,
-    });
-    expect(complete.knownCostCents, 90000);
-    expect(complete.unknownLines, 0);
-    expect(complete.realizedProfitCents, 60000);
+  test(
+    'DailyProfitSummary.fromJson parses known and incomplete cost states',
+    () {
+      final complete = DailyProfitSummary.fromJson({
+        'known_cost': 900.0,
+        'unknown_lines': 0,
+        'realized_profit': 600.0,
+      });
+      expect(complete.knownCostCents, 90000);
+      expect(complete.unknownLines, 0);
+      expect(complete.realizedProfitCents, 60000);
 
-    final incomplete = DailyProfitSummary.fromJson({
-      'known_cost': 500.0,
-      'unknown_lines': 2,
-      'realized_profit': null,
-    });
-    expect(incomplete.knownCostCents, 50000);
-    expect(incomplete.unknownLines, 2);
-    expect(incomplete.realizedProfitCents, isNull);
+      final incomplete = DailyProfitSummary.fromJson({
+        'known_cost': 500.0,
+        'unknown_lines': 2,
+        'realized_profit': null,
+      });
+      expect(incomplete.knownCostCents, 50000);
+      expect(incomplete.unknownLines, 2);
+      expect(incomplete.realizedProfitCents, isNull);
+    },
+  );
+
+  test(
+    'daily PDF sections retain each visible breakdown and avoid double counting',
+    () {
+      final report = sampleDayReport();
+      const extras = DailyExtrasSummary(
+        supplierPayments: [
+          DailySupplierPayment(
+            supplierName: 'Highland Dairy',
+            purchaseNumber: 17,
+            invoice: 'HD-9207',
+            method: 'cash',
+            amountCents: 45000,
+          ),
+        ],
+        voidedOrders: [
+          DailyVoidedOrder(
+            amountCents: 85000,
+            method: 'cash',
+            reason: 'Changed order',
+          ),
+        ],
+        voidCount: 1,
+      );
+      final sections = dailyReportPdfSections(report, extras, [
+        ProductSales.fromJson({
+          'item_name': 'Chicken Fried Rice',
+          'quantity_sold': 2,
+          'amount_cents': 150000,
+        }),
+      ]);
+      expect(sections.length, 10);
+      expect(sections[0].rows.first, ['Cash', '3', 'Rs. 1100.00']);
+      expect(sections[1].rows.first.first, 'Takeaway');
+      expect(sections[2].rows.first, [
+        'Delivery tip',
+        'Event delivery',
+        'Rs. 200.00',
+      ]);
+      expect(
+        sections[4].rows.first,
+        containsAll(['Highland Dairy', 'HD-9207']),
+      );
+      expect(sections[5].total!.last, 'Rs. 450.00');
+      expect(
+        sections[6].rows.any(
+          (row) => row[0] == 'Cashier shifts' && row[1] == 'No shift',
+        ),
+        isTrue,
+      );
+      expect(sections[8].rows.first[1], 'Changed order');
+      expect(sections[9].total, ['Shown items total', '2', 'Rs. 1500.00']);
+    },
+  );
+
+  test('daily PDF builds a paginated document with all sections', () async {
+    final products = List.generate(
+      45,
+      (i) => ProductSales.fromJson({
+        'item_name': 'Item $i',
+        'quantity_sold': 1,
+        'amount_cents': 10000,
+      }),
+    );
+    final bytes = await buildDailyReportPdf(
+      date: DateTime.utc(2026, 12, 2),
+      report: sampleDayReport(),
+      extras: const DailyExtrasSummary(
+        profit: DailyProfitSummary(
+          knownCostCents: 50000,
+          unknownLines: 2,
+          realizedProfitCents: null,
+        ),
+      ),
+      products: products,
+      settings: const ReportPresentationSettings(showLogo: false),
+    );
+    expect(bytes.length, greaterThan(5000));
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
   });
 
   testWidgets(

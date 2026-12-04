@@ -460,3 +460,11 @@ Read this file before project work and update it after each task that changes th
   controls use matching colors. Receipt preview tab switching is animated.
   No repository, calculation, or SQL changes. `flutter analyze --no-pub` and
   the focused receipt/date/inventory/admin/history/supplier suite passed.
+- Daily Report PDF now uses a dedicated paginated business statement built from
+  the same day report/extras snapshot as the screen: KPI grid, income and payout
+  breakdowns, supplier payments/returns, cash drawer, voids, and item sales in
+  separate zebra-striped tables with totals and page numbers. The operations
+  snapshot labels open/closed shift counts and closed-shift actual cash. Report header,
+  logo and footer settings are honored. The save-location dialog remains in
+  place. Daily item sales now use the fetched item-movement list instead of the
+  dashboard's top-eight list (existing RPC caps that list at 200 items).

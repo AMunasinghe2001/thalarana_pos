@@ -1056,7 +1056,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
                               DailyReportPanel(
                                 date: _range.start,
                                 report: _report!,
-                                topProducts: _topProducts,
+                                topProducts: _salesMovementError == null
+                                    ? _itemMovement
+                                          .where((item) => item.quantity > 0)
+                                          .toList()
+                                    : _topProducts,
                               )
                             else
                               AdminDashboard(
