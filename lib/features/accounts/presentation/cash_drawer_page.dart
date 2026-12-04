@@ -1148,7 +1148,12 @@ class CashDrawerPageState extends State<CashDrawerPage> {
     );
   }
 
-  Widget _closedSummary(CashierShift shift) => Card(
+  Widget _closedSummary(CashierShift shift) => Container(
+    decoration: BoxDecoration(
+      color: PosPalette.of(context).panel,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: PosPalette.of(context).border),
+    ),
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(

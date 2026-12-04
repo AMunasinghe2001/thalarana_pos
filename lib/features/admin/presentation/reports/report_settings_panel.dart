@@ -122,7 +122,12 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                   style: TextStyle(color: Color(0xFF99A69B)),
                 ),
                 const SizedBox(height: 20),
-                Card(
+                Container(
+                  decoration: BoxDecoration(
+                    color: PosPalette.of(context).panel,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: PosPalette.of(context).border),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(
@@ -138,9 +143,11 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                           onChanged: (v) => setState(() => _charts = v),
                         ),
                         if (_charts)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: SegmentedButton<String>(
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: SegmentedButton<String>(
                               segments: const [
                                 ButtonSegment(
                                   value: 'inline',
@@ -153,9 +160,10 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                                   label: Text('After table'),
                                 ),
                               ],
-                              selected: {_placement},
-                              onSelectionChanged: (selection) =>
-                                  setState(() => _placement = selection.first),
+                                selected: {_placement},
+                                onSelectionChanged: (selection) =>
+                                    setState(() => _placement = selection.first),
+                              ),
                             ),
                           ),
                         const Divider(),

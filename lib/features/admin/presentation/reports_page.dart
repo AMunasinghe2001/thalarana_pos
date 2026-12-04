@@ -195,16 +195,32 @@ class ReportsPageState extends State<ReportsPage> {
               for (final c in cards)
                 SizedBox(
                   width: 360,
-                  child: Card(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: PosPalette.of(context).panel,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: PosPalette.of(context).border),
+                    ),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       onTap: () => setSection(c.$1),
                       child: Padding(
                         padding: const EdgeInsets.all(22),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(c.$4, color: AppTheme.posGreen, size: 30),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppTheme.posGreen.withValues(alpha: .12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                c.$4,
+                                color: AppTheme.posGreen,
+                                size: 24,
+                              ),
+                            ),
                             const SizedBox(width: 16),
                             Expanded(
                               child: Column(
