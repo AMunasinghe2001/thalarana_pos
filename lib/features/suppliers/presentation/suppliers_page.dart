@@ -468,9 +468,10 @@ class SuppliersPageState extends State<SuppliersPage> {
         }).toList();
         final header = _header();
         final listPanel = _supplierList(filtered, wide: wide);
+        final compactDetail = constraints.maxHeight < 820;
         final detail = _selected == null
             ? _emptyDetail()
-            : _supplierDetail(_selected!);
+            : _supplierDetail(_selected!, compact: compactDetail);
 
         return Padding(
           padding: EdgeInsets.all(wide ? 22 : 14),
@@ -502,8 +503,8 @@ class SuppliersPageState extends State<SuppliersPage> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(width: 300, child: listPanel),
-                      const SizedBox(width: 16),
+                      SizedBox(width: 270, child: listPanel),
+                      const SizedBox(width: 12),
                       Expanded(child: detail),
                     ],
                   ),
@@ -694,13 +695,21 @@ class SuppliersPageState extends State<SuppliersPage> {
     ),
   );
 
-  Widget _supplierDetail(Map<String, dynamic> supplier) => Container(
+  Widget _supplierDetail(
+    Map<String, dynamic> supplier, {
+    required bool compact,
+  }) => Container(
     decoration: _panelDecoration(),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 14, 12),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            compact ? 12 : 18,
+            14,
+            compact ? 8 : 12,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -778,13 +787,13 @@ class SuppliersPageState extends State<SuppliersPage> {
         if ((supplier['address'] as String? ?? '').trim().isNotEmpty ||
             (supplier['note'] as String? ?? '').trim().isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+            padding: EdgeInsets.fromLTRB(18, 0, 18, compact ? 6 : 12),
             child: Text(
               [supplier['address'], supplier['note']]
                   .whereType<String>()
                   .where((v) => v.trim().isNotEmpty)
                   .join(' · '),
-              maxLines: 2,
+              maxLines: compact ? 1 : 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Color(0xFFBAC5BC), fontSize: 12),
             ),
@@ -794,11 +803,15 @@ class SuppliersPageState extends State<SuppliersPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Summary · ${BusinessDate.iso(_purchaseRange.start)} → ${BusinessDate.iso(_purchaseRange.end)}',
-                style: const TextStyle(color: Color(0xFF99A69B), fontSize: 11),
-              ),
-              const SizedBox(height: 8),
+              if (!compact)
+                Text(
+                  'Summary · ${BusinessDate.iso(_purchaseRange.start)} → ${BusinessDate.iso(_purchaseRange.end)}',
+                  style: const TextStyle(
+                    color: Color(0xFF99A69B),
+                    fontSize: 11,
+                  ),
+                ),
+              if (!compact) const SizedBox(height: 8),
               Wrap(
                 spacing: 9,
                 runSpacing: 9,
@@ -808,21 +821,25 @@ class SuppliersPageState extends State<SuppliersPage> {
                           'Purchases in period',
                           '${_purchasesInRange.length}',
                           AppTheme.posGreen,
+                          compact: compact,
                         ),
                         _metric(
                           'Invoiced in period',
                           _money(_purchasedInRangeCents),
                           const Color(0xFF41C8FF),
+                          compact: compact,
                         ),
                         _metric(
                           'Paid in period',
                           _money(_paidInRangeCents),
                           AppTheme.posGreen,
+                          compact: compact,
                         ),
                         _metric(
                           'Still due (shown invoices)',
                           _money(_outstandingOnShownInvoicesCents.abs()),
                           Colors.orangeAccent,
+                          compact: compact,
                         ),
                       ]
                     : [
@@ -830,16 +847,19 @@ class SuppliersPageState extends State<SuppliersPage> {
                           'Returned in period',
                           _money(_returnedInRangeCents),
                           Colors.orangeAccent,
+                          compact: compact,
                         ),
                         _metric(
                           'Applied to supplier bills',
                           _money(_appliedReturnCents),
                           AppTheme.posGreen,
+                          compact: compact,
                         ),
                         _metric(
                           'Pending for next purchase',
                           _money(_pendingReturnCents),
                           Colors.orangeAccent,
+                          compact: compact,
                         ),
                       ],
               ),
@@ -847,7 +867,7 @@ class SuppliersPageState extends State<SuppliersPage> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          padding: EdgeInsets.fromLTRB(16, compact ? 8 : 14, 16, 8),
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -911,15 +931,16 @@ class SuppliersPageState extends State<SuppliersPage> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            _historyView == _SupplierHistoryView.purchases
-                ? 'Purchased stock, invoices, payments and outstanding balances.'
-                : 'Returns are linked to the selected old/new purchase batch. Credit waits for the next purchase of the same item.',
-            style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+        if (!compact)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              _historyView == _SupplierHistoryView.purchases
+                  ? 'Purchased stock, invoices, payments and outstanding balances.'
+                  : 'Returns are linked to the selected old/new purchase batch. Credit waits for the next purchase of the same item.',
+              style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
+            ),
           ),
-        ),
         if (_purchaseError != null && _purchases.isEmpty && _returns.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -1282,9 +1303,14 @@ class SuppliersPageState extends State<SuppliersPage> {
     _ => 'Cash',
   };
 
-  Widget _metric(String label, String value, Color color) => Container(
-    constraints: const BoxConstraints(minWidth: 125),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+  Widget _metric(
+    String label,
+    String value,
+    Color color, {
+    bool compact = false,
+  }) => Container(
+    constraints: BoxConstraints(minWidth: compact ? 112 : 125),
+    padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 7 : 10),
     decoration: BoxDecoration(
       color: PosPalette.of(context).panel,
       borderRadius: BorderRadius.circular(12),
@@ -1297,7 +1323,7 @@ class SuppliersPageState extends State<SuppliersPage> {
           label,
           style: TextStyle(color: PosPalette.of(context).muted, fontSize: 11),
         ),
-        const SizedBox(height: 4),
+        SizedBox(height: compact ? 2 : 4),
         Text(
           value,
           style: TextStyle(color: color, fontWeight: FontWeight.w800),
