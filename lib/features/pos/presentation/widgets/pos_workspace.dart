@@ -51,6 +51,7 @@ class PosWorkspace extends StatelessWidget {
     this.checkoutLocked = false,
     this.onAdmin,
     this.onCashDrawer,
+    this.onSignOut,
     this.offlineMode = false,
     this.pendingSyncCount = 0,
     this.onPendingBills,
@@ -69,7 +70,7 @@ class PosWorkspace extends StatelessWidget {
   final String? categoryId, error;
   final String? saveError;
   final bool checkoutLocked;
-  final VoidCallback? onAdmin, onCashDrawer;
+  final VoidCallback? onAdmin, onCashDrawer, onSignOut;
   final bool offlineMode;
   final int pendingSyncCount;
   final VoidCallback? onPendingBills;
@@ -238,6 +239,11 @@ class PosWorkspace extends StatelessWidget {
                           PopupMenuItem(
                             value: onAdmin,
                             child: const Text('Admin'),
+                          ),
+                        if (onSignOut != null)
+                          PopupMenuItem(
+                            value: onSignOut,
+                            child: const Text('Sign out'),
                           ),
                         if (onUnpaidBills != null)
                           PopupMenuItem(
@@ -496,6 +502,12 @@ class PosWorkspace extends StatelessWidget {
                       ];
                     },
                   ),
+                  if (onSignOut != null && box.maxWidth >= 600)
+                    IconButton(
+                      tooltip: 'Sign out',
+                      onPressed: busy ? null : onSignOut,
+                      icon: const Icon(Icons.logout_rounded),
+                    ),
                 ],
                 bottom: compact
                     ? TabBar(
@@ -1380,14 +1392,15 @@ class PosWorkspace extends StatelessWidget {
                   ] else if (editingIssued)
                     onCheckoutAndPrint == null
                         ? _billAction(
-                      context,
-                      label: busy
-                          ? 'Saving corrected bill…'
-                          : 'Save corrected bill',
-                      icon: Icons.save_outlined,
-                      onPressed: busy || checkoutLocked || cart.lines.isEmpty
-                          ? null
-                          : onCheckout,
+                            context,
+                            label: busy
+                                ? 'Saving corrected bill…'
+                                : 'Save corrected bill',
+                            icon: Icons.save_outlined,
+                            onPressed:
+                                busy || checkoutLocked || cart.lines.isEmpty
+                                ? null
+                                : onCheckout,
                             filled: true,
                           )
                         : Row(

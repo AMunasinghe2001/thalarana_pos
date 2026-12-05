@@ -1,3 +1,5 @@
+-- LEGACY: superseded by admin_pin_policy.sql for the current six-digit PIN
+-- flow. Do not apply this after admin_pin_policy.sql.
 -- Apply after backend_role_security.sql on installations where that script
 -- has already been deployed. Distinguish an uninitialized PIN from a wrong PIN
 -- without exposing the stored hash or bypassing Admin role verification.

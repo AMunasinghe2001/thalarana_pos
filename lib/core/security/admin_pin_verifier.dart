@@ -6,9 +6,10 @@ enum AdminPinResult {
   locked,
   invalidConfiguration,
   notConfigured,
-  alreadyConfigured,
   notAdmin,
 }
+
+enum AdminPinPolicyStatus { enabled, disabled, notAdmin, unavailable }
 
 /// PIN verification is performed by PostgreSQL; this class holds no PIN value.
 class AdminPinVerifier {
@@ -22,8 +23,24 @@ class AdminPinVerifier {
 
   int get remainingSeconds => 0; // The server owns lockout state.
 
+  Future<AdminPinPolicyStatus> policyStatus() async {
+    try {
+      final enabled = await _client.rpc('admin_pin_enabled');
+      return enabled == true
+          ? AdminPinPolicyStatus.enabled
+          : AdminPinPolicyStatus.disabled;
+    } on PostgrestException catch (error) {
+      if (error.message.toLowerCase().contains('admin account required')) {
+        return AdminPinPolicyStatus.notAdmin;
+      }
+      return AdminPinPolicyStatus.unavailable;
+    } catch (_) {
+      return AdminPinPolicyStatus.unavailable;
+    }
+  }
+
   Future<AdminPinResult> verify(String entered) async {
-    if (!RegExp(r'^\d{4}$').hasMatch(entered)) {
+    if (!RegExp(r'^\d{6}$').hasMatch(entered)) {
       return AdminPinResult.incorrect;
     }
     try {
@@ -43,26 +60,6 @@ class AdminPinVerifier {
       }
       if (error.message.toLowerCase().contains('admin account required')) {
         return AdminPinResult.notAdmin;
-      }
-      return AdminPinResult.invalidConfiguration;
-    } catch (_) {
-      return AdminPinResult.invalidConfiguration;
-    }
-  }
-
-  /// Initializes the PIN only when the backend has no PIN yet. The RPC itself
-  /// enforces this condition and requires an authenticated Admin account.
-  Future<AdminPinResult> configureInitialPin(String pin) async {
-    try {
-      await _client.rpc('set_admin_pin', params: {'p_pin': pin});
-      return verify(pin);
-    } on PostgrestException catch (error) {
-      final message = error.message.toLowerCase();
-      if (message.contains('admin account required')) {
-        return AdminPinResult.notAdmin;
-      }
-      if (message.contains('verify the current admin pin')) {
-        return AdminPinResult.alreadyConfigured;
       }
       return AdminPinResult.invalidConfiguration;
     } catch (_) {

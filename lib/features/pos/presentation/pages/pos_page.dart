@@ -4,6 +4,7 @@ import '../../../../core/data/app_data_sync.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import '../../../auth/presentation/pages/sign_in_page.dart';
 import '../../../printer/data/printer_service.dart';
 import '../../data/models/menu_models.dart';
 import '../../data/models/pending_order_batch.dart';
@@ -1600,6 +1601,7 @@ class _PosPageState extends State<PosPage> {
       onAdmin: () =>
           _openAdmin((_) => const AdminHomePage(), refreshMenu: true),
       onCashDrawer: _openCashDrawer,
+      onSignOut: _signOut,
       lowStockCount: _items
           .where((item) => item.isLowStock || item.isSoldOut)
           .length,
@@ -1611,6 +1613,46 @@ class _PosPageState extends State<PosPage> {
     context: context,
     builder: (_) => LowStockAlertsDialog(items: _items),
   );
+
+  Future<void> _signOut() async {
+    if (_checkingOut ||
+        _adminNavigationPending ||
+        _cashDrawerNavigationPending) {
+      return;
+    }
+    final shouldSignOut = await showPosDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out of POS?'),
+        content: const Text(
+          'You will return to the sign-in page. Any unsaved items in the '
+          'current bill will be cleared.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || shouldSignOut != true) return;
+    try {
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      // Still leave POS; a later sign-in will refresh the local auth state.
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const SignInPage()),
+      (_) => false,
+    );
+  }
 
   Future<void> _openAdmin(
     WidgetBuilder builder, {

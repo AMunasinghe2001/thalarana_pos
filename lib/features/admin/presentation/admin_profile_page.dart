@@ -43,6 +43,8 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   final _expiryDaysController = TextEditingController(text: '30');
   final _supplierCreditDaysController = TextEditingController(text: '3');
   final _adminPinController = TextEditingController();
+  final _confirmAdminPinController = TextEditingController();
+  final _currentAdminPinController = TextEditingController();
 
   bool _loading = true;
   bool _saving = false;
@@ -56,7 +58,15 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   String _defaultPaymentMethod = 'cash';
   bool _askCashTender = true;
   bool _autoPrintKot = true;
-  bool _obscurePin = true;
+  bool _obscureAdminPin = true;
+  bool _obscureConfirmPin = true;
+  bool _obscureCurrentPin = true;
+  bool _adminPinEnabled = false;
+  bool _initialAdminPinEnabled = false;
+  bool _editingAdminPin = false;
+  bool _savingPin = false;
+  String? _pinFeedback;
+  bool _pinFeedbackIsError = false;
   String? _statusMessage;
   bool _statusIsError = false;
 
@@ -80,6 +90,8 @@ class AdminProfilePageState extends State<AdminProfilePage> {
     _expiryDaysController.dispose();
     _supplierCreditDaysController.dispose();
     _adminPinController.dispose();
+    _confirmAdminPinController.dispose();
+    _currentAdminPinController.dispose();
     super.dispose();
   }
 
@@ -87,6 +99,12 @@ class AdminProfilePageState extends State<AdminProfilePage> {
     setState(() => _loading = true);
     try {
       final p = await _repo.fetchProfile();
+      var pinEnabled = false;
+      try {
+        pinEnabled = await _repo.adminPinEnabled();
+      } catch (_) {
+        // Older installations can continue loading settings until migrated.
+      }
       if (!mounted) return;
       setState(() {
         _profile = p;
@@ -109,6 +127,11 @@ class AdminProfilePageState extends State<AdminProfilePage> {
         _askCashTender = p.askCashTender;
         _autoPrintKot = p.autoPrintKot;
         _adminPinController.text = p.adminPin;
+        _confirmAdminPinController.clear();
+        _currentAdminPinController.clear();
+        _adminPinEnabled = pinEnabled;
+        _initialAdminPinEnabled = pinEnabled;
+        _editingAdminPin = !pinEnabled;
         _loading = false;
       });
     } catch (_) {
@@ -117,7 +140,15 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   }
 
   Future<void> _save() async {
+    if (_savingPin) return;
     if (!_formKey.currentState!.validate()) return;
+    if (_adminPinEnabled && !_initialAdminPinEnabled) {
+      setState(() {
+        _statusMessage = 'Save the new Admin PIN before saving settings.';
+        _statusIsError = true;
+      });
+      return;
+    }
     setState(() {
       _saving = true;
       _statusMessage = null;
@@ -143,14 +174,22 @@ class AdminProfilePageState extends State<AdminProfilePage> {
       defaultPaymentMethod: _defaultPaymentMethod,
       askCashTender: _askCashTender,
       autoPrintKot: _autoPrintKot,
-      adminPin: _adminPinController.text.trim(),
+      adminPin: '',
     );
 
     try {
       final saved = await _repo.saveProfile(updated);
+      if (_initialAdminPinEnabled && !_adminPinEnabled) {
+        await _repo.disableAdminPin();
+      }
       if (!mounted) return;
       setState(() {
         _profile = saved;
+        _initialAdminPinEnabled = _adminPinEnabled;
+        _editingAdminPin = false;
+        _adminPinController.clear();
+        _confirmAdminPinController.clear();
+        _currentAdminPinController.clear();
         _saving = false;
         _statusMessage = 'Profile & Email configurations saved successfully.';
         _statusIsError = false;
@@ -166,6 +205,303 @@ class AdminProfilePageState extends State<AdminProfilePage> {
         _statusIsError = true;
       });
     }
+  }
+
+  Future<void> _saveAdminPin() async {
+    final pin = _adminPinController.text.trim();
+    final confirmation = _confirmAdminPinController.text.trim();
+    final currentPin = _currentAdminPinController.text.trim();
+    if (!_adminPinEnabled) {
+      setState(() {
+        _pinFeedback = 'Enable Admin PIN protection first.';
+        _pinFeedbackIsError = true;
+      });
+      return;
+    }
+    if (pin.length != 6 || !RegExp(r'^\d{6}$').hasMatch(pin)) {
+      setState(() {
+        _pinFeedback = 'Enter a 6-digit numeric PIN.';
+        _pinFeedbackIsError = true;
+      });
+      return;
+    }
+    if (confirmation.length != 6 || pin != confirmation) {
+      setState(() {
+        _pinFeedback = 'Enter the same 6-digit PIN in both fields.';
+        _pinFeedbackIsError = true;
+      });
+      return;
+    }
+    if (_initialAdminPinEnabled &&
+        (currentPin.length != 6 || !RegExp(r'^\d{6}$').hasMatch(currentPin))) {
+      setState(() {
+        _pinFeedback = 'Enter the current 6-digit Admin PIN first.';
+        _pinFeedbackIsError = true;
+      });
+      return;
+    }
+
+    setState(() {
+      _savingPin = true;
+      _pinFeedback = null;
+    });
+    try {
+      await _repo.saveAdminPin(
+        pin,
+        currentPin: _initialAdminPinEnabled ? currentPin : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _adminPinEnabled = true;
+        _initialAdminPinEnabled = true;
+        _editingAdminPin = false;
+        _savingPin = false;
+        _adminPinController.clear();
+        _confirmAdminPinController.clear();
+        _currentAdminPinController.clear();
+        _pinFeedback = 'Admin PIN saved and verified.';
+        _pinFeedbackIsError = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final errorText = error.toString();
+      if (errorText.toLowerCase().contains('verify the current admin pin')) {
+        setState(() {
+          _adminPinEnabled = true;
+          _initialAdminPinEnabled = true;
+          _editingAdminPin = true;
+          _savingPin = false;
+          _pinFeedback =
+              'A PIN is already saved. Enter the current PIN to change it.';
+          _pinFeedbackIsError = true;
+        });
+        return;
+      }
+      setState(() {
+        _savingPin = false;
+        _pinFeedback = errorText.toLowerCase().contains('incorrect')
+            ? 'The current Admin PIN is incorrect.'
+            : 'Could not save PIN: $errorText';
+        _pinFeedbackIsError = true;
+      });
+    }
+  }
+
+  Widget _adminPinSavedView({required Key key}) {
+    final palette = PosPalette.of(context);
+    return Container(
+      key: key,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: palette.tileSelectedBottom,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: palette.tileSelectedTop,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(Icons.verified_user_outlined, color: palette.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Admin PIN Enabled',
+                  style: TextStyle(
+                    color: palette.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '••••••',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    letterSpacing: 3,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton.icon(
+            onPressed: (_saving || _savingPin)
+                ? null
+                : () => setState(() {
+                    _editingAdminPin = true;
+                    _adminPinController.clear();
+                    _confirmAdminPinController.clear();
+                    _currentAdminPinController.clear();
+                    _pinFeedback = null;
+                  }),
+            icon: const Icon(Icons.edit_outlined, size: 17),
+            label: const Text('Change PIN'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _adminPinEditor({required Key key}) {
+    final palette = PosPalette.of(context);
+    InputDecoration decoration(
+      String label,
+      int length, {
+      required bool obscure,
+      required VoidCallback onToggleVisibility,
+    }) => InputDecoration(
+      labelText: label,
+      prefixIcon: const Icon(Icons.pin_outlined),
+      counterText: '$length/6',
+      counterStyle: TextStyle(color: palette.muted, fontSize: 11),
+      suffixIcon: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: IconButton(
+          tooltip: obscure ? 'Show PIN' : 'Hide PIN',
+          style: IconButton.styleFrom(
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            splashFactory: NoSplash.splashFactory,
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+          ),
+          onPressed: (_saving || _savingPin) ? null : onToggleVisibility,
+          icon: Icon(
+            obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          ),
+        ),
+      ),
+    );
+
+    List<TextInputFormatter> digitsOnly() => [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(6),
+    ];
+
+    return Container(
+      key: key,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.field,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.password_rounded, color: palette.accent, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _initialAdminPinEnabled
+                      ? 'Change your 6-digit PIN'
+                      : 'Create a 6-digit PIN',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (_initialAdminPinEnabled)
+                TextButton(
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() {
+                          _editingAdminPin = false;
+                          _adminPinController.clear();
+                          _confirmAdminPinController.clear();
+                          _currentAdminPinController.clear();
+                          _pinFeedback = null;
+                        }),
+                  child: const Text('Cancel'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_initialAdminPinEnabled) ...[
+            TextFormField(
+              controller: _currentAdminPinController,
+              enabled: !_saving && !_savingPin,
+              obscureText: _obscureCurrentPin,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              inputFormatters: digitsOnly(),
+              decoration: decoration(
+                'Current Admin PIN',
+                _currentAdminPinController.text.length,
+                obscure: _obscureCurrentPin,
+                onToggleVisibility: () =>
+                    setState(() => _obscureCurrentPin = !_obscureCurrentPin),
+              ),
+              onChanged: (_) => setState(() => _pinFeedback = null),
+            ),
+            const SizedBox(height: 4),
+          ],
+          TextFormField(
+            controller: _adminPinController,
+            enabled: !_saving && !_savingPin,
+            obscureText: _obscureAdminPin,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            inputFormatters: digitsOnly(),
+            decoration: decoration(
+              'Admin PIN',
+              _adminPinController.text.length,
+              obscure: _obscureAdminPin,
+              onToggleVisibility: () =>
+                  setState(() => _obscureAdminPin = !_obscureAdminPin),
+            ),
+            onChanged: (_) => setState(() => _pinFeedback = null),
+          ),
+          const SizedBox(height: 4),
+          TextFormField(
+            controller: _confirmAdminPinController,
+            enabled: !_saving && !_savingPin,
+            obscureText: _obscureConfirmPin,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            inputFormatters: digitsOnly(),
+            decoration: decoration(
+              'Confirm PIN',
+              _confirmAdminPinController.text.length,
+              obscure: _obscureConfirmPin,
+              onToggleVisibility: () =>
+                  setState(() => _obscureConfirmPin = !_obscureConfirmPin),
+            ),
+            onChanged: (_) => setState(() => _pinFeedback = null),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Your PIN is stored securely as a hash and is never shown again.',
+            style: TextStyle(color: palette.muted, fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: (_saving || _savingPin) ? null : _saveAdminPin,
+              icon: _savingPin
+                  ? const SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save_outlined, size: 18),
+              label: Text(_savingPin ? 'Saving PIN…' : 'Save PIN'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _previewReportDialog() async {
@@ -804,31 +1140,103 @@ class AdminProfilePageState extends State<AdminProfilePage> {
             _sectionCard(
               title: 'Security & Admin Access',
               icon: Icons.lock_outline,
-              child: TextFormField(
-                controller: _adminPinController,
-                obscureText: _obscurePin,
-                keyboardType: TextInputType.number,
-                maxLength: 4,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: 'Custom Admin PIN (4 digits)',
-                  prefixIcon: const Icon(Icons.pin_outlined),
-                  helperText:
-                      'PINs are verified and stored securely on the server. Leave blank to keep the current PIN.',
-                  suffixIcon: IconButton(
-                    onPressed: () => setState(() => _obscurePin = !_obscurePin),
-                    icon: Icon(
-                      _obscurePin ? Icons.visibility : Icons.visibility_off,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Require Admin PIN for Admin access',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      _adminPinEnabled
+                          ? 'A 6-digit PIN will be requested when opening Admin.'
+                          : 'Admin opens directly until PIN protection is enabled.',
+                    ),
+                    value: _adminPinEnabled,
+                    activeThumbColor: AppTheme.posGreen,
+                    onChanged: (_saving || _savingPin)
+                        ? null
+                        : (value) => setState(() {
+                            _adminPinEnabled = value;
+                            _editingAdminPin =
+                                value && !_initialAdminPinEnabled;
+                            _statusMessage = null;
+                            _pinFeedback = null;
+                            if (!value) {
+                              _adminPinController.clear();
+                              _confirmAdminPinController.clear();
+                              _currentAdminPinController.clear();
+                            }
+                          }),
+                  ),
+                  const SizedBox(height: 8),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 230),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeOutCubic,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, .04),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: !_adminPinEnabled
+                          ? const SizedBox.shrink(key: ValueKey('pin-disabled'))
+                          : _editingAdminPin
+                          ? _adminPinEditor(key: const ValueKey('pin-editor'))
+                          : _adminPinSavedView(
+                              key: const ValueKey('pin-saved'),
+                            ),
                     ),
                   ),
-                ),
-                validator: (v) {
-                  final trimmed = v?.trim() ?? '';
-                  if (trimmed.isNotEmpty && trimmed.length != 4) {
-                    return 'PIN must be exactly 4 digits or left blank';
-                  }
-                  return null;
-                },
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeOutCubic,
+                    child: _pinFeedback == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey('pin-no-feedback'),
+                          )
+                        : Padding(
+                            key: ValueKey(_pinFeedback),
+                            padding: const EdgeInsets.only(top: 10, left: 12),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  _pinFeedbackIsError
+                                      ? Icons.error_outline_rounded
+                                      : Icons.check_circle_outline_rounded,
+                                  size: 18,
+                                  color: _pinFeedbackIsError
+                                      ? Theme.of(context).colorScheme.error
+                                      : PosPalette.of(context).accent,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _pinFeedback!,
+                                    style: TextStyle(
+                                      color: _pinFeedbackIsError
+                                          ? Theme.of(context).colorScheme.error
+                                          : PosPalette.of(context).accent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ],
               ),
             ),
 
@@ -848,7 +1256,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                       vertical: 16,
                     ),
                   ),
-                  onPressed: _saving ? null : _save,
+                  onPressed: (_saving || _savingPin) ? null : _save,
                   icon: const Icon(Icons.save_outlined),
                   label: Text(
                     _saving ? 'Saving...' : 'Save Profile & Settings',

@@ -90,7 +90,7 @@ begin
   if v_hash is null then
     raise exception 'ADMIN_PIN_NOT_CONFIGURED';
   end if;
-  if coalesce(p_pin, '') !~ '^[0-9]{4}$'
+  if coalesce(p_pin, '') !~ '^[0-9]{6}$'
      or crypt(p_pin, v_hash) <> v_hash then
     insert into private.admin_pin_sessions(user_id, verified_until, failed_attempts, locked_until, auth_session_id)
       values (auth.uid(), now(), 1, null, coalesce(auth.jwt()->>'session_id',''))
@@ -116,7 +116,7 @@ begin
   if auth.uid() is null or private.current_staff_role() <> 'admin' then
     raise exception 'Admin account required';
   end if;
-  if coalesce(p_pin, '') !~ '^[0-9]{4}$' then raise exception 'PIN must be exactly four digits'; end if;
+  if coalesce(p_pin, '') !~ '^[0-9]{6}$' then raise exception 'PIN must be exactly six digits'; end if;
   if exists (select 1 from private.admin_pin_secrets where singleton)
      and not private.is_admin_session() then
     raise exception 'Verify the current Admin PIN before changing it';
@@ -126,12 +126,39 @@ begin
   on conflict (singleton) do update set pin_hash = excluded.pin_hash, updated_at = now();
   update private.admin_pin_sessions set verified_until = now() where user_id = auth.uid();
 end $$;
+create or replace function public.admin_pin_enabled()
+returns boolean language plpgsql stable security definer
+set search_path = public, private, auth, pg_temp as $$
+begin
+  if auth.uid() is null or private.current_staff_role() <> 'admin' then
+    raise exception 'Admin account required';
+  end if;
+  return exists (select 1 from private.admin_pin_secrets where singleton);
+end $$;
+create or replace function public.disable_admin_pin()
+returns void language plpgsql security definer
+set search_path = public, private, auth, pg_temp as $$
+begin
+  if auth.uid() is null or private.current_staff_role() <> 'admin' then
+    raise exception 'Admin account required';
+  end if;
+  if exists (select 1 from private.admin_pin_secrets where singleton)
+     and not private.is_admin_session() then
+    raise exception 'Verify the current Admin PIN before disabling it';
+  end if;
+  delete from private.admin_pin_secrets where singleton;
+  delete from private.admin_pin_sessions;
+end $$;
 revoke all on function public.current_staff_role() from public, anon;
 revoke all on function public.verify_admin_pin(text) from public, anon;
 revoke all on function public.set_admin_pin(text) from public, anon;
+revoke all on function public.admin_pin_enabled() from public, anon;
+revoke all on function public.disable_admin_pin() from public, anon;
 grant execute on function public.current_staff_role() to authenticated;
 grant execute on function public.verify_admin_pin(text) to authenticated;
 grant execute on function public.set_admin_pin(text) to authenticated;
+grant execute on function public.admin_pin_enabled() to authenticated;
+grant execute on function public.disable_admin_pin() to authenticated;
 
 create or replace function public.log_order_discount_safe(
   p_order_number integer, p_discount_cents bigint, p_reason text,

@@ -21,12 +21,15 @@ scripts restore anonymous grants. `discount_audit.sql` must be applied before
 the hardening script so its audit table and base function exist for the safe
 replacement.
 
-For installations that already applied `backend_role_security.sql`, also apply
-`admin_pin_missing_status.sql`. It lets the PIN dialog distinguish an
-uninitialized PIN from an incorrect PIN while keeping verification restricted
-to Admin sessions. Once applied, an Admin account can create the first PIN in
-the Admin access dialog by entering and confirming a 4-digit PIN. The
-`set_admin_pin` RPC rejects this setup path once a PIN has already been set.
+For installations that already applied `backend_role_security.sql`, apply
+`admin_pin_policy.sql` after it. This replaces the earlier
+`admin_pin_missing_status.sql` setup and provides the six-digit PIN policy,
+Admin-only status lookup, and enable/disable RPCs. Do not use the legacy
+`admin_pin_missing_status.sql` as the final PIN migration. With no PIN saved,
+the Admin button opens Admin directly. An administrator can then enable PIN
+protection and set/confirm a six-digit PIN in Admin Settings. After that,
+Admin entry requires the PIN; entering all six digits verifies and opens
+Admin automatically.
 
 ## Assign staff and initialize the Admin PIN
 
@@ -41,17 +44,10 @@ the Admin access dialog by entering and confirming a 4-digit PIN. The
    on conflict (user_id) do update set role = excluded.role;
    ```
 
-3. Initialize a new four-digit Admin PIN hash in the SQL editor. The old
-   readable PIN is removed by the migration and cannot be recovered from the
-   app. There is no default PIN such as `1234`; choose and securely share the
-   PIN with staff who need protected access:
-
-   ```sql
-   insert into private.admin_pin_secrets(singleton, pin_hash)
-   values (true, crypt('<NEW_FOUR_DIGIT_PIN>', gen_salt('bf', 12)))
-   on conflict (singleton) do update
-     set pin_hash = excluded.pin_hash, updated_at = now();
-   ```
+3. Do not insert a default PIN. Configure the first six-digit PIN from Admin
+   Settings after signing in with an account assigned the `admin` role. The
+   database stores only a hash; setting a PIN verifies it immediately for the
+   current Auth session.
 
 4. Confirm every cashier has a `cashier` row and every administrator has an
    `admin` row before they sign in. Unassigned Auth accounts are denied access.
@@ -81,5 +77,6 @@ Keep the existing scheduled `daily-business-report` deployment and its
 Supabase service-role secrets in Flutter `.env` values or source control.
 
 The Flutter app now starts at sign-in. A valid Auth session must also have a
-row in `private.staff_roles`; the Admin PIN is then verified through the
-database and its short-lived verification is bound to that Auth session.
+row in `private.staff_roles`. When Admin PIN protection is enabled, the PIN is
+verified through the database and its short-lived verification is bound to
+that Auth session.

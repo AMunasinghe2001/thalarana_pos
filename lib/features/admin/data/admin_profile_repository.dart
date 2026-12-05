@@ -5,6 +5,35 @@ class AdminProfileRepository {
   AdminProfileRepository(this.client);
   final SupabaseClient client;
 
+  Future<bool> adminPinEnabled() async {
+    final result = await client.rpc('admin_pin_enabled');
+    return result == true;
+  }
+
+  Future<void> disableAdminPin() async {
+    await client.rpc('disable_admin_pin');
+  }
+
+  Future<void> saveAdminPin(String pin, {String? currentPin}) async {
+    if (currentPin != null && currentPin.isNotEmpty) {
+      final currentAccepted = await client.rpc(
+        'verify_admin_pin',
+        params: {'p_pin': currentPin},
+      );
+      if (currentAccepted != true) {
+        throw StateError('The current Admin PIN is incorrect.');
+      }
+    }
+    await client.rpc('set_admin_pin', params: {'p_pin': pin});
+    final verified = await client.rpc(
+      'verify_admin_pin',
+      params: {'p_pin': pin},
+    );
+    if (verified != true) {
+      throw StateError('The new Admin PIN could not be verified.');
+    }
+  }
+
   Future<AdminProfile> fetchProfile() async {
     try {
       final res = await client.rpc('get_admin_profile_safe');
@@ -16,6 +45,21 @@ class AdminProfileRepository {
   }
 
   Future<AdminProfile> saveProfile(AdminProfile profile) async {
+    // Setting the first PIN creates the short-lived verified Admin session
+    // required by the protected profile-save RPC.
+    if (profile.adminPin.trim().isNotEmpty) {
+      await client.rpc(
+        'set_admin_pin',
+        params: {'p_pin': profile.adminPin.trim()},
+      );
+      final verified = await client.rpc(
+        'verify_admin_pin',
+        params: {'p_pin': profile.adminPin.trim()},
+      );
+      if (verified != true) {
+        throw StateError('The new Admin PIN could not be verified.');
+      }
+    }
     final res = await client.rpc(
       'save_admin_profile_safe',
       params: {
@@ -39,12 +83,6 @@ class AdminProfileRepository {
         'p_auto_print_kot': profile.autoPrintKot,
       },
     );
-    if (profile.adminPin.trim().isNotEmpty) {
-      await client.rpc(
-        'set_admin_pin',
-        params: {'p_pin': profile.adminPin.trim()},
-      );
-    }
     if (res is Map<String, dynamic>) return AdminProfile.fromJson(res);
     return profile.copyWith(adminPin: '');
   }

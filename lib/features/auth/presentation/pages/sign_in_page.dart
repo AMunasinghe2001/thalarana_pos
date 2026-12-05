@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../data/password_recovery_intent.dart';
 import '../../../pos/presentation/pages/pos_page.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
 
@@ -28,6 +29,7 @@ class _SignInPageState extends State<SignInPage> {
   bool _creatingAccount = false;
   bool _passwordLogin = true;
   bool _otpPending = false;
+  bool _passwordRecoveryPending = false;
   bool _otpIsSignup = false;
   String _pendingEmail = '';
   int _resendSeconds = 0;
@@ -35,9 +37,13 @@ class _SignInPageState extends State<SignInPage> {
   Timer? _resendTimer;
   bool _hidden = true;
   bool _busy = false;
+  DateTime? _resetCooldownDeadline;
+  Timer? _resetCooldownTimer;
+  int _resetCooldownSeconds = 0;
   static const _registeredEmailsKey = 'verified_signup_emails';
   final Set<String> _registeredEmails = {};
   bool _registeredEmail = false;
+  StreamSubscription<AuthState>? _authSubscription;
 
   String _normalizedEmail(String email) => email.trim().toLowerCase();
   bool get _showRegisteredSignupNotice =>
@@ -47,6 +53,14 @@ class _SignInPageState extends State<SignInPage> {
   void initState() {
     super.initState();
     _email.addListener(_syncRegisteredEmailState);
+    final auth = Supabase.instance.client.auth;
+    _passwordRecoveryPending = PasswordRecoveryIntent.take();
+    _authSubscription = auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.passwordRecovery) {
+        PasswordRecoveryIntent.take();
+        _activatePasswordRecovery();
+      }
+    });
     _loadRegisteredEmails();
   }
 
@@ -104,12 +118,80 @@ class _SignInPageState extends State<SignInPage> {
   @override
   void dispose() {
     _resendTimer?.cancel();
+    _resetCooldownTimer?.cancel();
+    _authSubscription?.cancel();
     _email.dispose();
     _displayName.dispose();
     _password.dispose();
     _confirmPassword.dispose();
     _otp.dispose();
     super.dispose();
+  }
+
+  void _activatePasswordRecovery() {
+    if (!mounted) return;
+    _cancelResendCooldown();
+    setState(() {
+      _passwordRecoveryPending = true;
+      _otpPending = false;
+      _creatingAccount = false;
+      _passwordLogin = true;
+      _password.clear();
+      _confirmPassword.clear();
+      _otp.clear();
+    });
+  }
+
+  Future<void> _completePasswordRecovery() async {
+    if (_busy) return;
+    if (!_form.currentState!.validate()) return;
+    final password = _password.text;
+    if (password.length < 8) {
+      _message('Use at least 8 characters for your new password.');
+      return;
+    }
+    if (password != _confirmPassword.text) {
+      _message('The passwords do not match.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    try {
+      final client = Supabase.instance.client;
+      await client.auth.updateUser(UserAttributes(password: password));
+      PasswordRecoveryIntent.clear();
+      try {
+        await client.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {
+        // Password reset succeeded; sign out locally when possible.
+      }
+      if (!mounted) return;
+      setState(() {
+        _passwordRecoveryPending = false;
+        _password.clear();
+        _confirmPassword.clear();
+      });
+      _message('Password updated. Sign in with your new password.');
+    } on AuthException catch (error) {
+      _message(error.message);
+    } catch (_) {
+      _message('Could not update the password. Request a new reset link.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelPasswordRecovery() async {
+    PasswordRecoveryIntent.clear();
+    try {
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _passwordRecoveryPending = false;
+      _password.clear();
+      _confirmPassword.clear();
+    });
   }
 
   void _startResendCooldown() {
@@ -352,21 +434,70 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _reset() async {
+    if (_busy || _resetCooldownRemaining > 0) return;
     if (!_email.text.trim().contains('@')) {
       _message('Enter your email address first.');
       return;
     }
+    setState(() => _busy = true);
     try {
       await Supabase.instance.client.auth.resetPasswordForEmail(
         _email.text.trim(),
+        redirectTo: PasswordRecoveryIntent.callbackUriPrefix,
       );
-      _message('Check your inbox for the password reset email.');
+      _startResetCooldown();
+      _message(
+        'Reset email sent. Open its link on this device to choose a new password.',
+      );
     } on AuthException catch (e) {
-      _message(e.message);
+      final message = e.message.toLowerCase();
+      final waitMatch = RegExp(r'after (\d+) seconds?').firstMatch(message);
+      if (message.contains('only request this after') ||
+          message.contains('rate limit')) {
+        _startResetCooldown(
+          waitMatch == null ? 6 : int.parse(waitMatch.group(1)!),
+        );
+        _message('Please wait before requesting another reset email.');
+      } else {
+        _message(e.message);
+      }
     } catch (_) {
       _message('Could not send the email. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
+
+  void _startResetCooldown([int seconds = 6]) {
+    _resetCooldownTimer?.cancel();
+    _resetCooldownDeadline = DateTime.now().add(Duration(seconds: seconds));
+    setState(() => _resetCooldownSeconds = seconds);
+    _resetCooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final remaining = _resetCooldownDeadline!
+          .difference(DateTime.now())
+          .inSeconds
+          .clamp(0, seconds)
+          .toInt();
+      setState(() => _resetCooldownSeconds = remaining);
+      if (remaining == 0) {
+        timer.cancel();
+        _resetCooldownTimer = null;
+        _resetCooldownDeadline = null;
+      }
+    });
+  }
+
+  int get _resetCooldownRemaining => _resetCooldownDeadline == null
+      ? 0
+      : _resetCooldownDeadline!
+            .difference(DateTime.now())
+            .inSeconds
+            .clamp(0, _resetCooldownSeconds)
+            .toInt();
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -598,7 +729,9 @@ class _SignInPageState extends State<SignInPage> {
                     ),
                   ),
                   child: Text(
-                    _otpPending
+                    _passwordRecoveryPending
+                        ? 'Reset your password'
+                        : _otpPending
                         ? (_otpIsSignup
                               ? 'Verify your email'
                               : 'Check your email')
@@ -606,6 +739,7 @@ class _SignInPageState extends State<SignInPage> {
                         ? 'Create your account'
                         : 'Welcome back!',
                     key: ValueKey((
+                      _passwordRecoveryPending,
                       _otpPending,
                       _otpIsSignup,
                       _creatingAccount,
@@ -624,12 +758,15 @@ class _SignInPageState extends State<SignInPage> {
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeOutCubic,
                   child: Text(
-                    _otpPending
+                    _passwordRecoveryPending
+                        ? 'Choose a new password for your account.'
+                        : _otpPending
                         ? 'Enter the 6–8 digit code we sent you.'
                         : _creatingAccount
                         ? 'Get started with Thalarana POS.'
                         : 'Sign in to start your shift.',
                     key: ValueKey((
+                      _passwordRecoveryPending,
                       _otpPending,
                       _otpIsSignup,
                       _creatingAccount,
@@ -658,7 +795,89 @@ class _SignInPageState extends State<SignInPage> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (_otpPending) ...[
+                              if (_passwordRecoveryPending) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 9,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _cream,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.lock_reset_rounded,
+                                        size: 18,
+                                        color: _orange,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          Supabase
+                                                  .instance
+                                                  .client
+                                                  .auth
+                                                  .currentUser
+                                                  ?.email ??
+                                              _email.text.trim(),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: _ink,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                SizedBox(height: compact ? 12 : 18),
+                                _label('New password', compact: compact),
+                                TextFormField(
+                                  controller: _password,
+                                  enabled: !_busy,
+                                  obscureText: _hidden,
+                                  autofillHints: const [
+                                    AutofillHints.newPassword,
+                                  ],
+                                  textInputAction: TextInputAction.next,
+                                  decoration: _decoration(
+                                    'At least 8 characters',
+                                    Icons.lock_outline_rounded,
+                                    compact: compact,
+                                  ),
+                                  validator: (value) => (value?.length ?? 0) < 8
+                                      ? 'Use at least 8 characters'
+                                      : null,
+                                ),
+                                SizedBox(height: compact ? 8 : 16),
+                                _label(
+                                  'Confirm new password',
+                                  compact: compact,
+                                ),
+                                TextFormField(
+                                  controller: _confirmPassword,
+                                  enabled: !_busy,
+                                  obscureText: _hidden,
+                                  autofillHints: const [
+                                    AutofillHints.newPassword,
+                                  ],
+                                  textInputAction: TextInputAction.done,
+                                  onFieldSubmitted: (_) =>
+                                      _completePasswordRecovery(),
+                                  decoration: _decoration(
+                                    'Re-enter your new password',
+                                    Icons.lock_outline_rounded,
+                                    compact: compact,
+                                  ),
+                                  validator: (value) => value != _password.text
+                                      ? 'Passwords do not match'
+                                      : null,
+                                ),
+                              ] else if (_otpPending) ...[
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
@@ -983,12 +1202,17 @@ class _SignInPageState extends State<SignInPage> {
                                         : null,
                                   ),
                                 ],
-                                if (!_creatingAccount)
+                                if (!_creatingAccount &&
+                                    !_passwordRecoveryPending)
                                   Row(
                                     children: [
                                       if (_passwordLogin)
                                         TextButton(
-                                          onPressed: _busy ? null : _reset,
+                                          onPressed:
+                                              (_busy ||
+                                                  _resetCooldownRemaining > 0)
+                                              ? null
+                                              : _reset,
                                           style: TextButton.styleFrom(
                                             foregroundColor: _orange,
                                             visualDensity:
@@ -998,9 +1222,13 @@ class _SignInPageState extends State<SignInPage> {
                                               vertical: 8,
                                             ),
                                           ),
-                                          child: const Text(
-                                            'Forgot password?',
-                                            style: TextStyle(fontSize: 12),
+                                          child: Text(
+                                            _resetCooldownSeconds > 0
+                                                ? 'Try again in ${_resetCooldownSeconds}s'
+                                                : 'Forgot password?',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
                                           ),
                                         )
                                       else
@@ -1035,7 +1263,11 @@ class _SignInPageState extends State<SignInPage> {
                                 SizedBox(
                                   height: compact ? 48 : 54,
                                   child: FilledButton(
-                                    onPressed: _busy ? null : _signIn,
+                                    onPressed: _busy
+                                        ? null
+                                        : _passwordRecoveryPending
+                                        ? _completePasswordRecovery
+                                        : _signIn,
                                     style: FilledButton.styleFrom(
                                       backgroundColor: _orange,
                                       foregroundColor: Colors.white,
@@ -1056,7 +1288,9 @@ class _SignInPageState extends State<SignInPage> {
                                                 MainAxisAlignment.center,
                                             children: [
                                               Text(
-                                                _creatingAccount
+                                                _passwordRecoveryPending
+                                                    ? 'Save new password'
+                                                    : _creatingAccount
                                                     ? 'Create account'
                                                     : _passwordLogin
                                                     ? 'Sign in to POS'
@@ -1139,6 +1373,8 @@ class _SignInPageState extends State<SignInPage> {
                 TextButton(
                   onPressed: _busy
                       ? null
+                      : _passwordRecoveryPending
+                      ? _cancelPasswordRecovery
                       : () {
                           _form.currentState?.reset();
                           setState(() {
@@ -1150,7 +1386,9 @@ class _SignInPageState extends State<SignInPage> {
                         },
                   style: TextButton.styleFrom(foregroundColor: _ink),
                   child: Text(
-                    _creatingAccount
+                    _passwordRecoveryPending
+                        ? 'Back to sign in'
+                        : _creatingAccount
                         ? 'Already have an account? Sign in'
                         : 'New here? Create an account',
                   ),
