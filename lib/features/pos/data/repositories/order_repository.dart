@@ -114,6 +114,27 @@ class OrderRepository {
     return (result as num).toInt();
   }
 
+  Future<void> logAppliedDiscount({
+    required int orderNumber,
+    required int discountCents,
+    required String reason,
+    required String eventId,
+  }) async {
+    if (discountCents <= 0) return;
+    final user = _client.auth.currentUser;
+    await _client.rpc(
+      'log_order_discount',
+      params: {
+        'p_order_number': orderNumber,
+        'p_discount_cents': discountCents,
+        'p_reason': reason.trim(),
+        'p_event_id': eventId,
+        'p_actor_role': 'admin',
+        'p_actor_label': user?.email ?? user?.id ?? 'Local POS',
+      },
+    );
+  }
+
   static bool isNetworkFailure(Object error) {
     if (error is PostgrestException || error is AuthException) return false;
     return error is SocketException ||

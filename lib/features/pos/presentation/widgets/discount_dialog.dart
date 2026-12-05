@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/pos_dialog.dart';
 
+class DiscountSelection {
+  const DiscountSelection({required this.cents, required this.reason});
+  final int cents;
+  final String reason;
+}
+
 class DiscountDialog extends StatefulWidget {
   const DiscountDialog({
     super.key,
@@ -17,11 +23,13 @@ class _DiscountDialogState extends State<DiscountDialog> {
   late final _controller = TextEditingController(
     text: (widget.discountCents / 100).toStringAsFixed(2),
   );
+  final _reasonController = TextEditingController();
   final _form = GlobalKey<FormState>();
   bool _percent = false;
   @override
   void dispose() {
     _controller.dispose();
+    _reasonController.dispose();
     super.dispose();
   }
 
@@ -97,6 +105,27 @@ class _DiscountDialogState extends State<DiscountDialog> {
                 },
               ),
               const SizedBox(height: 12),
+              TextFormField(
+                controller: _reasonController,
+                minLines: 1,
+                maxLines: 2,
+                maxLength: 160,
+                decoration: InputDecoration(
+                  labelText: 'Reason for discount',
+                  hintText: 'Required when applying a discount',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                validator: (value) {
+                  final amount = double.tryParse(_controller.text) ?? 0;
+                  if (amount > 0 && (value?.trim().isEmpty ?? true)) {
+                    return 'Enter a reason for this discount';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
               Text(
                 'Percentage is applied to the current subtotal and saved as a fixed bill discount.',
                 style: TextStyle(
@@ -114,7 +143,10 @@ class _DiscountDialogState extends State<DiscountDialog> {
           child: const Text('Cancel'),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context, 0),
+          onPressed: () => Navigator.pop(
+            context,
+            const DiscountSelection(cents: 0, reason: ''),
+          ),
           child: const Text('Remove discount'),
         ),
         FilledButton(
@@ -123,9 +155,12 @@ class _DiscountDialogState extends State<DiscountDialog> {
             final value = double.parse(_controller.text);
             Navigator.pop(
               context,
-              _percent
-                  ? (widget.subtotalCents * value / 100).round()
-                  : (value * 100).round(),
+              DiscountSelection(
+                cents: _percent
+                    ? (widget.subtotalCents * value / 100).round()
+                    : (value * 100).round(),
+                reason: _reasonController.text.trim(),
+              ),
             );
           },
           child: const Text('Apply'),

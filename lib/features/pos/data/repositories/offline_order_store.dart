@@ -85,6 +85,8 @@ class PendingOfflineOrder {
     required this.orderType,
     required this.paymentMethod,
     required this.discountCents,
+    this.discountReason = '',
+    this.discountEventId = '',
     required this.totalCents,
     this.cashReceivedCents,
     required this.items,
@@ -97,6 +99,7 @@ class PendingOfflineOrder {
   final DateTime createdAt;
   final String orderType, paymentMethod;
   final int discountCents, totalCents, attempts;
+  final String discountReason, discountEventId;
   final int? cashReceivedCents;
   final String lastError;
   final List<Map<String, dynamic>> items;
@@ -109,6 +112,8 @@ class PendingOfflineOrder {
         orderType: json['order_type'] as String,
         paymentMethod: json['payment_method'] as String,
         discountCents: (json['discount_cents'] as num).toInt(),
+        discountReason: json['discount_reason'] as String? ?? '',
+        discountEventId: json['discount_event_id'] as String? ?? '',
         totalCents: (json['total_cents'] as num).toInt(),
         cashReceivedCents: (json['cash_received_cents'] as num?)?.toInt(),
         items: List.unmodifiable(
@@ -128,6 +133,8 @@ class PendingOfflineOrder {
         orderType: orderType,
         paymentMethod: paymentMethod,
         discountCents: discountCents,
+        discountReason: discountReason,
+        discountEventId: discountEventId,
         totalCents: totalCents,
         cashReceivedCents: cashReceivedCents,
         items: items,
@@ -142,6 +149,8 @@ class PendingOfflineOrder {
     'order_type': orderType,
     'payment_method': paymentMethod,
     'discount_cents': discountCents,
+    'discount_reason': discountReason,
+    'discount_event_id': discountEventId,
     'total_cents': totalCents,
     'cash_received_cents': cashReceivedCents,
     'items': items,

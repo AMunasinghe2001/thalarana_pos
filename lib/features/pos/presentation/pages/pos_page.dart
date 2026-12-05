@@ -73,6 +73,7 @@ class _PosPageState extends State<PosPage> {
   bool _printingIssued = false;
   bool _editingIssued = false;
   Map<String, dynamic>? _editingUnpaidBill;
+  String _discountReason = '', _discountEventId = '';
   bool _adminNavigationPending = false;
   bool _cashDrawerNavigationPending = false;
   String _payment = 'cash';
@@ -345,6 +346,15 @@ class _PosPageState extends State<PosPage> {
       final cart = _cartCubit.state;
       final editing = _editingUnpaidBill;
       final billId = editing?['id'] as String? ?? const Uuid().v4();
+      final discountEventId = cart.discountCents > 0
+          ? (_discountEventId.isEmpty ? const Uuid().v4() : _discountEventId)
+          : '';
+      if (cart.discountCents > 0 && _discountReason.trim().isEmpty) {
+        _message(
+          'Apply the discount again and enter its reason before saving.',
+        );
+        return;
+      }
       final payload = <String, dynamic>{
         'order_type': cart.orderType.name,
         'items': cart.lines.values
@@ -380,6 +390,8 @@ class _PosPageState extends State<PosPage> {
             )
             .toList(),
         'discount_amount': cart.discountCents / 100,
+        'discount_reason': cart.discountCents > 0 ? _discountReason : '',
+        'discount_event_id': discountEventId,
         'total_amount': cart.payableCents / 100,
       };
       final now = DateTime.now().toUtc();
@@ -413,6 +425,8 @@ class _PosPageState extends State<PosPage> {
       }
       _cartCubit.clear();
       _editingUnpaidBill = null;
+      _discountReason = '';
+      _discountEventId = '';
       await _refreshFulfillmentCount();
       if (printBill) {
         await _printer.printReceipt(
@@ -773,6 +787,8 @@ class _PosPageState extends State<PosPage> {
       discountCents: ((bill['discount_amount'] as num).toDouble() * 100)
           .round(),
     );
+    _discountReason = bill['discount_reason'] as String? ?? '';
+    _discountEventId = bill['discount_event_id'] as String? ?? '';
     setState(() => _editingUnpaidBill = bill);
     _message(
       'Editing order #${bill['order_number']}. Save changes before taking payment.',
@@ -832,7 +848,34 @@ class _PosPageState extends State<PosPage> {
 
     late final int number;
     try {
+      final discountCents =
+          (((bill['discount_amount'] as num?)?.toDouble() ?? 0) * 100).round();
+      var discountReason = (bill['discount_reason'] as String? ?? '').trim();
+      var discountEventId = bill['discount_event_id'] as String? ?? '';
+      if (discountCents > 0 && discountReason.isEmpty) {
+        final legacyReason = await _requestDiscountReason();
+        if (!mounted || legacyReason == null) return null;
+        if (!await showAdminPasscodeDialog(context) || !mounted) return null;
+        discountReason = legacyReason;
+        discountEventId = const Uuid().v4();
+      }
       number = await _unpaidBills.settle(bill['id'] as String, payment, cash);
+      if (discountCents > 0) {
+        try {
+          await _orders.logAppliedDiscount(
+            orderNumber: number,
+            discountCents: discountCents,
+            reason: discountReason,
+            eventId: discountEventId.isEmpty
+                ? const Uuid().v4()
+                : discountEventId,
+          );
+        } catch (error) {
+          _message(
+            'Payment was saved, but the discount audit could not be recorded: $error',
+          );
+        }
+      }
     } catch (error) {
       _message('Payment could not be recorded: $error');
       return null;
@@ -894,6 +937,47 @@ class _PosPageState extends State<PosPage> {
     return number;
   }
 
+  Future<String?> _requestDiscountReason() async {
+    final controller = TextEditingController();
+    try {
+      return await showPosDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Discount reason'),
+          content: SizedBox(
+            width: 360,
+            child: TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 160,
+              minLines: 1,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Reason for discount',
+                hintText: 'Required to settle this discounted bill',
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final reason = controller.text.trim();
+                if (reason.isNotEmpty) Navigator.pop(dialogContext, reason);
+              },
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
   Future<void> _checkout({bool printBill = false}) async {
     if (_cart.isEmpty ||
         _checkingOut ||
@@ -933,6 +1017,15 @@ class _PosPageState extends State<PosPage> {
         (_payment == 'split' && splitPayments == null)) {
       return;
     }
+    final discountAuditRequired =
+        _cartCubit.state.discountCents > 0 && _discountEventId.isNotEmpty;
+    if (discountAuditRequired &&
+        (_discountReason.trim().isEmpty || _discountEventId.isEmpty)) {
+      _message(
+        'Apply the discount again and enter its reason before checkout.',
+      );
+      return;
+    }
     setState(() => _checkingOut = true);
     try {
       final clientOrderId = const Uuid().v4();
@@ -950,6 +1043,8 @@ class _PosPageState extends State<PosPage> {
           .toList();
       final orderType = _cartCubit.state.orderType;
       final discountCents = _cartCubit.state.discountCents;
+      final discountReason = _discountReason.trim();
+      final discountEventId = _discountEventId;
       var offlineReceipt = false;
       late final int number;
       if (_editingIssued) {
@@ -992,6 +1087,8 @@ class _PosPageState extends State<PosPage> {
             'order_type': orderType.name,
             'payment_method': _payment,
             'discount_cents': discountCents,
+            'discount_reason': discountReason,
+            'discount_event_id': discountEventId,
             'total_cents': _cartCubit.state.payableCents,
             'cash_received_cents': cashReceivedCents,
             'items': _cart.values
@@ -1033,6 +1130,20 @@ class _PosPageState extends State<PosPage> {
         }
       }
       if (!mounted) return;
+      String? discountAuditWarning;
+      if (!offlineReceipt && discountAuditRequired) {
+        try {
+          await _orders.logAppliedDiscount(
+            orderNumber: number,
+            discountCents: discountCents,
+            reason: discountReason,
+            eventId: discountEventId,
+          );
+        } catch (error) {
+          discountAuditWarning =
+              ' Discount audit could not be recorded: $error';
+        }
+      }
       setState(() {
         _issuedNumber = number;
         _editingIssued = false;
@@ -1073,13 +1184,13 @@ class _PosPageState extends State<PosPage> {
           _message(
             offlineReceipt
                 ? 'Offline bill ${receipt.order.displayNumber} saved on this tablet and printed. It will sync when the internet returns.'
-                : 'Bill #$number saved; receipt sent to printer.${drawerWarning ?? ''}',
+                : 'Bill #$number saved; receipt sent to printer.${drawerWarning ?? ''}${discountAuditWarning ?? ''}',
           );
         } else {
           _message(
             offlineReceipt
                 ? 'Offline bill ${receipt.order.displayNumber} saved on this tablet and awaiting sync.${printBill ? ' Connect a printer to print it.' : ''}'
-                : 'Bill #$number saved.${printBill ? ' Connect a printer to print it.' : ''}${drawerWarning ?? ''}',
+                : 'Bill #$number saved.${printBill ? ' Connect a printer to print it.' : ''}${drawerWarning ?? ''}${discountAuditWarning ?? ''}',
           );
         }
       } catch (e) {
@@ -1148,6 +1259,14 @@ class _PosPageState extends State<PosPage> {
       for (final pending in queued) {
         try {
           final serverNumber = await _orders.syncOfflineOrder(pending);
+          if (pending.discountCents > 0) {
+            await _orders.logAppliedDiscount(
+              orderNumber: serverNumber,
+              discountCents: pending.discountCents,
+              reason: pending.discountReason,
+              eventId: pending.discountEventId,
+            );
+          }
           await _offlineOrders.remove(pending.clientOrderId);
           if (!mounted) return;
           setState(
@@ -1316,7 +1435,7 @@ class _PosPageState extends State<PosPage> {
 
   Future<void> _discount() async {
     if (_issuedNumber != null && !_editingIssued) return;
-    final cents = await showPosDialog<int>(
+    final selection = await showPosDialog<DiscountSelection>(
       barrierDismissible: true,
       context: context,
       builder: (_) => DiscountDialog(
@@ -1324,7 +1443,23 @@ class _PosPageState extends State<PosPage> {
         discountCents: _cartCubit.state.discountCents,
       ),
     );
-    if (mounted && cents != null) _cartCubit.setDiscount(cents);
+    if (!mounted || selection == null) return;
+    if (selection.cents == 0) {
+      _cartCubit.setDiscount(0);
+      setState(() {
+        _discountReason = '';
+        _discountEventId = '';
+      });
+      return;
+    }
+    final allowed = await showAdminPasscodeDialog(context);
+    if (!mounted || !allowed) return;
+    _cartCubit.setDiscount(selection.cents);
+    final eventId = const Uuid().v4();
+    setState(() {
+      _discountReason = selection.reason;
+      _discountEventId = eventId;
+    });
   }
 
   Future<void> _clearBill() async {
@@ -1372,6 +1507,8 @@ class _PosPageState extends State<PosPage> {
         _issuedNumber = null;
         _editingIssued = false;
         _editingUnpaidBill = null;
+        _discountReason = '';
+        _discountEventId = '';
       });
     }
   }

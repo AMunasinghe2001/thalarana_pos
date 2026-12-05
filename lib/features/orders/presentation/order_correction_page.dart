@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/admin_passcode_dialog.dart';
 import '../../pos/data/models/menu_models.dart';
 import '../../pos/data/repositories/menu_repository.dart';
 import '../../pos/data/repositories/order_repository.dart';
@@ -55,6 +57,7 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
   bool _saveAccepted = false;
   bool _allowPop = false;
   bool _leaving = false;
+  String _discountReason = '', _discountEventId = '';
 
   @override
   void initState() {
@@ -186,14 +189,29 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
 
   Future<void> _discount() async {
     if (_saving || _saveAccepted) return;
-    final cents = await showDialog<int>(
+    final selection = await showDialog<DiscountSelection>(
       context: context,
       builder: (_) => DiscountDialog(
         subtotalCents: _cart.state.totalCents,
         discountCents: _cart.state.discountCents,
       ),
     );
-    if (mounted && cents != null) _cart.setDiscount(cents);
+    if (!mounted || selection == null) return;
+    if (selection.cents == 0) {
+      _cart.setDiscount(0);
+      setState(() {
+        _discountReason = '';
+        _discountEventId = '';
+      });
+      return;
+    }
+    final allowed = await showAdminPasscodeDialog(context);
+    if (!mounted || !allowed) return;
+    _cart.setDiscount(selection.cents);
+    setState(() {
+      _discountReason = selection.reason;
+      _discountEventId = const Uuid().v4();
+    });
   }
 
   Widget _confirmation({
@@ -444,6 +462,14 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
     });
     try {
       final state = _cart.state;
+      final discountChanged =
+          state.discountCents != widget.receipt.order.discountCents ||
+          _discountEventId.isNotEmpty;
+      if (discountChanged &&
+          state.discountCents > 0 &&
+          (_discountReason.trim().isEmpty || _discountEventId.isEmpty)) {
+        throw StateError('Apply the discount again and enter its reason.');
+      }
       await widget.orderRepository.correctIssuedOrder(
         widget.receipt.order.id,
         state.lines.values
@@ -479,6 +505,18 @@ class _OrderCorrectionPageState extends State<OrderCorrectionPage> {
       }
       var message =
           'Bill corrected and saved. You can reprint it from Order History.';
+      if (discountChanged && state.discountCents > 0) {
+        try {
+          await widget.orderRepository.logAppliedDiscount(
+            orderNumber: updated.order.number,
+            discountCents: state.discountCents,
+            reason: _discountReason,
+            eventId: _discountEventId,
+          );
+        } catch (error) {
+          message += ' Discount audit could not be recorded: $error';
+        }
+      }
       if (choice == _SaveChoice.saveAndPrint) {
         try {
           if (!await _printer.isConnected) {
