@@ -15,7 +15,7 @@ void main() {
   test('receipt design is saved and loaded on the device', () async {
     SharedPreferences.setMockInitialValues({});
     const repository = ReceiptSettingsRepository();
-    expect((await repository.load()).storeName, 'Thalarana Restaurant');
+    expect((await repository.load()).storeName, 'Thal Arana Restaurant');
 
     await repository.save(
       const ReceiptSettings(
@@ -80,7 +80,7 @@ void main() {
       receiptSettings: const ReceiptSettings(showLogo: true),
     );
     expect(bytes.length, greaterThan(500));
-    expect(latin1.decode(bytes), contains('Thalarana Restaurant'));
+    expect(latin1.decode(bytes), contains('Thal Arana Restaurant'));
   });
 
   test('XP-80T paper-out re-sends the same rendered receipt once', () async {

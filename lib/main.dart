@@ -34,7 +34,7 @@ class ThalaranaPosApp extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
     valueListenable: AppThemeMode.selected,
     builder: (context, mode, _) => MaterialApp(
-      title: 'Thalarana POS',
+      title: 'Thal Arana POS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.pos,

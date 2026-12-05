@@ -204,7 +204,7 @@ class PrinterService {
     await _write(
       Uint8List.fromList([
         ...generator.text(
-          'Thalarana POS',
+          'Thal Arana POS',
           styles: const PosStyles(align: PosAlign.center, bold: true),
         ),
         ...generator.text(
@@ -324,7 +324,10 @@ class PrinterService {
     }
   }
 
-  Future<void> printOrderReceipt(OrderReceipt receipt, {bool printKot = true}) async {
+  Future<void> printOrderReceipt(
+    OrderReceipt receipt, {
+    bool printKot = true,
+  }) async {
     if (!receipt.canReprint) {
       throw StateError(
         'Receipt lines are missing or totals do not match. Check receipt read permissions.',
@@ -362,9 +365,7 @@ class PrinterService {
 
   Future<void> printOrderKot(OrderReceipt receipt) async {
     if (!receipt.canReprint) {
-      throw StateError(
-        'Receipt lines are missing or totals do not match.',
-      );
+      throw StateError('Receipt lines are missing or totals do not match.');
     }
     await printKot(
       orderNumber: receipt.order.number,
@@ -403,7 +404,9 @@ class PrinterService {
     // Header - Cook / Kitchen token
     bytes.addAll(
       generator.text(
-        _safe(settings.kotTitle.isEmpty ? 'KITCHEN ORDER (KOT)' : settings.kotTitle),
+        _safe(
+          settings.kotTitle.isEmpty ? 'KITCHEN ORDER (KOT)' : settings.kotTitle,
+        ),
         styles: const PosStyles(
           align: PosAlign.center,
           bold: true,
@@ -445,11 +448,7 @@ class PrinterService {
     // Kitchen items table header
     bytes.addAll(
       generator.row([
-        PosColumn(
-          text: 'QTY',
-          width: 2,
-          styles: const PosStyles(bold: true),
-        ),
+        PosColumn(text: 'QTY', width: 2, styles: const PosStyles(bold: true)),
         PosColumn(
           text: 'ITEM / PREPARATION',
           width: 10,

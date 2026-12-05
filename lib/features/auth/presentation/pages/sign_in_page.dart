@@ -621,7 +621,7 @@ class _SignInPageState extends State<SignInPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'THALARANA',
+                          'THAL ARANA',
                           style: TextStyle(
                             color: _ink,
                             fontSize: 19,
@@ -702,7 +702,7 @@ class _SignInPageState extends State<SignInPage> {
               const Padding(
                 padding: EdgeInsets.only(bottom: 18),
                 child: Text(
-                  'Thalarana POS  •  Made for a great service',
+                  'Thal Arana POS  •  Made for a great service',
                   style: TextStyle(fontSize: 11, color: Color(0xFF92988F)),
                 ),
               ),
@@ -867,7 +867,7 @@ class _SignInPageState extends State<SignInPage> {
                               ? 'Enter the 6–8 digit reset code sent to your email.'
                               : 'Enter the 6–8 digit code we sent you.')
                         : _creatingAccount
-                        ? 'Get started with Thalarana POS.'
+                        ? 'Get started with Thal Arana POS.'
                         : 'Sign in to start your shift.',
                     key: ValueKey((
                       _setNewPasswordPending,

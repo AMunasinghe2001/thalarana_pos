@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/utils/business_name.dart';
+
 enum ReceiptLayout { classic, itemized }
 
 class ReceiptSettings {
   const ReceiptSettings({
-    this.storeName = 'Thalarana Restaurant',
+    this.storeName = 'Thal Arana Restaurant',
     this.address = '',
     this.phone = '',
     this.header = '',
@@ -45,7 +47,9 @@ class ReceiptSettings {
   factory ReceiptSettings.fromJson(Map<String, dynamic> json) {
     final layoutName = json['layout'];
     return ReceiptSettings(
-      storeName: _string(json['store_name'], 'Thalarana Restaurant'),
+      storeName: displayBusinessName(
+        _string(json['store_name'], 'Thal Arana Restaurant'),
+      ),
       address: _string(json['address'], ''),
       phone: _string(json['phone'], ''),
       header: _string(json['header'], ''),

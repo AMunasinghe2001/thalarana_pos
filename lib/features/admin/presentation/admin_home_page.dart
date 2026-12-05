@@ -916,7 +916,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                     RestaurantLogo(size: 36),
                                     SizedBox(height: 9),
                                     Text(
-                                      'THALARANA',
+                                      'THAL ARANA',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w800,
@@ -1009,7 +1009,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Thalarana Rice & Koththu  •  ${BusinessDate.iso(_dailyReport ? _range.start : BusinessDate.today())}',
+                            'Thal Arana Restaurant  •  ${BusinessDate.iso(_dailyReport ? _range.start : BusinessDate.today())}',
                             style: TextStyle(
                               color: palette.muted,
                               fontSize: 12,
@@ -1127,6 +1127,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                 onOpenVoidsDiscounts:
                                     _openDashboardVoidsDiscounts,
                                 onOpenPendingHandovers: _openDashboardPending,
+                                onOpenCashierComparison: () =>
+                                    _openDashboardReport('cashier_comparison'),
                               ),
                         ],
                       ),

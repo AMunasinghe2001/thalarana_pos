@@ -172,7 +172,7 @@ class PosWorkspace extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'THALARANA POS',
+                            'THAL ARANA POS',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

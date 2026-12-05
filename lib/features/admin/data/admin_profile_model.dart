@@ -1,6 +1,8 @@
+import '../../../core/utils/business_name.dart';
+
 class AdminProfile {
   const AdminProfile({
-    this.restaurantName = 'Thalarana Restaurant',
+    this.restaurantName = 'Thal Arana Restaurant',
     this.ownerName = '',
     this.ownerEmail = '',
     this.phone = '',
@@ -46,8 +48,7 @@ class AdminProfile {
       : ownerEmail.trim();
 
   factory AdminProfile.fromJson(Map<String, dynamic> json) => AdminProfile(
-    restaurantName:
-        json['restaurant_name'] as String? ?? 'Thalarana Restaurant',
+    restaurantName: displayBusinessName(json['restaurant_name'] as String?),
     ownerName: json['owner_name'] as String? ?? '',
     ownerEmail: json['owner_email'] as String? ?? '',
     phone: json['phone'] as String? ?? '',

@@ -555,7 +555,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                           Text(
                             _restaurantNameController.text.isNotEmpty
                                 ? _restaurantNameController.text
-                                : 'Thalarana Restaurant',
+                                : 'Thal Arana Restaurant',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,

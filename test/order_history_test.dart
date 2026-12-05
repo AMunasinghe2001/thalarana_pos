@@ -362,7 +362,7 @@ void main() {
       cashReceived: 1000,
     );
     final output = latin1.decode(bytes);
-    expect(output, contains('Thalarana Restaurant'));
+    expect(output, contains('Thal Arana Restaurant'));
     expect(output, contains('Cash received'));
     expect(output, contains('1000.00'));
     expect(output, contains('Change'));

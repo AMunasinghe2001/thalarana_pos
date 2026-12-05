@@ -41,6 +41,6 @@ void main() {
       'report_chart_placement': 'unexpected',
     });
     expect(settings.chartPlacement, 'inline');
-    expect(settings.displayTitle, 'THALARANA RESTAURANT');
+    expect(settings.displayTitle, 'THAL ARANA RESTAURANT');
   });
 }

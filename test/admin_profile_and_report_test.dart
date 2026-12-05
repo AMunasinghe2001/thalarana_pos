@@ -6,7 +6,7 @@ import 'package:thalarana_pos/features/admin/services/daily_email_report_service
 void main() {
   test('AdminProfile toJson and fromJson serialization works', () {
     const profile = AdminProfile(
-      restaurantName: 'Thalarana Restaurant',
+      restaurantName: 'Thal Arana Restaurant',
       ownerName: 'Sunil Perera',
       ownerEmail: 'sunil@example.com',
       phone: '0771234567',
@@ -21,7 +21,7 @@ void main() {
     final json = profile.toJson();
     final parsed = AdminProfile.fromJson(json);
 
-    expect(parsed.restaurantName, 'Thalarana Restaurant');
+    expect(parsed.restaurantName, 'Thal Arana Restaurant');
     expect(parsed.ownerName, 'Sunil Perera');
     expect(parsed.ownerEmail, 'sunil@example.com');
     expect(parsed.effectiveEmail, 'accounts@example.com');
@@ -32,7 +32,7 @@ void main() {
 
   test('DailyEmailReportService generates valid structured HTML report', () {
     const profile = AdminProfile(
-      restaurantName: 'Thalarana Family Restaurant',
+      restaurantName: 'Thal Arana Family Restaurant',
       ownerEmail: 'owner@thalarana.lk',
     );
 
@@ -76,7 +76,7 @@ void main() {
       topProducts: topProducts,
     );
 
-    expect(html.contains('THALARANA FAMILY RESTAURANT'), isTrue);
+    expect(html.contains('THAL ARANA FAMILY RESTAURANT'), isTrue);
     expect(html.contains('2026-11-29'), isTrue);
     expect(html.contains('Chicken Fried Rice'), isTrue);
     expect(html.contains('Rs. 15000.00'), isTrue); // sales

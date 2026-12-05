@@ -11,7 +11,7 @@ class RestaurantLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
-    label: 'Thalarana Restaurant logo',
+    label: 'Thal Arana Restaurant logo',
     child: ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,

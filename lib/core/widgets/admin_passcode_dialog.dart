@@ -137,7 +137,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
         title: PosDialogHeader(
           icon: Icons.admin_panel_settings_outlined,
           title: 'Admin access',
-          subtitle: 'Protected access to Thalarana Restaurant',
+          subtitle: 'Protected access to Thal Arana Restaurant',
           accent: const Color(0xFFED7836),
           onClose: () => Navigator.pop(context, false),
         ),

@@ -1,4 +1,4 @@
-# Thalarana POS
+# Thal Arana POS
 
 The supplied restaurant logo is bundled at `assets/branding/thalarana_logo.jpg`.
 `RestaurantLogo` presents the original artwork in a circular viewport in the POS
@@ -20,7 +20,7 @@ install them on the remote database by itself.
 
 At cash checkout, the cashier enters the amount handed over. The bill shows
 the total and calculated change before saving. The saved order stores the cash
-received in cents, and a receipt or later reprint shows **Thalarana Restaurant**,
+received in cents, and a receipt or later reprint shows **Thal Arana Restaurant**,
 the amount received, and the change. Card and bank transfer bills do not ask for
 cash. Old cash receipts have no recorded tender, so their reprints omit those
 two rows. A corrected cash bill asks for the tender again and retains the same

@@ -33,6 +33,21 @@ Future<T?> loadActionMetric<T>(
   }
 }
 
-String cashDrawerAlertText(int? expectedCashCents) => expectedCashCents == null
-    ? 'No shift is open'
-    : 'Expected ${money(expectedCashCents)}';
+String cashDrawerAlertText(
+  int? expectedCashCents, {
+  int? countedShifts,
+  int? mismatchedShifts,
+  int? overCents,
+  int? shortCents,
+}) {
+  final openShift = expectedCashCents == null
+      ? 'No shift is open'
+      : 'Open shift: ${money(expectedCashCents)} expected';
+  if (mismatchedShifts == null || countedShifts == null) return openShift;
+  if (mismatchedShifts > 0) {
+    return '$openShift · $mismatchedShifts mismatch: +${money(overCents ?? 0)} / −${money(shortCents ?? 0)}';
+  }
+  return countedShifts == 0
+      ? '$openShift · No counted shifts today'
+      : '$openShift · $countedShifts shifts balanced';
+}

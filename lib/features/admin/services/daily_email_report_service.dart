@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/utils/business_name.dart';
 import '../../accounts/data/business_report.dart';
 import '../data/admin_profile_model.dart';
 
@@ -15,6 +16,7 @@ class DailyEmailReportService {
     final totalExpenses = money(report.expense);
     final netBalance = money(report.net);
     final isNetPositive = report.net >= 0;
+    final restaurantName = displayBusinessName(profile.restaurantName);
 
     final productRows = topProducts.isEmpty
         ? '<tr><td colspan="3" style="padding:12px;text-align:center;color:#888;">No sales recorded for this date.</td></tr>'
@@ -64,7 +66,7 @@ class DailyEmailReportService {
     
     <!-- Header -->
     <div style="background:#19211C;color:#ffffff;padding:24px 28px;border-bottom:3px solid #26C778;">
-      <h1 style="margin:0;font-size:22px;letter-spacing:1px;font-weight:800;color:#26C778;">${profile.restaurantName.toUpperCase()}</h1>
+      <h1 style="margin:0;font-size:22px;letter-spacing:1px;font-weight:800;color:#26C778;">${restaurantName.toUpperCase()}</h1>
       <div style="margin-top:6px;font-size:13px;color:#A2B2A7;">
         Daily Financial &amp; Operations Summary &bull; <strong>$dateStr</strong>
       </div>

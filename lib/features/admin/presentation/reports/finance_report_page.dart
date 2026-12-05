@@ -97,7 +97,7 @@ class IncomeExpensePaperPreview extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'THALARANA RESTAURANT',
+              'THAL ARANA RESTAURANT',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const Text(

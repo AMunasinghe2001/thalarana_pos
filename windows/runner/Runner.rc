@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.thalarana" "\0"
-            VALUE "FileDescription", "thalarana_pos" "\0"
+            VALUE "CompanyName", "Thal Arana" "\0"
+            VALUE "FileDescription", "Thal Arana POS" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "thalarana_pos" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.thalarana. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Thal Arana. All rights reserved." "\0"
             VALUE "OriginalFilename", "thalarana_pos.exe" "\0"
-            VALUE "ProductName", "thalarana_pos" "\0"
+            VALUE "ProductName", "Thal Arana POS" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

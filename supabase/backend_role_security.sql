@@ -364,7 +364,7 @@ begin
   if not private.is_staff() then raise exception 'Staff account required'; end if;
   select * into v_row from public.admin_profile limit 1;
   if not found then
-    insert into public.admin_profile(restaurant_name) values ('Thalarana Restaurant') returning * into v_row;
+    insert into public.admin_profile(restaurant_name) values ('Thal Arana Restaurant') returning * into v_row;
   end if;
   return to_jsonb(v_row);
 end $$;
@@ -383,7 +383,7 @@ declare v_row public.admin_profile%rowtype;
 begin
   if not private.is_admin_session() then raise exception 'Verified Admin session required'; end if;
   update public.admin_profile set
-    restaurant_name = coalesce(nullif(btrim(p_restaurant_name), ''), 'Thalarana Restaurant'),
+    restaurant_name = coalesce(nullif(btrim(p_restaurant_name), ''), 'Thal Arana Restaurant'),
     owner_name = coalesce(btrim(p_owner_name), ''), owner_email = coalesce(btrim(p_owner_email), ''),
     phone = coalesce(btrim(p_phone), ''), report_recipient_email = coalesce(btrim(p_report_recipient_email), ''),
     daily_report_enabled = coalesce(p_daily_report_enabled, true),

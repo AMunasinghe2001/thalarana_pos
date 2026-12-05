@@ -419,7 +419,7 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                     padding: EdgeInsets.symmetric(horizontal: 12),
                     child: Center(
                       child: Text(
-                        'THALARANA POS',
+                        'THAL ARANA POS',
                         style: TextStyle(
                           fontSize: 11,
                           color: Color(0xFF8F9E94),

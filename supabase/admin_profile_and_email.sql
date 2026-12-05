@@ -3,7 +3,7 @@ begin;
 
 create table if not exists public.admin_profile (
   id uuid primary key default gen_random_uuid(),
-  restaurant_name text not null default 'Thalarana Restaurant',
+  restaurant_name text not null default 'Thal Arana Restaurant',
   owner_name text not null default '',
   owner_email text not null default '',
   phone text not null default '',
@@ -40,7 +40,7 @@ insert into public.admin_profile (
   daily_report_time
 )
 select
-  'Thalarana Restaurant',
+  'Thal Arana Restaurant',
   'Admin',
   '',
   '',
@@ -57,7 +57,7 @@ declare
 begin
   select * into v_row from public.admin_profile limit 1;
   if v_row is null then
-    insert into public.admin_profile (restaurant_name) values ('Thalarana Restaurant') returning * into v_row;
+    insert into public.admin_profile (restaurant_name) values ('Thal Arana Restaurant') returning * into v_row;
   end if;
   return to_jsonb(v_row);
 end $$;
@@ -87,7 +87,7 @@ begin
       restaurant_name, owner_name, owner_email, phone, report_recipient_email,
       daily_report_enabled, daily_report_time, send_sales, send_expenses, send_inventory, resend_api_key, updated_at
     ) values (
-      coalesce(btrim(p_restaurant_name), 'Thalarana Restaurant'),
+      coalesce(btrim(p_restaurant_name), 'Thal Arana Restaurant'),
       btrim(p_owner_name),
       btrim(p_owner_email),
       btrim(p_phone),
@@ -102,7 +102,7 @@ begin
     ) returning * into v_row;
   else
     update public.admin_profile set
-      restaurant_name = coalesce(btrim(p_restaurant_name), 'Thalarana Restaurant'),
+      restaurant_name = coalesce(btrim(p_restaurant_name), 'Thal Arana Restaurant'),
       owner_name = btrim(p_owner_name),
       owner_email = btrim(p_owner_email),
       phone = btrim(p_phone),

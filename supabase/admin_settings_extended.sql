@@ -51,7 +51,7 @@ begin
       supplier_credit_days, default_order_type, default_payment_method,
       ask_cash_tender, auto_print_kot, admin_pin
     ) values (
-      coalesce(nullif(btrim(p_restaurant_name), ''), 'Thalarana Restaurant'),
+      coalesce(nullif(btrim(p_restaurant_name), ''), 'Thal Arana Restaurant'),
       coalesce(btrim(p_owner_name), ''),
       coalesce(btrim(p_owner_email), ''),
       coalesce(btrim(p_phone), ''),
@@ -74,7 +74,7 @@ begin
     ) returning * into v_row;
   else
     update public.admin_profile set
-      restaurant_name = coalesce(nullif(btrim(p_restaurant_name), ''), 'Thalarana Restaurant'),
+      restaurant_name = coalesce(nullif(btrim(p_restaurant_name), ''), 'Thal Arana Restaurant'),
       owner_name = coalesce(btrim(p_owner_name), ''),
       owner_email = coalesce(btrim(p_owner_email), ''),
       phone = coalesce(btrim(p_phone), ''),

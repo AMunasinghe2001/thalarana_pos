@@ -22,7 +22,7 @@ begin
       daily_report_enabled,daily_report_time,send_sales,send_expenses,
       send_inventory,resend_api_key,customer_history_enabled,updated_at
     ) values(
-      coalesce(btrim(p_restaurant_name),'Thalarana Restaurant'),btrim(p_owner_name),
+      coalesce(btrim(p_restaurant_name),'Thal Arana Restaurant'),btrim(p_owner_name),
       btrim(p_owner_email),btrim(p_phone),btrim(p_report_recipient_email),
       coalesce(p_daily_report_enabled,true),coalesce(p_daily_report_time,'23:59'),
       coalesce(p_send_sales,true),coalesce(p_send_expenses,true),
@@ -31,7 +31,7 @@ begin
     ) returning * into v_row;
   else
     update public.admin_profile set
-      restaurant_name=coalesce(btrim(p_restaurant_name),'Thalarana Restaurant'),
+      restaurant_name=coalesce(btrim(p_restaurant_name),'Thal Arana Restaurant'),
       owner_name=btrim(p_owner_name), owner_email=btrim(p_owner_email),
       phone=btrim(p_phone), report_recipient_email=btrim(p_report_recipient_email),
       daily_report_enabled=coalesce(p_daily_report_enabled,true),

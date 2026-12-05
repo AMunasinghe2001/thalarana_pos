@@ -62,6 +62,7 @@ class AdminDashboard extends StatelessWidget {
     this.onOpenCashDrawer,
     this.onOpenVoidsDiscounts,
     this.onOpenPendingHandovers,
+    this.onOpenCashierComparison,
   });
   final BusinessReport report;
   final bool monthly, hourly;
@@ -76,6 +77,7 @@ class AdminDashboard extends StatelessWidget {
   final ValueChanged<int>? onOpenExpiry;
   final VoidCallback? onOpenValuation, onOpenUnpaidBills, onOpenCashDrawer;
   final VoidCallback? onOpenVoidsDiscounts, onOpenPendingHandovers;
+  final VoidCallback? onOpenCashierComparison;
   static const orange = Color(0xFFEAA263);
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -126,6 +128,24 @@ class AdminDashboard extends StatelessWidget {
               ? (palette.dark ? Colors.redAccent : const Color(0xFFB42318))
               : palette.accent,
         ),
+        (
+          'Gross sales',
+          money(report.grossSalesBeforeDiscount),
+          Icons.point_of_sale_outlined,
+          palette.accent,
+        ),
+        (
+          'Discounts',
+          money(report.discount),
+          Icons.discount_outlined,
+          palette.dark ? Colors.orangeAccent : const Color(0xFFB65A1D),
+        ),
+        (
+          'Average order value',
+          money(report.averageBill),
+          Icons.receipt_long_outlined,
+          palette.dark ? Colors.lightBlueAccent : const Color(0xFF0879A6),
+        ),
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -140,6 +160,7 @@ class AdminDashboard extends StatelessWidget {
             onOpenCashDrawer: onOpenCashDrawer,
             onOpenVoidsDiscounts: onOpenVoidsDiscounts,
             onOpenPendingHandovers: onOpenPendingHandovers,
+            onOpenCashierComparison: onOpenCashierComparison,
           ),
           const SizedBox(height: 18),
           SupplierDueAlertsPanel(
@@ -480,6 +501,7 @@ class _ActionNeededPanel extends StatefulWidget {
     this.onOpenCashDrawer,
     this.onOpenVoidsDiscounts,
     this.onOpenPendingHandovers,
+    this.onOpenCashierComparison,
   });
 
   final VoidCallback? onOpenSuppliers;
@@ -487,6 +509,7 @@ class _ActionNeededPanel extends StatefulWidget {
   final ValueChanged<int>? onOpenExpiry;
   final VoidCallback? onOpenValuation, onOpenUnpaidBills, onOpenCashDrawer;
   final VoidCallback? onOpenVoidsDiscounts, onOpenPendingHandovers;
+  final VoidCallback? onOpenCashierComparison;
 
   @override
   State<_ActionNeededPanel> createState() => _ActionNeededPanelState();
@@ -587,17 +610,16 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
       _safe('Cash drawer', () async {
         final row = await client.rpc('get_current_cashier_shift');
         if (row == null) return (hasShift: false, cents: 0);
+        final shift = Map<String, dynamic>.from(row as Map);
         return (
-          hasShift: true,
-          cents: ((row as Map)['expected_cash_cents'] as num).toInt(),
+          hasShift: shift['closed_at'] == null,
+          cents: ((shift['expected_cash_cents'] as num?) ?? 0).toInt(),
         );
       }, errors),
       _safe('Monthly wastage', () async {
         final range = ReportRange.forPeriod(ReportPeriod.month, today);
-        final lines = await InventoryRepository(
-          client,
-        ).fetchWastage(range, includeCost: false);
-        return WastageSummary.fromLines(lines).totalUnits;
+        final lines = await InventoryRepository(client).fetchWastage(range);
+        return WastageSummary.fromLines(lines);
       }, errors),
       _safe('Stock valuation', () async {
         final rows = await client.rpc('get_stock_valuation_report');
@@ -641,11 +663,97 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
         final bills = await UnpaidBillRepository(client).pending();
         return pendingHandoverCounts(local, bills);
       }, errors),
+      _safe('Cash reconciliation', () async {
+        final start = '${BusinessDate.iso(today)}T00:00:00+05:30';
+        final end =
+            '${BusinessDate.iso(today.add(const Duration(days: 1)))}T00:00:00+05:30';
+        final rows = await client
+            .from('cashier_shifts')
+            .select('expected_cash_cents,actual_cash_cents')
+            .gte('closed_at', start)
+            .lt('closed_at', end)
+            .not('actual_cash_cents', 'is', null);
+        var counted = 0, mismatched = 0, overCents = 0, shortCents = 0;
+        for (final row in rows) {
+          final expected = row['expected_cash_cents'] as num?;
+          final actual = row['actual_cash_cents'] as num?;
+          if (expected == null || actual == null) continue;
+          counted++;
+          final variance = actual.toInt() - expected.toInt();
+          if (variance > 0) {
+            mismatched++;
+            overCents += variance;
+          } else if (variance < 0) {
+            mismatched++;
+            shortCents += -variance;
+          }
+        }
+        return (
+          counted: counted,
+          mismatched: mismatched,
+          overCents: overCents,
+          shortCents: shortCents,
+        );
+      }, errors),
+      _safe('Cashier sales', () async {
+        final result = await client.rpc(
+          'get_cashier_sales_report',
+          params: {
+            'p_start': BusinessDate.iso(today),
+            'p_end': BusinessDate.iso(today),
+          },
+        );
+        final rows = (result as List)
+            .map((row) => Map<String, dynamic>.from(row as Map))
+            .where((row) => row['cashier_id'] != null)
+            .toList();
+        rows.sort(
+          (a, b) => ((b['net_sales_cents'] as num?)?.toInt() ?? 0).compareTo(
+            (a['net_sales_cents'] as num?)?.toInt() ?? 0,
+          ),
+        );
+        if (rows.isEmpty) return (name: '', netSalesCents: 0, orders: 0);
+        final top = rows.first;
+        final id = top['cashier_id'].toString();
+        var name = id.length <= 8 ? 'ID: $id' : 'ID: ${id.substring(0, 8)}';
+        try {
+          final names = await client.rpc(
+            'get_cashier_shift_names',
+            params: {
+              'p_user_ids': [id],
+            },
+          );
+          if (names is List && names.isNotEmpty) {
+            final displayName = (names.first as Map)['display_name']
+                ?.toString()
+                .trim();
+            if (displayName != null && displayName.isNotEmpty) {
+              name = displayName;
+            }
+          }
+        } catch (_) {
+          // The short staff ID is still a useful fallback label.
+        }
+        return (
+          name: name,
+          netSalesCents: (top['net_sales_cents'] as num?)?.toInt() ?? 0,
+          orders: (top['order_count'] as num?)?.toInt() ?? 0,
+        );
+      }, errors),
     ]);
     final supplierSummary = await supplierSummaryFuture;
     final drawer = values[3] as ({bool hasShift, int cents})?;
     final pending = values[8] as ({int total, int takeaway})?;
     final valuation = values[5] as ({int cost, int retail})?;
+    final wastage = values[4] as WastageSummary?;
+    final reconciliation =
+        values[9]
+            as ({int counted, int mismatched, int overCents, int shortCents})?;
+    final cashierTopResult =
+        values[10] as ({String name, int netSalesCents, int orders})?;
+    final cashierTop = cashierTopResult == null || cashierTopResult.name.isEmpty
+        ? null
+        : cashierTopResult;
     return _ActionNeededData(
       lowStock: values[0] as int?,
       expiringSoon: values[1] as int?,
@@ -660,13 +768,21 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
           ? drawer.cents
           : null,
       cashDrawerAvailable: drawer != null,
-      wastageUnits: values[4] as int?,
+      wastageUnits: wastage?.totalUnits,
+      wastageKnownCostCents: wastage?.knownCostCents,
+      wastageUnknownCostUnits: wastage?.unknownCostUnits,
       stockCostCents: valuation?.cost,
       stockRetailCents: valuation?.retail,
       voidsToday: values[6] as int?,
       pendingOrders: pending?.total,
       discountTodayCents: values[7] as int?,
       pendingTakeaways: pending?.takeaway,
+      countedCashShifts: reconciliation?.counted,
+      cashMismatchedShifts: reconciliation?.mismatched,
+      cashOverCents: reconciliation?.overCents,
+      cashShortCents: reconciliation?.shortCents,
+      cashierTop: cashierTop,
+      cashierSalesAvailable: errors.contains('Cashier sales') == false,
       errors: errors,
     );
   }
@@ -706,11 +822,15 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
         ),
         ActionNeededTile(
           Icons.delete_sweep_outlined,
-          Colors.deepOrangeAccent,
+          (data.wastageUnknownCostUnits ?? 0) > 0
+              ? Colors.orangeAccent
+              : Colors.deepOrangeAccent,
           'Monthly wastage',
           data.wastageUnits == null
               ? 'Unavailable'
-              : '${data.wastageUnits} damaged, expired, lost or other units',
+              : data.wastageUnits == 0
+              ? 'No wastage recorded this month'
+              : '${data.wastageUnits} units · Est. known cost ${money(data.wastageKnownCostCents ?? 0)} · ${data.wastageUnknownCostUnits} units uncosted',
           onTap: data.wastageUnits == null ? null : widget.onOpenWastage,
         ),
         ActionNeededTile(
@@ -757,12 +877,33 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
         ),
         ActionNeededTile(
           Icons.point_of_sale_outlined,
-          AppTheme.posGreen,
+          (data.cashMismatchedShifts ?? 0) > 0
+              ? Colors.redAccent
+              : AppTheme.posGreen,
           'Cash drawer',
           data.cashDrawerAvailable
-              ? cashDrawerAlertText(data.expectedCashCents)
+              ? cashDrawerAlertText(
+                  data.expectedCashCents,
+                  countedShifts: data.countedCashShifts,
+                  mismatchedShifts: data.cashMismatchedShifts,
+                  overCents: data.cashOverCents,
+                  shortCents: data.cashShortCents,
+                )
               : 'Unavailable',
           onTap: data.cashDrawerAvailable ? widget.onOpenCashDrawer : null,
+        ),
+        ActionNeededTile(
+          Icons.groups_2_outlined,
+          AppTheme.posGreen,
+          'Top cashier today',
+          !data.cashierSalesAvailable
+              ? 'Unavailable · check cashier sales setup'
+              : data.cashierTop == null
+              ? 'No cashier-attributed sales yet'
+              : '${data.cashierTop!.name} · ${money(data.cashierTop!.netSalesCents)} · ${data.cashierTop!.orders} orders',
+          onTap: data.cashierSalesAvailable
+              ? widget.onOpenCashierComparison
+              : null,
         ),
         ActionNeededTile(
           Icons.block_outlined,
@@ -804,7 +945,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
             ),
             const SizedBox(height: 3),
             Text(
-              'Stock, expiry, dues and cash items that need attention.',
+              'Stock, cash, sales and other items that need attention.',
               style: TextStyle(
                 color: PosPalette.of(context).muted,
                 fontSize: 12,
@@ -841,12 +982,20 @@ class _ActionNeededData {
     required this.expectedCashCents,
     required this.cashDrawerAvailable,
     required this.wastageUnits,
+    required this.wastageKnownCostCents,
+    required this.wastageUnknownCostUnits,
     required this.stockCostCents,
     required this.stockRetailCents,
     required this.voidsToday,
     required this.pendingOrders,
     required this.pendingTakeaways,
     required this.discountTodayCents,
+    required this.countedCashShifts,
+    required this.cashMismatchedShifts,
+    required this.cashOverCents,
+    required this.cashShortCents,
+    required this.cashierTop,
+    required this.cashierSalesAvailable,
     required this.errors,
   });
   final int expiryWarningDays;
@@ -860,12 +1009,20 @@ class _ActionNeededData {
       supplierDueTodayCount,
       expectedCashCents,
       wastageUnits,
+      wastageKnownCostCents,
+      wastageUnknownCostUnits,
       stockCostCents,
       stockRetailCents,
       voidsToday,
       pendingOrders,
       pendingTakeaways,
-      discountTodayCents;
+      discountTodayCents,
+      countedCashShifts,
+      cashMismatchedShifts,
+      cashOverCents,
+      cashShortCents;
+  final ({String name, int netSalesCents, int orders})? cashierTop;
+  final bool cashierSalesAvailable;
 }
 
 class ActionNeededTile extends StatelessWidget {

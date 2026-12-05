@@ -103,6 +103,12 @@ function escapeHtml(value: unknown): string {
     .replaceAll("'", "&#039;");
 }
 
+function displayRestaurantName(value: unknown): string {
+  return String(value || "Thal Arana Restaurant")
+    .replace(/Thal Arana Rice\s*&\s*Koththu/gi, "Thal Arana Restaurant")
+    .replace(/Thalarana/gi, "Thal Arana");
+}
+
 function cents(value: unknown): number {
   const number = Number(value ?? 0);
   return Number.isFinite(number) ? Math.round(number) : 0;
@@ -138,7 +144,7 @@ function buildHtml(
   lowStock: unknown[],
   date: string,
 ): string {
-  const restaurant = escapeHtml(profile.restaurant_name || "Restaurant");
+  const restaurant = escapeHtml(displayRestaurantName(profile.restaurant_name));
   const sales = cents(report.sales_cents);
   const income = cents(report.income_cents);
   const expenses = cents(report.expense_cents);
@@ -281,7 +287,7 @@ Deno.serve(async (request) => {
       body: JSON.stringify({
         from: config.reportFromEmail,
         to: [recipient],
-        subject: `Daily Business Report (${businessDate}) - ${profile.restaurant_name}`,
+        subject: `Daily Business Report (${businessDate}) - ${displayRestaurantName(profile.restaurant_name)}`,
         html,
       }),
     });

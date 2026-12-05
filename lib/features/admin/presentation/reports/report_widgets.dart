@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
+import '../../../../core/utils/business_name.dart';
 
 /// The same quiet zebra stripe on report previews and exported PDFs.
 const reportAlternateRowColor = Color(0xFFF3F7F4);
@@ -349,7 +350,10 @@ class ReportPresentationSettings {
             ? 'separate'
             : 'inline',
         showLogo: row['report_show_logo'] != false,
-        headerTitle: row['report_header_title'] as String? ?? '',
+        headerTitle:
+            (row['report_header_title'] as String? ?? '').trim().isEmpty
+            ? ''
+            : displayBusinessName(row['report_header_title'] as String?),
         headerSubtitle: row['report_header_subtitle'] as String? ?? '',
         footerNote: row['report_footer_note'] as String? ?? '',
       );
@@ -364,7 +368,7 @@ class ReportPresentationSettings {
   };
 
   String get displayTitle =>
-      headerTitle.trim().isEmpty ? 'THALARANA RESTAURANT' : headerTitle.trim();
+      headerTitle.trim().isEmpty ? 'THAL ARANA RESTAURANT' : headerTitle.trim();
 
   static void publish(ReportPresentationSettings settings) {
     _cachedSettings = settings;

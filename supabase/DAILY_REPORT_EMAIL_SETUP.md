@@ -22,7 +22,7 @@ In **Supabase Dashboard > Edge Functions > Secrets**, add:
 
 - `RESEND_API_KEY`: the Resend API key.
 - `REPORT_CRON_SECRET`: a long random value shared only with the scheduler.
-- `REPORT_FROM_EMAIL`: for example `Thalarana POS <reports@example.com>`.
+- `REPORT_FROM_EMAIL`: for example `Thal Arana POS <reports@example.com>`.
 
 The domain in `REPORT_FROM_EMAIL` must be verified in Resend. The function uses
 Supabase's server-side secret key automatically and never exposes it to Flutter.
