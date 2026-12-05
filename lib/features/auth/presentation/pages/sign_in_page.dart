@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../pos/presentation/pages/pos_page.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
@@ -8,6 +10,7 @@ import '../../../../core/widgets/restaurant_logo.dart';
 const _ink = Color(0xFF26362E);
 const _orange = Color(0xFFE87736);
 const _cream = Color(0xFFF7F5EF);
+const _resendCooldownSeconds = 60;
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -23,13 +26,80 @@ class _SignInPageState extends State<SignInPage> {
   final _confirmPassword = TextEditingController();
   final _otp = TextEditingController();
   bool _creatingAccount = false;
+  bool _passwordLogin = true;
   bool _otpPending = false;
   bool _otpIsSignup = false;
   String _pendingEmail = '';
   int _resendSeconds = 0;
+  DateTime? _resendDeadline;
   Timer? _resendTimer;
   bool _hidden = true;
   bool _busy = false;
+  static const _registeredEmailsKey = 'verified_signup_emails';
+  final Set<String> _registeredEmails = {};
+  bool _registeredEmail = false;
+
+  String _normalizedEmail(String email) => email.trim().toLowerCase();
+  bool get _showRegisteredSignupNotice =>
+      _creatingAccount && !_otpPending && _registeredEmail;
+
+  @override
+  void initState() {
+    super.initState();
+    _email.addListener(_syncRegisteredEmailState);
+    _loadRegisteredEmails();
+  }
+
+  Future<void> _loadRegisteredEmails() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _registeredEmails.addAll(
+        (prefs.getStringList(_registeredEmailsKey) ?? []).map(_normalizedEmail),
+      );
+      _syncRegisteredEmailState();
+    } catch (_) {
+      // This local hint is best-effort and never affects Supabase Auth.
+    }
+  }
+
+  void _syncRegisteredEmailState() {
+    if (!mounted) return;
+    final registered = _registeredEmails.contains(
+      _normalizedEmail(_email.text),
+    );
+    if (_registeredEmail != registered) {
+      setState(() => _registeredEmail = registered);
+    }
+  }
+
+  Future<void> _rememberRegisteredEmail(String email) async {
+    final normalized = _normalizedEmail(email);
+    _registeredEmails.add(normalized);
+    if (mounted) {
+      setState(() {
+        _registeredEmail = _normalizedEmail(_email.text) == normalized;
+      });
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _registeredEmailsKey,
+        _registeredEmails.toList(growable: false),
+      );
+    } catch (_) {
+      // Keep the in-memory hint if local persistence is unavailable.
+    }
+  }
+
+  void _switchToSignIn() {
+    _form.currentState?.reset();
+    setState(() {
+      _creatingAccount = false;
+      _passwordLogin = true;
+      _password.clear();
+      _confirmPassword.clear();
+    });
+  }
 
   @override
   void dispose() {
@@ -44,29 +114,77 @@ class _SignInPageState extends State<SignInPage> {
 
   void _startResendCooldown() {
     _resendTimer?.cancel();
-    setState(() => _resendSeconds = 30);
+    _resendDeadline = DateTime.now().add(
+      const Duration(seconds: _resendCooldownSeconds),
+    );
+    setState(() => _resendSeconds = _resendCooldownSeconds);
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
         return;
       }
-      if (_resendSeconds <= 1) {
+      final remaining = _resendDeadline!
+          .difference(DateTime.now())
+          .inSeconds
+          .clamp(0, _resendCooldownSeconds)
+          .toInt();
+      if (remaining == 0) {
         timer.cancel();
-        setState(() => _resendSeconds = 0);
-      } else {
-        setState(() => _resendSeconds--);
+        _resendTimer = null;
+        _resendDeadline = null;
       }
+      setState(() => _resendSeconds = remaining);
     });
   }
+
+  void _cancelResendCooldown() {
+    _resendTimer?.cancel();
+    _resendTimer = null;
+    _resendDeadline = null;
+    _resendSeconds = 0;
+  }
+
+  int get _cooldownRemaining => _resendDeadline == null
+      ? 0
+      : _resendDeadline!
+            .difference(DateTime.now())
+            .inSeconds
+            .clamp(0, _resendCooldownSeconds)
+            .toInt();
+
+  String _formatCountdown(int seconds) => '${seconds}s';
 
   void _message(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      SnackBar(
+        content: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeOutCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, .08),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: Text(message, key: ValueKey(message)),
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
   Future<void> _signIn() async {
+    if (_showRegisteredSignupNotice) {
+      _message('This email is already registered. Please sign in instead.');
+      _switchToSignIn();
+      return;
+    }
     if (_busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
@@ -74,26 +192,14 @@ class _SignInPageState extends State<SignInPage> {
       final client = Supabase.instance.client;
       final email = _email.text.trim();
       if (_creatingAccount) {
-        final result = await client.auth.signUp(
+        await client.auth.signInWithOtp(
           email: email,
-          password: _password.text,
+          shouldCreateUser: true,
           data: _displayName.text.trim().isEmpty
               ? null
               : {'display_name': _displayName.text.trim()},
         );
         if (!mounted) return;
-        if (result.session != null) {
-          await client.auth.signOut();
-          if (!mounted) return;
-          setState(() {
-            _creatingAccount = false;
-            _password.clear();
-            _confirmPassword.clear();
-            _form.currentState?.reset();
-          });
-          _message('Account created. Sign in with your email OTP.');
-          return;
-        }
         setState(() {
           _otpPending = true;
           _otpIsSignup = true;
@@ -101,14 +207,32 @@ class _SignInPageState extends State<SignInPage> {
           _otp.clear();
         });
         _startResendCooldown();
-        _message('Enter the 6-digit verification code sent to $email.');
+        _message('Enter the 6–8 digit verification code sent to $email.');
         return;
       }
 
-      await client.auth.signInWithOtp(
-        email: email,
-        shouldCreateUser: false,
-      );
+      if (_passwordLogin) {
+        await client.auth.signInWithPassword(
+          email: email,
+          password: _password.text,
+        );
+        if (!mounted) return;
+        final role = await client.rpc('current_staff_role');
+        if (!mounted) return;
+        if (role != 'admin' && role != 'cashier') {
+          await client.auth.signOut();
+          _message(
+            'This account has not been assigned an Admin or Cashier role.',
+          );
+          return;
+        }
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const PosPage()),
+        );
+        return;
+      }
+
+      await client.auth.signInWithOtp(email: email, shouldCreateUser: false);
       if (!mounted) return;
       setState(() {
         _otpPending = true;
@@ -117,7 +241,7 @@ class _SignInPageState extends State<SignInPage> {
         _otp.clear();
       });
       _startResendCooldown();
-      _message('Enter the 6-digit login code sent to $email.');
+      _message('Enter the 6–8 digit login code sent to $email.');
     } on AuthException catch (e) {
       _message(e.message);
     } catch (_) {
@@ -130,8 +254,8 @@ class _SignInPageState extends State<SignInPage> {
   Future<void> _verifyOtp() async {
     if (_busy) return;
     final code = _otp.text.trim();
-    if (code.length < 6) {
-      _message('Enter the 6-digit code from your email.');
+    if (!RegExp(r'^\d{6,8}$').hasMatch(code)) {
+      _message('Enter the 6–8 digit code from your email.');
       return;
     }
     FocusScope.of(context).unfocus();
@@ -141,20 +265,44 @@ class _SignInPageState extends State<SignInPage> {
       await client.auth.verifyOTP(
         email: _pendingEmail,
         token: code,
-        type: _otpIsSignup ? OtpType.signup : OtpType.email,
+        type: OtpType.email,
       );
       if (!mounted) return;
       if (_otpIsSignup) {
+        // The email OTP establishes a real Supabase session. Set the password
+        // supplied during registration through Auth, then return to sign-in.
+        try {
+          await client.auth.updateUser(
+            UserAttributes(password: _password.text),
+          );
+        } on AuthException catch (error) {
+          if (error.message.toLowerCase().contains(
+            'new password should be different from the old password',
+          )) {
+            // An existing account was verified through the signup OTP route.
+            // Do not leave the user on OTP or expose the Auth error wording.
+            await client.auth.signOut();
+            if (!mounted) return;
+            await _rememberRegisteredEmail(_pendingEmail);
+            _switchToSignIn();
+            _message('This email is already registered. Please sign in.');
+            return;
+          }
+          rethrow;
+        }
+        if (!mounted) return;
+        await _rememberRegisteredEmail(_pendingEmail);
         await client.auth.signOut();
         if (!mounted) return;
         setState(() {
+          _cancelResendCooldown();
           _otpPending = false;
           _creatingAccount = false;
           _password.clear();
           _confirmPassword.clear();
           _otp.clear();
         });
-        _message('Email verified! Now sign in with your email OTP.');
+        _message('Email verified. You can now sign in with your password.');
         return;
       }
 
@@ -180,18 +328,17 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _resendOtp() async {
-    if (_busy || _resendSeconds > 0) return;
+    if (_busy || _cooldownRemaining > 0) return;
     setState(() => _busy = true);
     try {
       final client = Supabase.instance.client;
-      if (_otpIsSignup) {
-        await client.auth.resend(type: OtpType.signup, email: _pendingEmail);
-      } else {
-        await client.auth.signInWithOtp(
-          email: _pendingEmail,
-          shouldCreateUser: false,
-        );
-      }
+      await client.auth.signInWithOtp(
+        email: _pendingEmail,
+        shouldCreateUser: _otpIsSignup,
+        data: _otpIsSignup && _displayName.text.trim().isNotEmpty
+            ? {'display_name': _displayName.text.trim()}
+            : null,
+      );
       if (!mounted) return;
       _startResendCooldown();
       _message('A new code was sent to $_pendingEmail.');
@@ -201,6 +348,23 @@ class _SignInPageState extends State<SignInPage> {
       _message('Could not resend code. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reset() async {
+    if (!_email.text.trim().contains('@')) {
+      _message('Enter your email address first.');
+      return;
+    }
+    try {
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        _email.text.trim(),
+      );
+      _message('Check your inbox for the password reset email.');
+    } on AuthException catch (e) {
+      _message(e.message);
+    } catch (_) {
+      _message('Could not send the email. Please try again.');
     }
   }
 
@@ -380,7 +544,10 @@ class _SignInPageState extends State<SignInPage> {
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: Container(
-        padding: EdgeInsets.all(compact ? 8 : 36),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 18 : 36,
+          vertical: compact ? 8 : 36,
+        ),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(28),
@@ -416,287 +583,558 @@ class _SignInPageState extends State<SignInPage> {
                   ),
                 ),
                 SizedBox(height: compact ? 8 : 24),
-                Text(
-                  _creatingAccount ? 'Create your account' : 'Welcome back!',
-                  style: TextStyle(
-                    color: _ink,
-                    fontWeight: FontWeight.w800,
-                    fontSize: compact ? 26 : 30,
-                    letterSpacing: -.8,
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeOutCubic,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, .08),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: Text(
+                    _otpPending
+                        ? (_otpIsSignup
+                              ? 'Verify your email'
+                              : 'Check your email')
+                        : _creatingAccount
+                        ? 'Create your account'
+                        : 'Welcome back!',
+                    key: ValueKey((
+                      _otpPending,
+                      _otpIsSignup,
+                      _creatingAccount,
+                    )),
+                    style: TextStyle(
+                      color: _ink,
+                      fontWeight: FontWeight.w800,
+                      fontSize: compact ? 26 : 30,
+                      letterSpacing: -.8,
+                    ),
                   ),
                 ),
                 SizedBox(height: compact ? 4 : 9),
-                Text(
-                  _creatingAccount
-                      ? 'Get started with Thalarana POS.'
-                      : 'Sign in to start your shift.',
-                  style: const TextStyle(
-                    color: Color(0xFF8B928C),
-                    fontSize: 14,
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeOutCubic,
+                  child: Text(
+                    _otpPending
+                        ? 'Enter the 6–8 digit code we sent you.'
+                        : _creatingAccount
+                        ? 'Get started with Thalarana POS.'
+                        : 'Sign in to start your shift.',
+                    key: ValueKey((
+                      _otpPending,
+                      _otpIsSignup,
+                      _creatingAccount,
+                    )),
+                    style: const TextStyle(
+                      color: Color(0xFF8B928C),
+                      fontSize: 14,
+                    ),
                   ),
                 ),
                 SizedBox(height: compact ? 8 : 30),
-                if (_otpPending) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _cream,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.mark_email_read_outlined,
-                          size: 18,
-                          color: _orange,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _pendingEmail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: _ink,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: compact ? 12 : 18),
-                  _label('6-digit OTP code', compact: compact),
-                  TextFormField(
-                    controller: _otp,
-                    enabled: !_busy,
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    textAlign: TextAlign.center,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 8,
-                      color: _ink,
-                    ),
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _verifyOtp(),
-                    decoration: _decoration(
-                      '000000',
-                      Icons.pin_outlined,
-                      compact: compact,
-                    ).copyWith(counterText: ''),
-                  ),
-                  SizedBox(height: compact ? 12 : 16),
-                  SizedBox(
-                    height: compact ? 48 : 54,
-                    child: FilledButton(
-                      onPressed: _busy ? null : _verifyOtp,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _orange,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                      child: _busy
-                          ? const SizedBox.square(
-                              dimension: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              _otpIsSignup
-                                  ? 'Verify email'
-                                  : 'Verify & sign in',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _otpPending = false;
-                                _otp.clear();
-                              }),
-                        style: TextButton.styleFrom(foregroundColor: _ink),
-                        child: const Text('Change email'),
-                      ),
-                      TextButton(
-                        onPressed: (_busy || _resendSeconds > 0)
-                            ? null
-                            : _resendOtp,
-                        style: TextButton.styleFrom(foregroundColor: _orange),
-                        child: Text(
-                          _resendSeconds > 0
-                              ? 'Resend in ${_resendSeconds}s'
-                              : 'Resend code',
-                        ),
-                      ),
-                    ],
-                  ),
-                ] else ...[
-                  if (_creatingAccount) ...[
-                    _label('Staff name (optional)', compact: compact),
-                    TextFormField(
-                      controller: _displayName,
-                      enabled: !_busy,
-                      textInputAction: TextInputAction.next,
-                      decoration: _decoration(
-                        'Name shown on cashier reports',
-                        Icons.person_outline_rounded,
-                        compact: compact,
-                      ),
-                      validator: (value) => (value?.trim().length ?? 0) > 80
-                          ? 'Use 80 characters or fewer'
-                          : null,
-                    ),
-                    SizedBox(height: compact ? 6 : 16),
-                  ],
-                  _label('Email address', compact: compact),
-                  TextFormField(
-                    controller: _email,
-                    enabled: !_busy,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: _creatingAccount
-                        ? TextInputAction.next
-                        : TextInputAction.done,
-                    onFieldSubmitted: (_) {
-                      if (!_creatingAccount) _signIn();
-                    },
-                    autofillHints: const [AutofillHints.username],
-                    decoration: _decoration(
-                      'Enter your email',
-                      Icons.mail_outline_rounded,
-                      compact: compact,
-                    ),
-                    validator: (v) =>
-                        RegExp(
-                          r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                        ).hasMatch(v?.trim() ?? '')
-                        ? null
-                        : 'Enter a valid email address',
-                  ),
-                  if (_creatingAccount) ...[
-                    SizedBox(height: compact ? 6 : 16),
-                    _label('Password', compact: compact),
-                    TextFormField(
-                      controller: _password,
-                      enabled: !_busy,
-                      obscureText: _hidden,
-                      autofillHints: const [AutofillHints.newPassword],
-                      textInputAction: TextInputAction.next,
-                      decoration:
-                          _decoration(
-                            'Enter your password',
-                            Icons.lock_outline_rounded,
-                            compact: compact,
-                          ).copyWith(
-                            suffixIcon: Center(
-                              widthFactor: 1,
-                              child: SizedBox.square(
-                                dimension: 40,
-                                child: IconButton(
-                                  padding: EdgeInsets.zero,
-                                  tooltip: _hidden
-                                      ? 'Show password'
-                                      : 'Hide password',
-                                  onPressed: () =>
-                                      setState(() => _hidden = !_hidden),
-                                  icon: Icon(
-                                    _hidden
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    size: 20,
-                                    color: const Color(0xFF9DA49D),
+                      AnimatedOpacity(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        opacity: _showRegisteredSignupNotice ? .32 : 1,
+                        child: AbsorbPointer(
+                          absorbing: _showRegisteredSignupNotice,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_otpPending) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _cream,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.mark_email_read_outlined,
+                                        size: 18,
+                                        color: _orange,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          _pendingEmail,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: _ink,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
-                      validator: (v) {
-                        if (v?.isEmpty ?? true) return 'Enter your password';
-                        if (v!.length < 8) {
-                          return 'Use at least 8 characters';
-                        }
-                        return null;
-                      },
-                    ),
-                    SizedBox(height: compact ? 6 : 16),
-                    _label('Confirm password', compact: compact),
-                    TextFormField(
-                      controller: _confirmPassword,
-                      enabled: !_busy,
-                      obscureText: _hidden,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _signIn(),
-                      decoration: _decoration(
-                        'Re-enter your password',
-                        Icons.lock_outline_rounded,
-                        compact: compact,
-                      ),
-                      validator: (v) =>
-                          v != _password.text ? 'Passwords do not match' : null,
-                    ),
-                  ],
-                  SizedBox(height: compact ? 14 : 20),
-                  SizedBox(
-                    height: compact ? 48 : 54,
-                    child: FilledButton(
-                      onPressed: _busy ? null : _signIn,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _orange,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                      child: _busy
-                          ? const SizedBox.square(
-                              dimension: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  _creatingAccount
-                                      ? 'Create account'
-                                      : 'Send login OTP',
+                                SizedBox(height: compact ? 12 : 18),
+                                _label('6–8 digit OTP code', compact: compact),
+                                TextFormField(
+                                  controller: _otp,
+                                  enabled: !_busy,
+                                  autofocus: true,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 8,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 1,
+                                    color: _ink,
+                                  ),
+                                  textInputAction: TextInputAction.done,
+                                  onFieldSubmitted: (_) => _verifyOtp(),
+                                  decoration: _decoration(
+                                    'Enter code',
+                                    Icons.pin_outlined,
+                                    compact: compact,
+                                  ).copyWith(counterText: ''),
+                                ),
+                                SizedBox(height: compact ? 12 : 16),
+                                SizedBox(
+                                  height: compact ? 48 : 54,
+                                  child: FilledButton(
+                                    onPressed: _busy ? null : _verifyOtp,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _orange,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(13),
+                                      ),
+                                    ),
+                                    child: _busy
+                                        ? const SizedBox.square(
+                                            dimension: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : Text(
+                                            _otpIsSignup
+                                                ? 'Verify email'
+                                                : 'Verify & sign in',
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 19,
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: TextButton(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => setState(() {
+                                                  _cancelResendCooldown();
+                                                  _otpPending = false;
+                                                  _otp.clear();
+                                                }),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: _ink,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 10,
+                                            ),
+                                          ),
+                                          child: const Text('Change email'),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 20),
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerRight,
+                                        child: TextButton(
+                                          onPressed:
+                                              (_busy || _cooldownRemaining > 0)
+                                              ? null
+                                              : _resendOtp,
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: _orange,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 10,
+                                            ),
+                                          ),
+                                          child: SizedBox(
+                                            width: 122,
+                                            child: AnimatedSwitcher(
+                                              duration: const Duration(
+                                                milliseconds: 180,
+                                              ),
+                                              switchInCurve:
+                                                  Curves.easeOutCubic,
+                                              switchOutCurve:
+                                                  Curves.easeOutCubic,
+                                              child: Text(
+                                                _cooldownRemaining > 0
+                                                    ? 'Resend in ${_formatCountdown(_resendSeconds)}'
+                                                    : 'Resend code',
+                                                key: ValueKey(
+                                                  _resendSeconds > 0,
+                                                ),
+                                                textAlign: TextAlign.right,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.fade,
+                                                softWrap: false,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ] else ...[
+                                if (_creatingAccount) ...[
+                                  _label(
+                                    'Staff name (optional)',
+                                    compact: compact,
+                                  ),
+                                  TextFormField(
+                                    controller: _displayName,
+                                    enabled: !_busy,
+                                    textInputAction: TextInputAction.next,
+                                    decoration: _decoration(
+                                      'Name shown on cashier reports',
+                                      Icons.person_outline_rounded,
+                                      compact: compact,
+                                    ),
+                                    validator: (value) =>
+                                        (value?.trim().length ?? 0) > 80
+                                        ? 'Use 80 characters or fewer'
+                                        : null,
+                                  ),
+                                  SizedBox(height: compact ? 6 : 16),
+                                ],
+                                _label('Email address', compact: compact),
+                                TextFormField(
+                                  controller: _email,
+                                  enabled: !_busy,
+                                  keyboardType: TextInputType.emailAddress,
+                                  textInputAction:
+                                      _creatingAccount || _passwordLogin
+                                      ? TextInputAction.next
+                                      : TextInputAction.done,
+                                  onFieldSubmitted: (_) {
+                                    if (!_creatingAccount && !_passwordLogin) {
+                                      _signIn();
+                                    }
+                                  },
+                                  autofillHints: const [AutofillHints.username],
+                                  decoration: _decoration(
+                                    'Enter your email',
+                                    Icons.mail_outline_rounded,
+                                    compact: compact,
+                                  ),
+                                  validator: (v) =>
+                                      RegExp(
+                                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                                      ).hasMatch(v?.trim() ?? '')
+                                      ? null
+                                      : 'Enter a valid email address',
+                                ),
+                                if (_creatingAccount || _passwordLogin) ...[
+                                  SizedBox(height: compact ? 6 : 16),
+                                  _label('Password', compact: compact),
+                                  TextFormField(
+                                    controller: _password,
+                                    enabled: !_busy,
+                                    obscureText: _hidden,
+                                    autofillHints: [
+                                      _creatingAccount
+                                          ? AutofillHints.newPassword
+                                          : AutofillHints.password,
+                                    ],
+                                    textInputAction: _creatingAccount
+                                        ? TextInputAction.next
+                                        : TextInputAction.done,
+                                    onFieldSubmitted: (_) {
+                                      if (!_creatingAccount) _signIn();
+                                    },
+                                    decoration:
+                                        _decoration(
+                                          'Enter your password',
+                                          Icons.lock_outline_rounded,
+                                          compact: compact,
+                                        ).copyWith(
+                                          suffixIcon: Semantics(
+                                            button: true,
+                                            label: _hidden
+                                                ? 'Show password'
+                                                : 'Hide password',
+                                            child: IconButton(
+                                              tooltip: null,
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints.tightFor(
+                                                    width: 40,
+                                                    height: 40,
+                                                  ),
+                                              style: ButtonStyle(
+                                                overlayColor:
+                                                    const WidgetStatePropertyAll<
+                                                      Color?
+                                                    >(Colors.transparent),
+                                                splashFactory:
+                                                    NoSplash.splashFactory,
+                                              ),
+                                              onPressed: () => setState(
+                                                () => _hidden = !_hidden,
+                                              ),
+                                              icon: AnimatedSwitcher(
+                                                duration: const Duration(
+                                                  milliseconds: 220,
+                                                ),
+                                                switchInCurve:
+                                                    Curves.easeOutCubic,
+                                                switchOutCurve:
+                                                    Curves.easeOutCubic,
+                                                transitionBuilder:
+                                                    (
+                                                      child,
+                                                      animation,
+                                                    ) => FadeTransition(
+                                                      opacity: animation,
+                                                      child: ScaleTransition(
+                                                        scale: Tween<double>(
+                                                          begin: .82,
+                                                          end: 1,
+                                                        ).animate(animation),
+                                                        child: child,
+                                                      ),
+                                                    ),
+                                                child: Icon(
+                                                  _hidden
+                                                      ? Icons
+                                                            .visibility_off_outlined
+                                                      : Icons
+                                                            .visibility_outlined,
+                                                  key: ValueKey(_hidden),
+                                                  size: 20,
+                                                  color: const Color(
+                                                    0xFF9DA49D,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    validator: (v) {
+                                      if (v?.isEmpty ?? true) {
+                                        return 'Enter your password';
+                                      }
+                                      if (_creatingAccount && v!.length < 8) {
+                                        return 'Use at least 8 characters';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ],
+                                if (_creatingAccount) ...[
+                                  SizedBox(height: compact ? 6 : 16),
+                                  _label('Confirm password', compact: compact),
+                                  TextFormField(
+                                    controller: _confirmPassword,
+                                    enabled: !_busy,
+                                    obscureText: _hidden,
+                                    textInputAction: TextInputAction.done,
+                                    onFieldSubmitted: (_) => _signIn(),
+                                    decoration: _decoration(
+                                      'Re-enter your password',
+                                      Icons.lock_outline_rounded,
+                                      compact: compact,
+                                    ),
+                                    validator: (v) => v != _password.text
+                                        ? 'Passwords do not match'
+                                        : null,
+                                  ),
+                                ],
+                                if (!_creatingAccount)
+                                  Row(
+                                    children: [
+                                      if (_passwordLogin)
+                                        TextButton(
+                                          onPressed: _busy ? null : _reset,
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: _orange,
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 8,
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Forgot password?',
+                                            style: TextStyle(fontSize: 12),
+                                          ),
+                                        )
+                                      else
+                                        const Spacer(),
+                                      const Spacer(),
+                                      TextButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => setState(() {
+                                                _passwordLogin =
+                                                    !_passwordLogin;
+                                                _password.clear();
+                                              }),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: _orange,
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _passwordLogin
+                                              ? 'Use email code instead'
+                                              : 'Use password instead',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                SizedBox(height: compact ? 14 : 20),
+                                SizedBox(
+                                  height: compact ? 48 : 54,
+                                  child: FilledButton(
+                                    onPressed: _busy ? null : _signIn,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _orange,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(13),
+                                      ),
+                                    ),
+                                    child: _busy
+                                        ? const SizedBox.square(
+                                            dimension: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                _creatingAccount
+                                                    ? 'Create account'
+                                                    : _passwordLogin
+                                                    ? 'Sign in to POS'
+                                                    : 'Send login OTP',
+                                                style: const TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              const Icon(
+                                                Icons.arrow_forward_rounded,
+                                                size: 19,
+                                              ),
+                                            ],
+                                          ),
+                                  ),
                                 ),
                               ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_showRegisteredSignupNotice)
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.all(18),
+                                color: Colors.white.withValues(alpha: .72),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.mark_email_read_outlined,
+                                      color: _orange,
+                                      size: 30,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    const Text(
+                                      'Account already registered',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: _ink,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    const Text(
+                                      'Please sign in with this email to continue.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Color(0xFF737C74),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    TextButton.icon(
+                                      onPressed: _busy ? null : _switchToSignIn,
+                                      icon: const Icon(Icons.login_rounded),
+                                      label: const Text('Go to sign in'),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: _orange,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                    ),
+                          ),
+                        ),
+                    ],
                   ),
-                ],
+                ),
                 SizedBox(height: compact ? 6 : 14),
                 TextButton(
                   onPressed: _busy
@@ -705,6 +1143,7 @@ class _SignInPageState extends State<SignInPage> {
                           _form.currentState?.reset();
                           setState(() {
                             _creatingAccount = !_creatingAccount;
+                            _passwordLogin = true;
                             _password.clear();
                             _confirmPassword.clear();
                           });
