@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 import 'dart:ui' show ImageFilter;
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../data/password_recovery_intent.dart';
 import '../../../pos/presentation/pages/pos_page.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
 
@@ -29,21 +31,24 @@ class _SignInPageState extends State<SignInPage> {
   bool _creatingAccount = false;
   bool _passwordLogin = true;
   bool _otpPending = false;
-  bool _passwordRecoveryPending = false;
+  bool _setNewPasswordPending = false;
   bool _otpIsSignup = false;
+  bool _otpIsPasswordReset = false;
   String _pendingEmail = '';
   int _resendSeconds = 0;
   DateTime? _resendDeadline;
   Timer? _resendTimer;
   bool _hidden = true;
+  bool _newPasswordHidden = true;
+  bool _confirmNewPasswordHidden = true;
   bool _busy = false;
   DateTime? _resetCooldownDeadline;
   Timer? _resetCooldownTimer;
   int _resetCooldownSeconds = 0;
   static const _registeredEmailsKey = 'verified_signup_emails';
+  static const _passwordHistoryPrefix = 'password_history_v1_';
   final Set<String> _registeredEmails = {};
   bool _registeredEmail = false;
-  StreamSubscription<AuthState>? _authSubscription;
 
   String _normalizedEmail(String email) => email.trim().toLowerCase();
   bool get _showRegisteredSignupNotice =>
@@ -53,14 +58,6 @@ class _SignInPageState extends State<SignInPage> {
   void initState() {
     super.initState();
     _email.addListener(_syncRegisteredEmailState);
-    final auth = Supabase.instance.client.auth;
-    _passwordRecoveryPending = PasswordRecoveryIntent.take();
-    _authSubscription = auth.onAuthStateChange.listen((state) {
-      if (state.event == AuthChangeEvent.passwordRecovery) {
-        PasswordRecoveryIntent.take();
-        _activatePasswordRecovery();
-      }
-    });
     _loadRegisteredEmails();
   }
 
@@ -105,6 +102,62 @@ class _SignInPageState extends State<SignInPage> {
     }
   }
 
+  String _passwordHistoryKey(String userId, String suffix) =>
+      '$_passwordHistoryPrefix${userId}_$suffix';
+
+  Future<String> _passwordHistorySalt(
+    SharedPreferences preferences,
+    String userId,
+  ) async {
+    final saltKey = _passwordHistoryKey(userId, 'salt');
+    final existingSalt = preferences.getString(saltKey);
+    if (existingSalt != null) return existingSalt;
+
+    final random = Random.secure();
+    final salt = base64UrlEncode(
+      List<int>.generate(32, (_) => random.nextInt(256)),
+    );
+    if (!await preferences.setString(saltKey, salt)) {
+      throw StateError('Could not save password history salt.');
+    }
+    return salt;
+  }
+
+  String _passwordDigest(String salt, String password) =>
+      sha256.convert(utf8.encode('$salt:$password')).toString();
+
+  Future<bool> _wasPasswordRecentlyUsed(String password) async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) {
+      throw StateError('Password reset session is unavailable.');
+    }
+    final preferences = await SharedPreferences.getInstance();
+    final salt = preferences.getString(_passwordHistoryKey(userId, 'salt'));
+    if (salt == null) return false;
+    final hashes =
+        preferences.getStringList(_passwordHistoryKey(userId, 'hashes')) ??
+        const <String>[];
+    return hashes.contains(_passwordDigest(salt, password));
+  }
+
+  Future<void> _recordUsedPassword(String password) async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) {
+      throw StateError('Signed-in account is unavailable.');
+    }
+    final preferences = await SharedPreferences.getInstance();
+    final salt = await _passwordHistorySalt(preferences, userId);
+    final hashesKey = _passwordHistoryKey(userId, 'hashes');
+    final hashes = preferences.getStringList(hashesKey) ?? <String>[];
+    final digest = _passwordDigest(salt, password);
+    hashes.remove(digest);
+    hashes.insert(0, digest);
+    if (hashes.length > 3) hashes.removeRange(3, hashes.length);
+    if (!await preferences.setStringList(hashesKey, hashes)) {
+      throw StateError('Could not save password history.');
+    }
+  }
+
   void _switchToSignIn() {
     _form.currentState?.reset();
     setState(() {
@@ -119,7 +172,6 @@ class _SignInPageState extends State<SignInPage> {
   void dispose() {
     _resendTimer?.cancel();
     _resetCooldownTimer?.cancel();
-    _authSubscription?.cancel();
     _email.dispose();
     _displayName.dispose();
     _password.dispose();
@@ -128,26 +180,12 @@ class _SignInPageState extends State<SignInPage> {
     super.dispose();
   }
 
-  void _activatePasswordRecovery() {
-    if (!mounted) return;
-    _cancelResendCooldown();
-    setState(() {
-      _passwordRecoveryPending = true;
-      _otpPending = false;
-      _creatingAccount = false;
-      _passwordLogin = true;
-      _password.clear();
-      _confirmPassword.clear();
-      _otp.clear();
-    });
-  }
-
-  Future<void> _completePasswordRecovery() async {
+  Future<void> _completePasswordReset() async {
     if (_busy) return;
     if (!_form.currentState!.validate()) return;
     final password = _password.text;
-    if (password.length < 8) {
-      _message('Use at least 8 characters for your new password.');
+    if (!RegExp(r'^(?=.*[A-Za-z])(?=.*\d).{8,}$').hasMatch(password)) {
+      _message('Use at least 8 characters, including a letter and a number.');
       return;
     }
     if (password != _confirmPassword.text) {
@@ -156,10 +194,24 @@ class _SignInPageState extends State<SignInPage> {
     }
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
+    var checkingPasswordHistory = true;
     try {
+      final recentlyUsed = await _wasPasswordRecentlyUsed(password);
+      checkingPasswordHistory = false;
+      if (!mounted) return;
+      if (recentlyUsed) {
+        _message(
+          'You used this password recently. Choose a different new password.',
+        );
+        return;
+      }
       final client = Supabase.instance.client;
       await client.auth.updateUser(UserAttributes(password: password));
-      PasswordRecoveryIntent.clear();
+      try {
+        await _recordUsedPassword(password);
+      } catch (_) {
+        // The Auth update already succeeded; don't leave the recovery session open.
+      }
       try {
         await client.auth.signOut(scope: SignOutScope.local);
       } catch (_) {
@@ -167,30 +219,41 @@ class _SignInPageState extends State<SignInPage> {
       }
       if (!mounted) return;
       setState(() {
-        _passwordRecoveryPending = false;
+        _setNewPasswordPending = false;
+        _otpPending = false;
+        _otpIsPasswordReset = false;
+        _passwordLogin = true;
         _password.clear();
         _confirmPassword.clear();
+        _otp.clear();
       });
       _message('Password updated. Sign in with your new password.');
     } on AuthException catch (error) {
       _message(error.message);
     } catch (_) {
-      _message('Could not update the password. Request a new reset link.');
+      _message(
+        checkingPasswordHistory
+            ? 'Could not check password history. Please try again.'
+            : 'Could not update the password. Request a new reset code.',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _cancelPasswordRecovery() async {
-    PasswordRecoveryIntent.clear();
+  Future<void> _cancelPasswordReset() async {
     try {
       await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      _passwordRecoveryPending = false;
+      _setNewPasswordPending = false;
+      _otpPending = false;
+      _otpIsPasswordReset = false;
+      _cancelResendCooldown();
       _password.clear();
       _confirmPassword.clear();
+      _otp.clear();
     });
   }
 
@@ -299,6 +362,12 @@ class _SignInPageState extends State<SignInPage> {
           password: _password.text,
         );
         if (!mounted) return;
+        try {
+          await _recordUsedPassword(_password.text);
+        } catch (_) {
+          // Password history is best-effort and must not block a valid sign-in.
+        }
+        if (!mounted) return;
         final role = await client.rpc('current_staff_role');
         if (!mounted) return;
         if (role != 'admin' && role != 'cashier') {
@@ -350,6 +419,18 @@ class _SignInPageState extends State<SignInPage> {
         type: OtpType.email,
       );
       if (!mounted) return;
+      if (_otpIsPasswordReset) {
+        setState(() {
+          _cancelResendCooldown();
+          _otpPending = false;
+          _setNewPasswordPending = true;
+          _password.clear();
+          _confirmPassword.clear();
+          _otp.clear();
+        });
+        _message('Code verified. Choose a new password.');
+        return;
+      }
       if (_otpIsSignup) {
         // The email OTP establishes a real Supabase session. Set the password
         // supplied during registration through Auth, then return to sign-in.
@@ -357,6 +438,11 @@ class _SignInPageState extends State<SignInPage> {
           await client.auth.updateUser(
             UserAttributes(password: _password.text),
           );
+          try {
+            await _recordUsedPassword(_password.text);
+          } catch (_) {
+            // Do not interrupt a completed signup if local history is unavailable.
+          }
         } on AuthException catch (error) {
           if (error.message.toLowerCase().contains(
             'new password should be different from the old password',
@@ -416,14 +502,18 @@ class _SignInPageState extends State<SignInPage> {
       final client = Supabase.instance.client;
       await client.auth.signInWithOtp(
         email: _pendingEmail,
-        shouldCreateUser: _otpIsSignup,
+        shouldCreateUser: !_otpIsPasswordReset && _otpIsSignup,
         data: _otpIsSignup && _displayName.text.trim().isNotEmpty
             ? {'display_name': _displayName.text.trim()}
             : null,
       );
       if (!mounted) return;
       _startResendCooldown();
-      _message('A new code was sent to $_pendingEmail.');
+      _message(
+        _otpIsPasswordReset
+            ? 'A new password reset code was sent to $_pendingEmail.'
+            : 'A new code was sent to $_pendingEmail.',
+      );
     } on AuthException catch (e) {
       _message(e.message);
     } catch (_) {
@@ -441,14 +531,24 @@ class _SignInPageState extends State<SignInPage> {
     }
     setState(() => _busy = true);
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
-        _email.text.trim(),
-        redirectTo: PasswordRecoveryIntent.callbackUriPrefix,
+      final email = _email.text.trim();
+      await Supabase.instance.client.auth.signInWithOtp(
+        email: email,
+        shouldCreateUser: false,
       );
       _startResetCooldown();
-      _message(
-        'Reset email sent. Open its link on this device to choose a new password.',
-      );
+      if (!mounted) return;
+      setState(() {
+        _creatingAccount = false;
+        _passwordLogin = true;
+        _otpPending = true;
+        _otpIsSignup = false;
+        _otpIsPasswordReset = true;
+        _pendingEmail = email;
+        _otp.clear();
+      });
+      _startResendCooldown();
+      _message('A password reset code was sent to $email.');
     } on AuthException catch (e) {
       final message = e.message.toLowerCase();
       final waitMatch = RegExp(r'after (\d+) seconds?').firstMatch(message);
@@ -457,12 +557,12 @@ class _SignInPageState extends State<SignInPage> {
         _startResetCooldown(
           waitMatch == null ? 6 : int.parse(waitMatch.group(1)!),
         );
-        _message('Please wait before requesting another reset email.');
+        _message('Please wait before requesting another reset code.');
       } else {
         _message(e.message);
       }
     } catch (_) {
-      _message('Could not send the email. Please try again.');
+      _message('Could not send the reset code. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -729,17 +829,19 @@ class _SignInPageState extends State<SignInPage> {
                     ),
                   ),
                   child: Text(
-                    _passwordRecoveryPending
-                        ? 'Reset your password'
+                    _setNewPasswordPending
+                        ? 'Set new password'
                         : _otpPending
-                        ? (_otpIsSignup
+                        ? (_otpIsPasswordReset
+                              ? 'Reset your password'
+                              : _otpIsSignup
                               ? 'Verify your email'
                               : 'Check your email')
                         : _creatingAccount
                         ? 'Create your account'
                         : 'Welcome back!',
                     key: ValueKey((
-                      _passwordRecoveryPending,
+                      _setNewPasswordPending,
                       _otpPending,
                       _otpIsSignup,
                       _creatingAccount,
@@ -758,15 +860,17 @@ class _SignInPageState extends State<SignInPage> {
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeOutCubic,
                   child: Text(
-                    _passwordRecoveryPending
+                    _setNewPasswordPending
                         ? 'Choose a new password for your account.'
                         : _otpPending
-                        ? 'Enter the 6–8 digit code we sent you.'
+                        ? (_otpIsPasswordReset
+                              ? 'Enter the 6–8 digit reset code sent to your email.'
+                              : 'Enter the 6–8 digit code we sent you.')
                         : _creatingAccount
                         ? 'Get started with Thalarana POS.'
                         : 'Sign in to start your shift.',
                     key: ValueKey((
-                      _passwordRecoveryPending,
+                      _setNewPasswordPending,
                       _otpPending,
                       _otpIsSignup,
                       _creatingAccount,
@@ -795,7 +899,7 @@ class _SignInPageState extends State<SignInPage> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (_passwordRecoveryPending) ...[
+                              if (_setNewPasswordPending) ...[
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
@@ -839,19 +943,38 @@ class _SignInPageState extends State<SignInPage> {
                                 TextFormField(
                                   controller: _password,
                                   enabled: !_busy,
-                                  obscureText: _hidden,
+                                  obscureText: _newPasswordHidden,
                                   autofillHints: const [
                                     AutofillHints.newPassword,
                                   ],
                                   textInputAction: TextInputAction.next,
-                                  decoration: _decoration(
-                                    'At least 8 characters',
-                                    Icons.lock_outline_rounded,
-                                    compact: compact,
-                                  ),
-                                  validator: (value) => (value?.length ?? 0) < 8
-                                      ? 'Use at least 8 characters'
-                                      : null,
+                                  decoration:
+                                      _decoration(
+                                        'At least 8 characters',
+                                        Icons.lock_outline_rounded,
+                                        compact: compact,
+                                      ).copyWith(
+                                        suffixIcon: IconButton(
+                                          tooltip: _newPasswordHidden
+                                              ? 'Show password'
+                                              : 'Hide password',
+                                          onPressed: () => setState(
+                                            () => _newPasswordHidden =
+                                                !_newPasswordHidden,
+                                          ),
+                                          icon: Icon(
+                                            _newPasswordHidden
+                                                ? Icons.visibility_off_outlined
+                                                : Icons.visibility_outlined,
+                                          ),
+                                        ),
+                                      ),
+                                  validator: (value) =>
+                                      RegExp(
+                                        r'^(?=.*[A-Za-z])(?=.*\d).{8,}$',
+                                      ).hasMatch(value ?? '')
+                                      ? null
+                                      : 'Use 8+ characters with a letter and number',
                                 ),
                                 SizedBox(height: compact ? 8 : 16),
                                 _label(
@@ -861,21 +984,69 @@ class _SignInPageState extends State<SignInPage> {
                                 TextFormField(
                                   controller: _confirmPassword,
                                   enabled: !_busy,
-                                  obscureText: _hidden,
+                                  obscureText: _confirmNewPasswordHidden,
                                   autofillHints: const [
                                     AutofillHints.newPassword,
                                   ],
                                   textInputAction: TextInputAction.done,
                                   onFieldSubmitted: (_) =>
-                                      _completePasswordRecovery(),
-                                  decoration: _decoration(
-                                    'Re-enter your new password',
-                                    Icons.lock_outline_rounded,
-                                    compact: compact,
-                                  ),
+                                      _completePasswordReset(),
+                                  decoration:
+                                      _decoration(
+                                        'Re-enter your new password',
+                                        Icons.lock_outline_rounded,
+                                        compact: compact,
+                                      ).copyWith(
+                                        suffixIcon: IconButton(
+                                          tooltip: _confirmNewPasswordHidden
+                                              ? 'Show password'
+                                              : 'Hide password',
+                                          onPressed: () => setState(
+                                            () => _confirmNewPasswordHidden =
+                                                !_confirmNewPasswordHidden,
+                                          ),
+                                          icon: Icon(
+                                            _confirmNewPasswordHidden
+                                                ? Icons.visibility_off_outlined
+                                                : Icons.visibility_outlined,
+                                          ),
+                                        ),
+                                      ),
                                   validator: (value) => value != _password.text
                                       ? 'Passwords do not match'
                                       : null,
+                                ),
+                                SizedBox(height: compact ? 14 : 20),
+                                SizedBox(
+                                  height: compact ? 48 : 54,
+                                  child: FilledButton.icon(
+                                    onPressed: _busy
+                                        ? null
+                                        : _completePasswordReset,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _orange,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(13),
+                                      ),
+                                    ),
+                                    icon: _busy
+                                        ? const SizedBox.square(
+                                            dimension: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Icon(Icons.lock_reset_rounded),
+                                    label: const Text(
+                                      'Save new password',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ] else if (_otpPending) ...[
                                 Container(
@@ -911,7 +1082,12 @@ class _SignInPageState extends State<SignInPage> {
                                   ),
                                 ),
                                 SizedBox(height: compact ? 12 : 18),
-                                _label('6–8 digit OTP code', compact: compact),
+                                _label(
+                                  _otpIsPasswordReset
+                                      ? '6–8 digit reset code'
+                                      : '6–8 digit OTP code',
+                                  compact: compact,
+                                ),
                                 TextFormField(
                                   controller: _otp,
                                   enabled: !_busy,
@@ -959,6 +1135,8 @@ class _SignInPageState extends State<SignInPage> {
                                         : Text(
                                             _otpIsSignup
                                                 ? 'Verify email'
+                                                : _otpIsPasswordReset
+                                                ? 'Verify reset code'
                                                 : 'Verify & sign in',
                                             style: const TextStyle(
                                               fontSize: 15,
@@ -979,6 +1157,7 @@ class _SignInPageState extends State<SignInPage> {
                                               : () => setState(() {
                                                   _cancelResendCooldown();
                                                   _otpPending = false;
+                                                  _otpIsPasswordReset = false;
                                                   _otp.clear();
                                                 }),
                                           style: TextButton.styleFrom(
@@ -988,7 +1167,11 @@ class _SignInPageState extends State<SignInPage> {
                                               vertical: 10,
                                             ),
                                           ),
-                                          child: const Text('Change email'),
+                                          child: Text(
+                                            _otpIsPasswordReset
+                                                ? 'Back to sign in'
+                                                : 'Change email',
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -1203,7 +1386,7 @@ class _SignInPageState extends State<SignInPage> {
                                   ),
                                 ],
                                 if (!_creatingAccount &&
-                                    !_passwordRecoveryPending)
+                                    !_setNewPasswordPending)
                                   Row(
                                     children: [
                                       if (_passwordLogin)
@@ -1265,8 +1448,8 @@ class _SignInPageState extends State<SignInPage> {
                                   child: FilledButton(
                                     onPressed: _busy
                                         ? null
-                                        : _passwordRecoveryPending
-                                        ? _completePasswordRecovery
+                                        : _setNewPasswordPending
+                                        ? _completePasswordReset
                                         : _signIn,
                                     style: FilledButton.styleFrom(
                                       backgroundColor: _orange,
@@ -1288,7 +1471,7 @@ class _SignInPageState extends State<SignInPage> {
                                                 MainAxisAlignment.center,
                                             children: [
                                               Text(
-                                                _passwordRecoveryPending
+                                                _setNewPasswordPending
                                                     ? 'Save new password'
                                                     : _creatingAccount
                                                     ? 'Create account'
@@ -1370,29 +1553,30 @@ class _SignInPageState extends State<SignInPage> {
                   ),
                 ),
                 SizedBox(height: compact ? 6 : 14),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : _passwordRecoveryPending
-                      ? _cancelPasswordRecovery
-                      : () {
-                          _form.currentState?.reset();
-                          setState(() {
-                            _creatingAccount = !_creatingAccount;
-                            _passwordLogin = true;
-                            _password.clear();
-                            _confirmPassword.clear();
-                          });
-                        },
-                  style: TextButton.styleFrom(foregroundColor: _ink),
-                  child: Text(
-                    _passwordRecoveryPending
-                        ? 'Back to sign in'
-                        : _creatingAccount
-                        ? 'Already have an account? Sign in'
-                        : 'New here? Create an account',
+                if (!(_otpPending && _otpIsPasswordReset))
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : _setNewPasswordPending
+                        ? _cancelPasswordReset
+                        : () {
+                            _form.currentState?.reset();
+                            setState(() {
+                              _creatingAccount = !_creatingAccount;
+                              _passwordLogin = true;
+                              _password.clear();
+                              _confirmPassword.clear();
+                            });
+                          },
+                    style: TextButton.styleFrom(foregroundColor: _ink),
+                    child: Text(
+                      _setNewPasswordPending
+                          ? 'Back to sign in'
+                          : _creatingAccount
+                          ? 'Already have an account? Sign in'
+                          : 'New here? Create an account',
+                    ),
                   ),
-                ),
                 if (!compact) ...[
                   const SizedBox(height: 26),
                   const Row(

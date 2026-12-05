@@ -189,7 +189,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                   decoration: InputDecoration(
-                    hintText: '••••',
+                    hintText: '••••••',
                     hintStyle: TextStyle(color: palette.muted),
                     contentPadding: const EdgeInsets.symmetric(vertical: 20),
                     // Equal icon areas keep the entered digits centered.

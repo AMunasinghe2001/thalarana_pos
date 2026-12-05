@@ -4,16 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/pages/sign_in_page.dart';
-import 'features/auth/data/password_recovery_intent.dart';
 import 'features/pos/presentation/pages/pos_page.dart';
 
-Future<void> main(List<String> args) async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (args.any(
-    (argument) => argument.startsWith(PasswordRecoveryIntent.callbackUriPrefix),
-  )) {
-    PasswordRecoveryIntent.mark();
-  }
   await dotenv.load(fileName: '.env');
   final url = dotenv.env['SUPABASE_URL']?.trim();
   final key = dotenv.env['SUPABASE_ANON_KEY']?.trim();
@@ -27,7 +21,6 @@ Future<void> main(List<String> args) async {
     );
   }
   await Supabase.initialize(url: url, publishableKey: key);
-  PasswordRecoveryIntent.observe(Supabase.instance.client);
   await AppThemeMode.load();
   runApp(const ThalaranaPosApp());
 }
@@ -70,11 +63,7 @@ class _StaffSessionGateState extends State<_StaffSessionGate> {
     try {
       // Require an explicit sign-in on every app launch. Keep the remote
       // session valid elsewhere by clearing this device's persisted session.
-      // A verified password recovery link is the one exception: its short-
-      // lived recovery session is needed to accept the new password.
-      if (!PasswordRecoveryIntent.pending) {
-        await client.auth.signOut(scope: SignOutScope.local);
-      }
+      await client.auth.signOut(scope: SignOutScope.local);
     } catch (_) {
       // The sign-in screen remains available even if local cleanup fails.
     }
