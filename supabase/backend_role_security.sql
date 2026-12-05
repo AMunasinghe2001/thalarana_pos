@@ -87,7 +87,10 @@ begin
     raise exception 'Too many PIN attempts. Try again later';
   end if;
   select pin_hash into v_hash from private.admin_pin_secrets where singleton;
-  if v_hash is null or coalesce(p_pin, '') !~ '^[0-9]{4}$'
+  if v_hash is null then
+    raise exception 'ADMIN_PIN_NOT_CONFIGURED';
+  end if;
+  if coalesce(p_pin, '') !~ '^[0-9]{4}$'
      or crypt(p_pin, v_hash) <> v_hash then
     insert into private.admin_pin_sessions(user_id, verified_until, failed_attempts, locked_until, auth_session_id)
       values (auth.uid(), now(), 1, null, coalesce(auth.jwt()->>'session_id',''))

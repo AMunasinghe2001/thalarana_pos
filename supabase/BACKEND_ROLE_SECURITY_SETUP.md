@@ -21,6 +21,13 @@ scripts restore anonymous grants. `discount_audit.sql` must be applied before
 the hardening script so its audit table and base function exist for the safe
 replacement.
 
+For installations that already applied `backend_role_security.sql`, also apply
+`admin_pin_missing_status.sql`. It lets the PIN dialog distinguish an
+uninitialized PIN from an incorrect PIN while keeping verification restricted
+to Admin sessions. Once applied, an Admin account can create the first PIN in
+the Admin access dialog by entering and confirming a 4-digit PIN. The
+`set_admin_pin` RPC rejects this setup path once a PIN has already been set.
+
 ## Assign staff and initialize the Admin PIN
 
 1. Create/confirm staff users in Supabase Auth. Sign-up does not grant an app
@@ -36,7 +43,8 @@ replacement.
 
 3. Initialize a new four-digit Admin PIN hash in the SQL editor. The old
    readable PIN is removed by the migration and cannot be recovered from the
-   app:
+   app. There is no default PIN such as `1234`; choose and securely share the
+   PIN with staff who need protected access:
 
    ```sql
    insert into private.admin_pin_secrets(singleton, pin_hash)
