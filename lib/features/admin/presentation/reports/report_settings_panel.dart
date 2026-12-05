@@ -33,14 +33,9 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
 
   Future<void> _load() async {
     try {
-      final rows = await Supabase.instance.client
-          .from('admin_profile')
-          .select(
-            'report_charts_enabled,report_chart_placement,report_show_logo,report_header_title,report_header_subtitle,report_footer_note',
-          )
-          .limit(1);
-      if (rows.isNotEmpty && mounted) {
-        final settings = ReportPresentationSettings.fromJson(rows.first);
+      final row = await Supabase.instance.client.rpc('get_admin_profile_safe');
+      if (row is Map<String, dynamic> && mounted) {
+        final settings = ReportPresentationSettings.fromJson(row);
         setState(() {
           _charts = settings.chartsEnabled;
           _logo = settings.showLogo;
@@ -67,8 +62,6 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
     setState(() => _saving = true);
     try {
       final client = Supabase.instance.client;
-      final rows = await client.from('admin_profile').select('id').limit(1);
-      if (rows.isEmpty) throw StateError('Business profile is not configured.');
       final settings = ReportPresentationSettings(
         chartsEnabled: _charts,
         chartPlacement: _placement,
@@ -77,10 +70,10 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
         headerSubtitle: _subtitle.text,
         footerNote: _footer.text,
       );
-      await client
-          .from('admin_profile')
-          .update(settings.toJson())
-          .eq('id', rows.first['id']);
+      await client.rpc(
+        'save_report_presentation_safe',
+        params: {'p_settings': settings.toJson()},
+      );
       ReportPresentationSettings.revision.value++;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -148,21 +141,24 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                             child: Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: 'inline',
-                                  icon: Icon(Icons.view_stream_outlined),
-                                  label: Text('Before table'),
-                                ),
-                                ButtonSegment(
-                                  value: 'separate',
-                                  icon: Icon(Icons.insert_drive_file_outlined),
-                                  label: Text('After table'),
-                                ),
-                              ],
+                                segments: const [
+                                  ButtonSegment(
+                                    value: 'inline',
+                                    icon: Icon(Icons.view_stream_outlined),
+                                    label: Text('Before table'),
+                                  ),
+                                  ButtonSegment(
+                                    value: 'separate',
+                                    icon: Icon(
+                                      Icons.insert_drive_file_outlined,
+                                    ),
+                                    label: Text('After table'),
+                                  ),
+                                ],
                                 selected: {_placement},
-                                onSelectionChanged: (selection) =>
-                                    setState(() => _placement = selection.first),
+                                onSelectionChanged: (selection) => setState(
+                                  () => _placement = selection.first,
+                                ),
                               ),
                             ),
                           ),

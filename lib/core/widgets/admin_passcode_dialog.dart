@@ -43,6 +43,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
   Timer? _ticker;
   String? _error;
   bool _showPin = false;
+  bool _submitting = false;
   @override
   void initState() {
     super.initState();
@@ -72,13 +73,16 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
     });
   }
 
-  void _submit() {
-    if (widget.verifier.remainingSeconds > 0) return;
+  Future<void> _submit() async {
+    if (_submitting || widget.verifier.remainingSeconds > 0) return;
     if (_pin.text.length != 4) {
       setState(() => _error = 'Enter your 4-digit passcode');
       return;
     }
-    final result = widget.verifier.verify(_pin.text);
+    setState(() => _submitting = true);
+    final result = await widget.verifier.verify(_pin.text);
+    if (!mounted) return;
+    setState(() => _submitting = false);
     if (result == AdminPinResult.accepted) {
       Navigator.pop(context, true);
       return;
@@ -86,14 +90,16 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
     _pin.clear();
     setState(() {
       _showPin = false;
-      _error = result == AdminPinResult.invalidConfiguration
+      _error = result == AdminPinResult.notAdmin
+          ? 'An Admin account is required for this action.'
+          : result == AdminPinResult.invalidConfiguration
           ? 'Admin PIN configuration is invalid. Contact the administrator.'
           : result == AdminPinResult.incorrect
           ? 'Incorrect Passcode'
           : null;
     });
     if (result == AdminPinResult.locked) {
-      _startTicker();
+      setState(() => _error = 'Too many attempts. Wait before trying again.');
     } else {
       _focus.requestFocus();
     }
@@ -269,7 +275,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
             child: const Text('Cancel'),
           ),
           FilledButton.icon(
-            onPressed: remaining > 0 ? null : _submit,
+            onPressed: remaining > 0 || _submitting ? null : _submit,
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFE87736),
               foregroundColor: Colors.white,

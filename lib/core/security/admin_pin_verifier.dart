@@ -1,55 +1,49 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-enum AdminPinResult { accepted, incorrect, locked, invalidConfiguration }
+enum AdminPinResult {
+  accepted,
+  incorrect,
+  locked,
+  invalidConfiguration,
+  notAdmin,
+}
 
-/// Local UI access gate only. Backend authorization must still use Supabase RLS.
+/// PIN verification is performed by PostgreSQL; this class holds no PIN value.
 class AdminPinVerifier {
-  AdminPinVerifier({required this.pinProvider, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
-  final String? Function() pinProvider;
-  final DateTime Function() _clock;
-  int _failures = 0;
-  DateTime? _lockedUntil;
-  int get remainingSeconds {
-    final remaining = _lockedUntil?.difference(_clock()).inMilliseconds ?? 0;
-    return remaining <= 0 ? 0 : (remaining / 1000).ceil();
-  }
+  AdminPinVerifier({
+    SupabaseClient? client,
+    String? Function()? pinProvider,
+    DateTime Function()? clock,
+  }) : _client = client ?? Supabase.instance.client;
 
-  AdminPinResult verify(String entered) {
-    if (remainingSeconds > 0) return AdminPinResult.locked;
-    if (_lockedUntil != null) {
-      _lockedUntil = null;
-      _failures = 0;
+  final SupabaseClient _client;
+
+  int get remainingSeconds => 0; // The server owns lockout state.
+
+  Future<AdminPinResult> verify(String entered) async {
+    if (!RegExp(r'^\d{4}$').hasMatch(entered)) {
+      return AdminPinResult.incorrect;
     }
-    final expected = pinProvider()?.trim();
-    if (expected == null || !RegExp(r'^\d{4}$').hasMatch(expected)) {
+    try {
+      final accepted = await _client.rpc(
+        'verify_admin_pin',
+        params: {'p_pin': entered},
+      );
+      return accepted == true
+          ? AdminPinResult.accepted
+          : AdminPinResult.incorrect;
+    } on PostgrestException catch (error) {
+      if (error.message.toLowerCase().contains('too many')) {
+        return AdminPinResult.locked;
+      }
+      if (error.message.toLowerCase().contains('admin account required')) {
+        return AdminPinResult.notAdmin;
+      }
+      return AdminPinResult.invalidConfiguration;
+    } catch (_) {
       return AdminPinResult.invalidConfiguration;
     }
-    if (entered == expected) {
-      _failures = 0;
-      return AdminPinResult.accepted;
-    }
-    _failures++;
-    if (_failures >= 5) {
-      _lockedUntil = _clock().add(const Duration(seconds: 30));
-      return AdminPinResult.locked;
-    }
-    return AdminPinResult.incorrect;
   }
 }
 
-String? _customAdminPin;
-
-/// Updates the in-memory Admin PIN override loaded from AdminProfile settings.
-void setCustomAdminPin(String? pin) {
-  final trimmed = pin?.trim() ?? '';
-  _customAdminPin = RegExp(r'^\d{4}$').hasMatch(trimmed) ? trimmed : null;
-}
-
-final adminPinVerifier = AdminPinVerifier(
-  pinProvider: () {
-    if (_customAdminPin != null) return _customAdminPin;
-    // Default for initial setup; an explicitly malformed setting fails closed.
-    return dotenv.isInitialized ? dotenv.env['ADMIN_PIN'] ?? '1234' : '1234';
-  },
-);
+final adminPinVerifier = AdminPinVerifier();

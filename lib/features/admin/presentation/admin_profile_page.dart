@@ -38,7 +38,6 @@ class AdminProfilePageState extends State<AdminProfilePage> {
   final _ownerEmailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _reportEmailController = TextEditingController();
-  final _resendApiKeyController = TextEditingController();
   final _reportTimeController = TextEditingController(text: '23:59');
   final _lowStockController = TextEditingController(text: '5');
   final _expiryDaysController = TextEditingController(text: '30');
@@ -76,7 +75,6 @@ class AdminProfilePageState extends State<AdminProfilePage> {
     _ownerEmailController.dispose();
     _phoneController.dispose();
     _reportEmailController.dispose();
-    _resendApiKeyController.dispose();
     _reportTimeController.dispose();
     _lowStockController.dispose();
     _expiryDaysController.dispose();
@@ -97,7 +95,6 @@ class AdminProfilePageState extends State<AdminProfilePage> {
         _ownerEmailController.text = p.ownerEmail;
         _phoneController.text = p.phone;
         _reportEmailController.text = p.reportRecipientEmail;
-        _resendApiKeyController.text = p.resendApiKey;
         _reportTimeController.text = p.dailyReportTime;
         _dailyReportEnabled = p.dailyReportEnabled;
         _sendSales = p.sendSales;
@@ -132,7 +129,6 @@ class AdminProfilePageState extends State<AdminProfilePage> {
       ownerEmail: _ownerEmailController.text.trim(),
       phone: _phoneController.text.trim(),
       reportRecipientEmail: _reportEmailController.text.trim(),
-      resendApiKey: _resendApiKeyController.text.trim(),
       dailyReportTime: _reportTimeController.text.trim(),
       dailyReportEnabled: _dailyReportEnabled,
       sendSales: _sendSales,
@@ -363,14 +359,6 @@ class AdminProfilePageState extends State<AdminProfilePage> {
       return;
     }
 
-    final apiKey = _resendApiKeyController.text.trim();
-    if (apiKey.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your Resend API Key.')),
-      );
-      return;
-    }
-
     setState(() => _sendingTest = true);
     try {
       final today = BusinessDate.today();
@@ -381,7 +369,6 @@ class AdminProfilePageState extends State<AdminProfilePage> {
       final current = _profile.copyWith(
         restaurantName: _restaurantNameController.text.trim(),
         reportRecipientEmail: toEmail,
-        resendApiKey: apiKey,
       );
 
       await DailyEmailReportService.sendReportEmail(
@@ -769,15 +756,12 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _resendApiKeyController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Resend Email API Key (re_...)',
-                      prefixIcon: Icon(Icons.key_outlined),
-                      hintText: 're_123456789...',
-                      helperText:
-                          'Used only by Send Test Email. Automated delivery uses the protected Supabase secret.',
+                  const ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.lock_outline),
+                    title: Text('Email delivery credentials'),
+                    subtitle: Text(
+                      'Resend is configured as a server-side Supabase secret; it is never stored on this device.',
                     ),
                   ),
                   const Divider(height: 24),
@@ -830,7 +814,7 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                   labelText: 'Custom Admin PIN (4 digits)',
                   prefixIcon: const Icon(Icons.pin_outlined),
                   helperText:
-                      'Leave blank to use default PIN (1234). Enter 4 digits to change.',
+                      'PINs are verified and stored securely on the server. Leave blank to keep the current PIN.',
                   suffixIcon: IconButton(
                     onPressed: () => setState(() => _obscurePin = !_obscurePin),
                     icon: Icon(

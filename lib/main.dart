@@ -3,6 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/pages/sign_in_page.dart';
 import 'features/pos/presentation/pages/pos_page.dart';
 
 Future<void> main() async {
@@ -42,8 +43,42 @@ class ThalaranaPosApp extends StatelessWidget {
       // tablet cutouts and the gesture/navigation bar in either orientation.
       builder: (context, child) =>
           SafeArea(top: false, child: child ?? const SizedBox.shrink()),
-      // Temporarily open the POS directly while developing the app.
-      home: home ?? const PosPage(),
+      home: home ?? const _StaffSessionGate(),
     ),
+  );
+}
+
+class _StaffSessionGate extends StatefulWidget {
+  const _StaffSessionGate();
+
+  @override
+  State<_StaffSessionGate> createState() => _StaffSessionGateState();
+}
+
+class _StaffSessionGateState extends State<_StaffSessionGate> {
+  late final Future<bool> _authorized = _check();
+
+  Future<bool> _check() async {
+    final client = Supabase.instance.client;
+    if (client.auth.currentSession == null) return false;
+    try {
+      final role = await client.rpc('current_staff_role');
+      return role == 'admin' || role == 'cashier';
+    } catch (_) {
+      await client.auth.signOut();
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _authorized,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.data == true) return const PosPage();
+      return const SignInPage();
+    },
   );
 }

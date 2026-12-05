@@ -72,11 +72,21 @@ class _SignInPageState extends State<SignInPage> {
         );
         return;
       }
-      await Supabase.instance.client.auth.signInWithPassword(
+      final client = Supabase.instance.client;
+      await client.auth.signInWithPassword(
         email: _email.text.trim(),
         password: _password.text,
       );
       if (!mounted) return;
+      final role = await client.rpc('current_staff_role');
+      if (!mounted) return;
+      if (role != 'admin' && role != 'cashier') {
+        await client.auth.signOut();
+        _message(
+          'This account has not been assigned an Admin or Cashier role.',
+        );
+        return;
+      }
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => const PosPage()),
       );

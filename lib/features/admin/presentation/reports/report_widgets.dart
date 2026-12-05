@@ -367,14 +367,11 @@ class ReportPresentationSettings {
 
   static Future<ReportPresentationSettings> load() async {
     try {
-      final rows = await Supabase.instance.client
-          .from('admin_profile')
-          .select(
-            'report_charts_enabled,report_chart_placement,report_show_logo,report_header_title,report_header_subtitle,report_footer_note',
-          )
-          .limit(1);
-      if (rows.isEmpty) return const ReportPresentationSettings();
-      return ReportPresentationSettings.fromJson(rows.first);
+      final row = await Supabase.instance.client.rpc('get_admin_profile_safe');
+      if (row is! Map<String, dynamic>) {
+        return const ReportPresentationSettings();
+      }
+      return ReportPresentationSettings.fromJson(row);
     } catch (_) {
       // Existing installations without report_settings.sql retain defaults.
       return const ReportPresentationSettings();

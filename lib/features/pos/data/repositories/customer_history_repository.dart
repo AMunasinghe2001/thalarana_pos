@@ -5,11 +5,8 @@ class CustomerHistoryRepository {
   final SupabaseClient _client;
 
   Future<bool> isEnabled() async {
-    final rows = await _client
-        .from('admin_profile')
-        .select('customer_history_enabled')
-        .limit(1);
-    return rows.isNotEmpty && rows.first['customer_history_enabled'] == true;
+    final result = await _client.rpc('get_admin_profile_safe');
+    return result is Map && result['customer_history_enabled'] == true;
   }
 
   Future<void> linkOrder(int orderNumber, String phone) => _client.rpc(

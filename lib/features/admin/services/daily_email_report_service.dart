@@ -1,5 +1,4 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../accounts/data/business_report.dart';
 import '../data/admin_profile_model.dart';
 
@@ -149,27 +148,19 @@ class DailyEmailReportService {
 ''';
   }
 
-  /// Sends the daily summary email directly via Resend API (or compatible REST mailer)
+  /// Sends the test report through the Admin-authorized server-side mailer.
   static Future<bool> sendReportEmail({
     required AdminProfile profile,
     required BusinessReport report,
     required DateTime date,
     List<ProductSales> topProducts = const [],
-    String? overrideApiKey,
   }) async {
-    final apiKey = (overrideApiKey ?? profile.resendApiKey).trim();
     final toEmail = profile.effectiveEmail;
-
     if (toEmail.isEmpty) {
-      throw ArgumentError('Recipient email is not configured in Admin Profile.');
-    }
-
-    if (apiKey.isEmpty) {
       throw ArgumentError(
-        'Resend API key is missing. Add your free Resend key in Admin Profile.',
+        'Recipient email is not configured in Admin Profile.',
       );
     }
-
     final dateStr = BusinessDate.iso(date);
     final htmlContent = buildHtmlReport(
       profile: profile,
@@ -177,26 +168,15 @@ class DailyEmailReportService {
       date: date,
       topProducts: topProducts,
     );
-
-    final response = await http.post(
-      Uri.parse('https://api.resend.com/emails'),
-      headers: {
-        'Authorization': 'Bearer $apiKey',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'from': '${profile.restaurantName} <onboarding@resend.dev>',
-        'to': [toEmail],
-        'subject': '📊 Daily Business Report ($dateStr) - ${profile.restaurantName}',
+    await Supabase.instance.client.functions.invoke(
+      'send-test-report',
+      body: {
+        'to': toEmail,
+        'subject':
+            'Daily Business Report ($dateStr) - ${profile.restaurantName}',
         'html': htmlContent,
-      }),
+      },
     );
-
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return true;
-    } else {
-      final errBody = response.body;
-      throw Exception('Failed to send email (${response.statusCode}): $errBody');
-    }
+    return true;
   }
 }

@@ -123,13 +123,12 @@ class OrderRepository {
     if (discountCents <= 0) return;
     final user = _client.auth.currentUser;
     await _client.rpc(
-      'log_order_discount',
+      'log_order_discount_safe',
       params: {
         'p_order_number': orderNumber,
         'p_discount_cents': discountCents,
         'p_reason': reason.trim(),
         'p_event_id': eventId,
-        'p_actor_role': 'admin',
         'p_actor_label': user?.email ?? user?.id ?? 'Local POS',
       },
     );

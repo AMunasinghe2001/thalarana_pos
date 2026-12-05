@@ -16,7 +16,6 @@ void main() {
       sendSales: true,
       sendExpenses: true,
       sendInventory: true,
-      resendApiKey: 're_test_key_123',
     );
 
     final json = profile.toJson();
@@ -27,7 +26,8 @@ void main() {
     expect(parsed.ownerEmail, 'sunil@example.com');
     expect(parsed.effectiveEmail, 'accounts@example.com');
     expect(parsed.dailyReportTime, '22:00');
-    expect(parsed.resendApiKey, 're_test_key_123');
+    expect(json.containsKey('resend_api_key'), isFalse);
+    expect(json.containsKey('admin_pin'), isFalse);
   });
 
   test('DailyEmailReportService generates valid structured HTML report', () {
