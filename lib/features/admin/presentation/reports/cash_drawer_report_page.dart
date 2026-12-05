@@ -8,7 +8,8 @@ import 'cash_drawer_report_data.dart';
 import 'report_widgets.dart';
 
 class CashDrawerReportPage extends StatefulWidget {
-  const CashDrawerReportPage({super.key});
+  const CashDrawerReportPage({super.key, this.cashierComparison = false});
+  final bool cashierComparison;
   @override
   State<CashDrawerReportPage> createState() => CashDrawerReportPageState();
 }
@@ -22,6 +23,8 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
   bool _loading = true;
   String? _error;
   List<ShiftReportRow> _shifts = const [];
+  List<CashierSalesReportRow> _cashierSales = const [];
+  Map<String, String> _cashierSalesNames = const {};
   int _request = 0;
 
   @override
@@ -54,12 +57,30 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
         rows.addAll(page.map((value) => Map<String, dynamic>.from(value)));
         if (page.length < 500) break;
       }
-      final cashierIds = rows
-          .map((row) => row['opened_by']?.toString())
-          .whereType<String>()
-          .where((id) => id.isNotEmpty)
-          .toSet()
-          .toList(growable: false);
+      List<CashierSalesReportRow> cashierSales = const [];
+      if (widget.cashierComparison) {
+        final result = await client.rpc(
+          'get_cashier_sales_report',
+          params: {
+            'p_start': BusinessDate.iso(_range.start),
+            'p_end': BusinessDate.iso(_range.end),
+          },
+        );
+        cashierSales = (result as List)
+            .map(
+              (row) => CashierSalesReportRow.fromJson(
+                Map<String, dynamic>.from(row as Map),
+              ),
+            )
+            .toList(growable: false);
+      }
+      final cashierIds = {
+        ...rows
+            .map((row) => row['opened_by']?.toString())
+            .whereType<String>()
+            .where((id) => id.isNotEmpty),
+        ...cashierSales.map((row) => row.cashierId).whereType<String>(),
+      }.toList(growable: false);
       Map<String, String> cashierNames = const {};
       if (cashierIds.isNotEmpty) {
         try {
@@ -98,6 +119,8 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
       if (!mounted || request != _request) return;
       setState(() {
         _shifts = shifts;
+        _cashierSales = cashierSales;
+        _cashierSalesNames = cashierNames;
         _loading = false;
       });
     } catch (error) {
@@ -126,7 +149,7 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
         : 'Balanced';
   }
 
-  static const _columns = [
+  static const _shiftColumns = [
     'Cashier',
     'Status',
     'Opened',
@@ -136,19 +159,62 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
     'Counted Cash',
     'Over / Short',
   ];
-  List<List<String>> get _rows => [
-    for (final row in _shifts)
-      [
-        row.cashier,
-        row.status,
-        _date(row.openedAt),
-        _date(row.closedAt, missing: 'In progress'),
-        money(row.opening),
-        money(row.expected),
-        row.actual == null ? 'Not counted' : money(row.actual!),
-        _variance(row),
-      ],
+  static const _cashierColumns = [
+    'Cashier',
+    'Orders',
+    'Gross sales',
+    'Discounts',
+    'Net sales',
+    'Cash',
+    'Card',
+    'Transfer',
+    'Lanka QR',
+    'Other',
   ];
+
+  String _cashierName(CashierSalesReportRow row) {
+    final id = row.cashierId;
+    if (id == null || id.isEmpty) return 'Unassigned';
+    final name = _cashierSalesNames[id]?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    return id.length <= 8 ? 'ID: $id' : 'ID: ${id.substring(0, 8)}';
+  }
+
+  List<CashierSalesReportRow> get _cashierRows =>
+      _cashierSales.toList()
+        ..sort((a, b) => b.netSalesCents.compareTo(a.netSalesCents));
+
+  List<String> _cashierValues(CashierSalesReportRow row) => [
+    _cashierName(row),
+    '${row.orderCount}',
+    money(row.grossSalesCents),
+    money(row.discountCents),
+    money(row.netSalesCents),
+    money(row.cashCents),
+    money(row.cardCents),
+    money(row.transferCents),
+    money(row.lankaQrCents),
+    money(row.otherCents),
+  ];
+
+  List<String> get _columns =>
+      widget.cashierComparison ? _cashierColumns : _shiftColumns;
+
+  List<List<String>> get _rows => widget.cashierComparison
+      ? [for (final entry in _cashierRows) _cashierValues(entry)]
+      : [
+          for (final row in _shifts)
+            [
+              row.cashier,
+              row.status,
+              _date(row.openedAt),
+              _date(row.closedAt, missing: 'In progress'),
+              money(row.opening),
+              money(row.expected),
+              row.actual == null ? 'Not counted' : money(row.actual!),
+              _variance(row),
+            ],
+        ];
   List<String> _totalRow(ShiftReportSummary summary) => [
     'Total (${summary.totalShifts} shifts)',
     '',
@@ -163,6 +229,23 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
         ? 'Over ${money(summary.varianceCounted)}'
         : 'Balanced',
   ];
+  List<String> _cashierTotalRow() {
+    int total(int Function(CashierSalesReportRow) select) =>
+        _cashierSales.fold(0, (sum, row) => sum + select(row));
+    return [
+      'All cashiers',
+      '${total((row) => row.orderCount)}',
+      money(total((row) => row.grossSalesCents)),
+      money(total((row) => row.discountCents)),
+      money(total((row) => row.netSalesCents)),
+      money(total((row) => row.cashCents)),
+      money(total((row) => row.cardCents)),
+      money(total((row) => row.transferCents)),
+      money(total((row) => row.lankaQrCents)),
+      money(total((row) => row.otherCents)),
+    ];
+  }
+
   List<ReportExtraTable> get _detailTables => [
     ReportExtraTable(
       title: 'Cash reconciliation by shift',
@@ -206,36 +289,67 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
       'Cash refunds/drops must be recorded as drawer paid out to appear here. '
       'Cashier shows the recorded auth display name when available, otherwise '
       'an abbreviated ID. Unassigned means no identity was saved.';
-  List<(String, String)> _kpis(ShiftReportSummary summary) => [
-    (
-      'Total shifts',
-      '${summary.totalShifts} (${summary.openShifts} open, ${summary.uncountedShifts} uncounted)',
-    ),
-    ('Expected cash · all', money(summary.expectedAll)),
-    ('Expected · counted', money(summary.expectedCounted)),
-    ('Actual · counted', money(summary.actualCounted)),
-    (
-      'Net over / short · counted',
-      summary.varianceCounted < 0
-          ? 'Short ${money(-summary.varianceCounted)}'
-          : summary.varianceCounted > 0
-          ? 'Over ${money(summary.varianceCounted)}'
-          : 'Balanced',
-    ),
-  ];
+  String get _cashierNote =>
+      'Sales are attributed to the authenticated staff account that created each order. '
+      'Orders created before cashier attribution was enabled appear as Unassigned. '
+      'Payment totals include recorded split payments where available.';
+  List<(String, String)> _kpis(ShiftReportSummary summary) {
+    if (widget.cashierComparison) {
+      final orders = _cashierSales.fold(0, (sum, row) => sum + row.orderCount);
+      return [
+        ('Cashiers', '${_cashierSales.length}'),
+        ('Completed orders', '$orders'),
+        (
+          'Gross sales',
+          money(_cashierSales.fold(0, (sum, row) => sum + row.grossSalesCents)),
+        ),
+        (
+          'Discounts',
+          money(_cashierSales.fold(0, (sum, row) => sum + row.discountCents)),
+        ),
+        (
+          'Net sales',
+          money(_cashierSales.fold(0, (sum, row) => sum + row.netSalesCents)),
+        ),
+      ];
+    }
+    return [
+      (
+        'Total shifts',
+        '${summary.totalShifts} (${summary.openShifts} open, ${summary.uncountedShifts} uncounted)',
+      ),
+      ('Expected cash · all', money(summary.expectedAll)),
+      ('Expected · counted', money(summary.expectedCounted)),
+      ('Actual · counted', money(summary.actualCounted)),
+      (
+        'Net over / short · counted',
+        summary.varianceCounted < 0
+            ? 'Short ${money(-summary.varianceCounted)}'
+            : summary.varianceCounted > 0
+            ? 'Over ${money(summary.varianceCounted)}'
+            : 'Balanced',
+      ),
+    ];
+  }
 
   Future<void> _exportPdf() async {
     final summary = ShiftReportSummary(_shifts);
     final path = await exportReportPdf(
-      filePrefix: 'cash_drawer_report',
-      title: 'Cashier Shifts & Drawer Report',
+      filePrefix: widget.cashierComparison
+          ? 'cashier_sales_comparison'
+          : 'cash_drawer_report',
+      title: widget.cashierComparison
+          ? 'Cashier Sales Comparison Report'
+          : 'Cashier Shifts & Drawer Report',
       subtitle: _subtitle,
       kpis: _kpis(summary),
       tableHeaders: _columns,
       tableRows: _rows,
-      totalRow: _totalRow(summary),
-      tableNote: _note,
-      extraTables: _detailTables,
+      totalRow: widget.cashierComparison
+          ? (_cashierSales.isEmpty ? null : _cashierTotalRow())
+          : _totalRow(summary),
+      tableNote: widget.cashierComparison ? _cashierNote : _note,
+      extraTables: widget.cashierComparison ? const [] : _detailTables,
       pageFormat: PdfPageFormat.a4.landscape,
     );
     if (path == null || !mounted) return;
@@ -253,14 +367,21 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Cashier Shifts & Drawer Report',
+                  widget.cashierComparison
+                      ? 'Cashier Sales Comparison'
+                      : 'Cashier Shifts & Drawer Report',
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
               FilledButton.icon(
-                onPressed: _loading || _error != null || _shifts.isEmpty
+                onPressed:
+                    _loading ||
+                        _error != null ||
+                        (widget.cashierComparison
+                            ? _cashierSales.isEmpty
+                            : _shifts.isEmpty)
                     ? null
                     : _exportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
@@ -292,14 +413,18 @@ class CashDrawerReportPageState extends State<CashDrawerReportPage> {
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
           else
             ReportPaperPreview(
-              reportTitle: 'Cashier Shifts & Drawer Report',
+              reportTitle: widget.cashierComparison
+                  ? 'Cashier Sales Comparison Report'
+                  : 'Cashier Shifts & Drawer Report',
               subtitle: _subtitle,
               kpis: _kpis(summary),
               columns: _columns,
               rows: _rows,
-              totalRow: _totalRow(summary),
-              tableNote: _note,
-              extraTables: _detailTables,
+              totalRow: widget.cashierComparison
+                  ? (_cashierSales.isEmpty ? null : _cashierTotalRow())
+                  : _totalRow(summary),
+              tableNote: widget.cashierComparison ? _cashierNote : _note,
+              extraTables: widget.cashierComparison ? const [] : _detailTables,
             ),
         ],
       ),

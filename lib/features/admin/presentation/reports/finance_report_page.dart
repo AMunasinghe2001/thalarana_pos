@@ -484,34 +484,43 @@ class FinanceReportPageState extends State<FinanceReportPage> {
               ],
             ),
             const SizedBox(height: 18),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: PosPalette.of(context).panel,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: PosPalette.of(context).border),
-              ),
-              child: BusinessTrendChart(
-                points: report.trend,
-                hourly: _range.bucket == 'hour',
-                monthly: _range.bucket == 'month',
-              ),
-            ),
-            const SizedBox(height: 18),
-            ReportBarChartCard(
-              title: 'Expenses by Category',
-              subtitle: 'Top expense categories in the selected period',
-              items: [
-                for (final e in report.expenses)
-                  ReportBarItem(
-                    label: '${e.label} (${e.count})',
-                    valueLabel: money(e.amountCents),
-                    fraction: maxExpense == 0 ? 0 : e.amountCents / maxExpense,
-                    color: Colors.orangeAccent,
+            ReportChartVisibility(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: PosPalette.of(context).panel,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: PosPalette.of(context).border),
+                    ),
+                    child: BusinessTrendChart(
+                      points: report.trend,
+                      hourly: _range.bucket == 'hour',
+                      monthly: _range.bucket == 'month',
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 18),
+                  ReportBarChartCard(
+                    title: 'Expenses by Category',
+                    subtitle: 'Top expense categories in the selected period',
+                    items: [
+                      for (final e in report.expenses)
+                        ReportBarItem(
+                          label: '${e.label} (${e.count})',
+                          valueLabel: money(e.amountCents),
+                          fraction: maxExpense == 0
+                              ? 0
+                              : e.amountCents / maxExpense,
+                          color: Colors.orangeAccent,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                ],
+              ),
             ),
-            const SizedBox(height: 18),
             ReportTableCard(
               title: 'Income & Expense Entries',
               columns: const ['Date', 'Type', 'Category', 'Note', 'Amount'],

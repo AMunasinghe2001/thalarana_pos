@@ -105,6 +105,24 @@ class ProductSales {
   final int quantity, amountCents;
 }
 
+class ProductProfitabilityRow {
+  ProductProfitabilityRow.fromJson(Map<String, dynamic> row)
+    : label = row['label'] as String? ?? 'Uncategorized',
+      quantitySold = (row['quantity_sold'] as num).toInt(),
+      grossSalesCents = (row['gross_sales_cents'] as num).toInt(),
+      discountCents = (row['discount_cents'] as num).toInt(),
+      netSalesCents = (row['net_sales_cents'] as num).toInt(),
+      knownCostCents = (row['known_cost_cents'] as num).toInt(),
+      unknownLines = (row['unknown_lines'] as num).toInt(),
+      grossProfitCents = (row['gross_profit_cents'] as num?)?.toInt();
+
+  final String label;
+  final int quantitySold;
+  final int grossSalesCents, discountCents, netSalesCents, knownCostCents;
+  final int unknownLines;
+  final int? grossProfitCents;
+}
+
 class RealizedProfitSummary {
   RealizedProfitSummary.fromJson(Map<String, dynamic> row)
     : netSalesCents = ((row['net_sales'] as num) * 100).round(),

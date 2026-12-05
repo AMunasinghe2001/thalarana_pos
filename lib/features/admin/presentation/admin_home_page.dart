@@ -421,6 +421,12 @@ class _AdminHomePageState extends State<AdminHomePage> {
     ('inventory', 'Inventory & Valuation', Icons.inventory_2_outlined),
     ('suppliers', 'Supplier Dues', Icons.storefront_outlined),
     ('cash_drawer', 'Cashier Shifts', Icons.point_of_sale_outlined),
+    ('cashier_comparison', 'Cashier Sales Comparison', Icons.groups_2_outlined),
+    (
+      'product_profitability',
+      'Product & Category Profitability',
+      Icons.query_stats_rounded,
+    ),
     ('grn', 'GRN Stock Report', Icons.receipt_long_outlined),
     ('wastage', 'Stock Wastage', Icons.delete_sweep_outlined),
   ];

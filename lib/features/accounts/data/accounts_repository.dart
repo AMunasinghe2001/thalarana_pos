@@ -156,6 +156,27 @@ class AccountsRepository {
     ReportRange range,
   ) async => _fetchSalesMovement(range, 'category');
 
+  Future<List<ProductProfitabilityRow>> fetchProductProfitability(
+    ReportRange range, {
+    required String group,
+  }) async {
+    final rows = await client.rpc(
+      'get_product_profitability_report',
+      params: {
+        'p_start': BusinessDate.iso(range.start),
+        'p_end': BusinessDate.iso(range.end),
+        'p_group': group,
+      },
+    );
+    return (rows as List)
+        .map(
+          (row) => ProductProfitabilityRow.fromJson(
+            Map<String, dynamic>.from(row as Map),
+          ),
+        )
+        .toList(growable: false);
+  }
+
   Future<List<ProductSales>> _fetchSalesMovement(
     ReportRange range,
     String group,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/admin_passcode_dialog.dart';
 import 'report_widgets.dart';
 
 class ReportSettingsPanel extends StatefulWidget {
@@ -11,8 +12,11 @@ class ReportSettingsPanel extends StatefulWidget {
 }
 
 class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
-  bool _loading = true, _saving = false, _charts = true, _logo = true;
+  bool _loading = true, _saving = false, _savingToggle = false;
+  bool _charts = true, _logo = true;
   String _placement = 'inline';
+  ReportPresentationSettings _savedSettings =
+      const ReportPresentationSettings();
   final _title = TextEditingController();
   final _subtitle = TextEditingController();
   final _footer = TextEditingController();
@@ -33,10 +37,12 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
 
   Future<void> _load() async {
     try {
-      final row = await Supabase.instance.client.rpc('get_admin_profile_safe');
-      if (row is Map<String, dynamic> && mounted) {
-        final settings = ReportPresentationSettings.fromJson(row);
+      final settings = await ReportPresentationSettings.load(
+        forceRefresh: true,
+      );
+      if (mounted) {
         setState(() {
+          _savedSettings = settings;
           _charts = settings.chartsEnabled;
           _logo = settings.showLogo;
           _placement = settings.chartPlacement;
@@ -61,7 +67,6 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final client = Supabase.instance.client;
       final settings = ReportPresentationSettings(
         chartsEnabled: _charts,
         chartPlacement: _placement,
@@ -70,11 +75,9 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
         headerSubtitle: _subtitle.text,
         footerNote: _footer.text,
       );
-      await client.rpc(
-        'save_report_presentation_safe',
-        params: {'p_settings': settings.toJson()},
-      );
-      ReportPresentationSettings.revision.value++;
+      await _persist(settings);
+      _savedSettings = settings;
+      ReportPresentationSettings.publish(settings);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -94,6 +97,75 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
       if (mounted) {
         setState(() => _saving = false);
       }
+    }
+  }
+
+  Future<void> _persist(ReportPresentationSettings settings) async {
+    final client = Supabase.instance.client;
+    try {
+      await client.rpc(
+        'save_report_presentation_safe',
+        params: {'p_settings': settings.toJson()},
+      );
+    } on PostgrestException catch (error) {
+      if (!error.message.toLowerCase().contains(
+        'verified admin session required',
+      )) {
+        rethrow;
+      }
+      if (!mounted) throw StateError('Admin verification is required.');
+      final verified = await showAdminPasscodeDialog(context);
+      if (!mounted || !verified) {
+        throw StateError('Admin verification was cancelled.');
+      }
+      await client.rpc(
+        'save_report_presentation_safe',
+        params: {'p_settings': settings.toJson()},
+      );
+    }
+  }
+
+  Future<void> _saveImmediateSetting({
+    bool? charts,
+    bool? logo,
+    String? placement,
+  }) async {
+    if (_saving || _savingToggle) return;
+    final previous = _savedSettings;
+    final next = ReportPresentationSettings(
+      chartsEnabled: charts ?? previous.chartsEnabled,
+      chartPlacement: placement ?? previous.chartPlacement,
+      showLogo: logo ?? previous.showLogo,
+      headerTitle: previous.headerTitle,
+      headerSubtitle: previous.headerSubtitle,
+      footerNote: previous.footerNote,
+    );
+    setState(() {
+      _savingToggle = true;
+      _charts = next.chartsEnabled;
+      _logo = next.showLogo;
+      _placement = next.chartPlacement;
+    });
+    // Publish optimistically so visible charts respond as soon as the switch
+    // moves. Text fields are taken from the last saved snapshot, never drafts.
+    ReportPresentationSettings.publish(next);
+    try {
+      await _persist(next);
+      _savedSettings = next;
+    } catch (error) {
+      ReportPresentationSettings.publish(previous);
+      if (mounted) {
+        setState(() {
+          _charts = previous.chartsEnabled;
+          _logo = previous.showLogo;
+          _placement = previous.chartPlacement;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update report setting: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingToggle = false);
     }
   }
 
@@ -133,7 +205,9 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                           ),
                           value: _charts,
                           activeThumbColor: AppTheme.posGreen,
-                          onChanged: (v) => setState(() => _charts = v),
+                          onChanged: _saving || _savingToggle
+                              ? null
+                              : (v) => _saveImmediateSetting(charts: v),
                         ),
                         if (_charts)
                           Align(
@@ -156,9 +230,11 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                                   ),
                                 ],
                                 selected: {_placement},
-                                onSelectionChanged: (selection) => setState(
-                                  () => _placement = selection.first,
-                                ),
+                                onSelectionChanged: _saving || _savingToggle
+                                    ? null
+                                    : (selection) => _saveImmediateSetting(
+                                        placement: selection.first,
+                                      ),
                               ),
                             ),
                           ),
@@ -168,7 +244,9 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                           title: const Text('Show restaurant logo'),
                           value: _logo,
                           activeThumbColor: AppTheme.posGreen,
-                          onChanged: (v) => setState(() => _logo = v),
+                          onChanged: _saving || _savingToggle
+                              ? null
+                              : (v) => _saveImmediateSetting(logo: v),
                         ),
                         const SizedBox(height: 12),
                         TextField(
@@ -201,9 +279,9 @@ class _ReportSettingsPanelState extends State<ReportSettingsPanel> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: FilledButton.icon(
-                    onPressed: _saving ? null : _save,
+                    onPressed: _saving || _savingToggle ? null : _save,
                     icon: const Icon(Icons.save_outlined),
-                    label: Text(_saving ? 'Saving...' : 'Save report settings'),
+                    label: Text(_saving ? 'Saving...' : 'Save text settings'),
                   ),
                 ),
               ],

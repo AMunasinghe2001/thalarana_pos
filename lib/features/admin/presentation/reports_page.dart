@@ -5,6 +5,7 @@ import '../../suppliers/presentation/grn_report_dialog.dart';
 import 'reports/cash_drawer_report_page.dart';
 import 'reports/finance_report_page.dart';
 import 'reports/inventory_report_page.dart';
+import 'reports/product_profitability_report_page.dart';
 import 'reports/sales_report_page.dart';
 import 'reports/supplier_report_page.dart';
 import 'reports/report_settings_panel.dart';
@@ -36,6 +37,9 @@ class ReportsPageState extends State<ReportsPage> {
   final _supplierKey = GlobalKey<SupplierReportPageState>();
   final _cashDrawerKey = GlobalKey<CashDrawerReportPageState>();
   final _wastageKey = GlobalKey<WastageReportPageState>();
+  final _cashierComparisonKey = GlobalKey<CashDrawerReportPageState>();
+  final _productProfitabilityKey =
+      GlobalKey<ProductProfitabilityReportPageState>();
   String? _internalSection;
   final Set<String> _openedSections = <String>{};
 
@@ -88,6 +92,10 @@ class ReportsPageState extends State<ReportsPage> {
         _cashDrawerKey.currentState?.refresh();
       case 'wastage':
         _wastageKey.currentState?.refresh();
+      case 'cashier_comparison':
+        _cashierComparisonKey.currentState?.refresh();
+      case 'product_profitability':
+        _productProfitabilityKey.currentState?.refresh();
     }
   }
 
@@ -113,11 +121,14 @@ class ReportsPageState extends State<ReportsPage> {
     'cash_drawer' => 5,
     'wastage' => 6,
     'grn' => 7,
+    'cashier_comparison' => 8,
+    'product_profitability' => 9,
     _ => 0,
   };
 
-  Widget _keptPage(String id, Widget page) =>
-      _openedSections.contains(id) ? _reportShell(page) : const SizedBox.shrink();
+  Widget _keptPage(String id, Widget page) => _openedSections.contains(id)
+      ? _reportShell(page)
+      : const SizedBox.shrink();
 
   @override
   Widget build(BuildContext context) {
@@ -141,12 +152,20 @@ class ReportsPageState extends State<ReportsPage> {
               ),
             ),
             _keptPage('suppliers', SupplierReportPage(key: _supplierKey)),
-            _keptPage(
-              'cash_drawer',
-              CashDrawerReportPage(key: _cashDrawerKey),
-            ),
+            _keptPage('cash_drawer', CashDrawerReportPage(key: _cashDrawerKey)),
             _keptPage('wastage', WastageReportPage(key: _wastageKey)),
             _keptPage('grn', GrnStockReportPage(key: _grnKey, subPage: true)),
+            _keptPage(
+              'cashier_comparison',
+              CashDrawerReportPage(
+                key: _cashierComparisonKey,
+                cashierComparison: true,
+              ),
+            ),
+            _keptPage(
+              'product_profitability',
+              ProductProfitabilityReportPage(key: _productProfitabilityKey),
+            ),
           ],
         ),
       ),
@@ -184,6 +203,18 @@ class ReportsPageState extends State<ReportsPage> {
         'Cashier Shifts & Drawer',
         'Shift-by-shift opening float, expected vs actual cash, and variance reconciliation.',
         Icons.point_of_sale_outlined,
+      ),
+      (
+        'cashier_comparison',
+        'Cashier Sales Comparison',
+        'Compare completed orders, gross sales, discounts, net sales and payment methods by cashier.',
+        Icons.groups_2_outlined,
+      ),
+      (
+        'product_profitability',
+        'Product & Category Profitability',
+        'Compare units, net sales, saved sale-time cost, and gross profit by item or category.',
+        Icons.query_stats_rounded,
       ),
       (
         'grn',
@@ -224,14 +255,26 @@ class ReportsPageState extends State<ReportsPage> {
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              for (final c in cards)
-                SizedBox(
-                  width: 360,
-                  child: Container(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 1100
+                  ? 3
+                  : constraints.maxWidth >= 720
+                  ? 2
+                  : 1;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: cards.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: 210,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                ),
+                itemBuilder: (context, index) {
+                  final card = cards[index];
+                  return Container(
                     decoration: BoxDecoration(
                       color: PosPalette.of(context).panel,
                       borderRadius: BorderRadius.circular(16),
@@ -239,9 +282,9 @@ class ReportsPageState extends State<ReportsPage> {
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: () => setSection(c.$1),
+                      onTap: () => setSection(card.$1),
                       child: Padding(
-                        padding: const EdgeInsets.all(22),
+                        padding: const EdgeInsets.all(20),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -252,7 +295,7 @@ class ReportsPageState extends State<ReportsPage> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
-                                c.$4,
+                                card.$4,
                                 color: AppTheme.posGreen,
                                 size: 24,
                               ),
@@ -261,27 +304,31 @@ class ReportsPageState extends State<ReportsPage> {
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    c.$2,
+                                    card.$2,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                   const SizedBox(height: 6),
-                                  Text(
-                                    c.$3,
-                                    style: const TextStyle(
-                                      color: Color(0xFF99A69B),
-                                      height: 1.4,
-                                      fontSize: 13,
+                                  Expanded(
+                                    child: Text(
+                                      card.$3,
+                                      maxLines: 4,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF99A69B),
+                                        height: 1.4,
+                                        fontSize: 13,
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 14),
                                   const Text(
-                                    'Open report  ›',
+                                    'Open report  ?',
                                     style: TextStyle(
                                       color: AppTheme.posGreen,
                                       fontWeight: FontWeight.w700,
@@ -294,9 +341,10 @@ class ReportsPageState extends State<ReportsPage> {
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
+                  );
+                },
+              );
+            },
           ),
         ],
       ),

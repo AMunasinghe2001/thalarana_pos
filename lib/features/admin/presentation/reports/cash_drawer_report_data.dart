@@ -56,6 +56,25 @@ class ShiftReportRow {
   bool get hasBreakdown => breakdown != null;
 }
 
+class CashierSalesReportRow {
+  CashierSalesReportRow.fromJson(Map<String, dynamic> row)
+    : cashierId = row['cashier_id']?.toString(),
+      orderCount = shiftCents(row['order_count']),
+      grossSalesCents = shiftCents(row['gross_sales_cents']),
+      discountCents = shiftCents(row['discount_cents']),
+      netSalesCents = shiftCents(row['net_sales_cents']),
+      cashCents = shiftCents(row['cash_cents']),
+      cardCents = shiftCents(row['card_cents']),
+      transferCents = shiftCents(row['transfer_cents']),
+      lankaQrCents = shiftCents(row['lanka_qr_cents']),
+      otherCents = shiftCents(row['other_cents']);
+
+  final String? cashierId;
+  final int orderCount;
+  final int grossSalesCents, discountCents, netSalesCents;
+  final int cashCents, cardCents, transferCents, lankaQrCents, otherCents;
+}
+
 class ShiftReportSummary {
   ShiftReportSummary(List<ShiftReportRow> rows)
     : totalShifts = rows.length,

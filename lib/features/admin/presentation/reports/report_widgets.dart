@@ -340,6 +340,7 @@ class ReportPresentationSettings {
   final bool chartsEnabled, showLogo;
   final String chartPlacement, headerTitle, headerSubtitle, footerNote;
   static final revision = ValueNotifier<int>(0);
+  static ReportPresentationSettings? _cachedSettings;
 
   factory ReportPresentationSettings.fromJson(Map<String, dynamic> row) =>
       ReportPresentationSettings(
@@ -365,18 +366,71 @@ class ReportPresentationSettings {
   String get displayTitle =>
       headerTitle.trim().isEmpty ? 'THALARANA RESTAURANT' : headerTitle.trim();
 
-  static Future<ReportPresentationSettings> load() async {
+  static void publish(ReportPresentationSettings settings) {
+    _cachedSettings = settings;
+    revision.value++;
+  }
+
+  static Future<ReportPresentationSettings> load({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _cachedSettings != null) return _cachedSettings!;
     try {
       final row = await Supabase.instance.client.rpc('get_admin_profile_safe');
       if (row is! Map<String, dynamic>) {
         return const ReportPresentationSettings();
       }
-      return ReportPresentationSettings.fromJson(row);
+      final settings = ReportPresentationSettings.fromJson(row);
+      _cachedSettings = settings;
+      return settings;
     } catch (_) {
       // Existing installations without report_settings.sql retain defaults.
       return const ReportPresentationSettings();
     }
   }
+}
+
+/// Applies the shared chart preference to report charts rendered outside the
+/// printable report preview (for example, interactive dashboard charts).
+class ReportChartVisibility extends StatefulWidget {
+  const ReportChartVisibility({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ReportChartVisibility> createState() => _ReportChartVisibilityState();
+}
+
+class _ReportChartVisibilityState extends State<ReportChartVisibility> {
+  bool _enabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ReportPresentationSettings.revision.addListener(_reload);
+    _load();
+  }
+
+  Future<void> _load() async {
+    final settings = await ReportPresentationSettings.load();
+    if (mounted) setState(() => _enabled = settings.chartsEnabled);
+  }
+
+  void _reload() => _load();
+
+  @override
+  void dispose() {
+    ReportPresentationSettings.revision.removeListener(_reload);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: const Duration(milliseconds: 220),
+    curve: Curves.easeOutCubic,
+    alignment: Alignment.topCenter,
+    child: _enabled ? widget.child : const SizedBox.shrink(),
+  );
 }
 
 class ReportPaperPreview extends StatefulWidget {

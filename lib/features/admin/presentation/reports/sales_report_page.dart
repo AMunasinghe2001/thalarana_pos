@@ -244,71 +244,81 @@ class SalesReportPageState extends State<SalesReportPage> {
               ],
             ),
             const SizedBox(height: 18),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: PosPalette.of(context).panel,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: PosPalette.of(context).border),
-              ),
-              child: BusinessTrendChart(
-                points: report.trend,
-                hourly: _range.bucket == 'hour',
-                monthly: _range.bucket == 'month',
+            ReportChartVisibility(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: PosPalette.of(context).panel,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: PosPalette.of(context).border),
+                    ),
+                    child: BusinessTrendChart(
+                      points: report.trend,
+                      hourly: _range.bucket == 'hour',
+                      monthly: _range.bucket == 'month',
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final paymentChart = ReportBarChartCard(
+                        title: 'Sales by Payment Method',
+                        subtitle:
+                            'Breakdown of completed orders by payment type',
+                        items: [
+                          for (final row in report.payments)
+                            ReportBarItem(
+                              label:
+                                  '${row.label.toUpperCase()} (${row.count})',
+                              valueLabel: money(row.amountCents),
+                              fraction: maxPayment == 0
+                                  ? 0
+                                  : row.amountCents / maxPayment,
+                            ),
+                        ],
+                      );
+                      final serviceChart = ReportBarChartCard(
+                        title: 'Sales by Service Type',
+                        subtitle: 'Takeaway, Dining, and Party breakdown',
+                        items: [
+                          for (final row in report.orderTypes)
+                            ReportBarItem(
+                              label:
+                                  '${row.label.toUpperCase()} (${row.count})',
+                              valueLabel: money(row.amountCents),
+                              fraction: maxOrderType == 0
+                                  ? 0
+                                  : row.amountCents / maxOrderType,
+                              color: Colors.lightBlueAccent,
+                            ),
+                        ],
+                      );
+                      if (box.maxWidth >= 800) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: paymentChart),
+                            const SizedBox(width: 16),
+                            Expanded(child: serviceChart),
+                          ],
+                        );
+                      }
+                      return Column(
+                        children: [
+                          paymentChart,
+                          const SizedBox(height: 16),
+                          serviceChart,
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                ],
               ),
             ),
-            const SizedBox(height: 18),
-            LayoutBuilder(
-              builder: (context, box) {
-                final paymentChart = ReportBarChartCard(
-                  title: 'Sales by Payment Method',
-                  subtitle: 'Breakdown of completed orders by payment type',
-                  items: [
-                    for (final row in report.payments)
-                      ReportBarItem(
-                        label: '${row.label.toUpperCase()} (${row.count})',
-                        valueLabel: money(row.amountCents),
-                        fraction: maxPayment == 0
-                            ? 0
-                            : row.amountCents / maxPayment,
-                      ),
-                  ],
-                );
-                final serviceChart = ReportBarChartCard(
-                  title: 'Sales by Service Type',
-                  subtitle: 'Takeaway, Dining, and Party breakdown',
-                  items: [
-                    for (final row in report.orderTypes)
-                      ReportBarItem(
-                        label: '${row.label.toUpperCase()} (${row.count})',
-                        valueLabel: money(row.amountCents),
-                        fraction: maxOrderType == 0
-                            ? 0
-                            : row.amountCents / maxOrderType,
-                        color: Colors.lightBlueAccent,
-                      ),
-                  ],
-                );
-                if (box.maxWidth >= 800) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: paymentChart),
-                      const SizedBox(width: 16),
-                      Expanded(child: serviceChart),
-                    ],
-                  );
-                }
-                return Column(
-                  children: [
-                    paymentChart,
-                    const SizedBox(height: 16),
-                    serviceChart,
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 18),
             ReportTableCard(
               title: 'Top Selling Items',
               columns: const ['Item', 'Qty Sold', 'Revenue'],
