@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../pos/presentation/pages/pos_page.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
@@ -19,17 +21,42 @@ class _SignInPageState extends State<SignInPage> {
   final _displayName = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
+  final _otp = TextEditingController();
   bool _creatingAccount = false;
+  bool _otpPending = false;
+  bool _otpIsSignup = false;
+  String _pendingEmail = '';
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
   bool _hidden = true;
   bool _busy = false;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _email.dispose();
     _displayName.dispose();
     _password.dispose();
     _confirmPassword.dispose();
+    _otp.dispose();
     super.dispose();
+  }
+
+  void _startResendCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 30);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
   }
 
   void _message(String message) {
@@ -44,40 +71,93 @@ class _SignInPageState extends State<SignInPage> {
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     try {
+      final client = Supabase.instance.client;
+      final email = _email.text.trim();
       if (_creatingAccount) {
-        final result = await Supabase.instance.client.auth.signUp(
-          email: _email.text.trim(),
+        final result = await client.auth.signUp(
+          email: email,
           password: _password.text,
           data: _displayName.text.trim().isEmpty
               ? null
               : {'display_name': _displayName.text.trim()},
         );
         if (!mounted) return;
-        // Confirmation-disabled projects may immediately create a session.
-        // End it so registration consistently returns to the sign-in form.
         if (result.session != null) {
-          await Supabase.instance.client.auth.signOut();
+          await client.auth.signOut();
           if (!mounted) return;
+          setState(() {
+            _creatingAccount = false;
+            _password.clear();
+            _confirmPassword.clear();
+            _form.currentState?.reset();
+          });
+          _message('Account created. Sign in with your email OTP.');
+          return;
         }
         setState(() {
+          _otpPending = true;
+          _otpIsSignup = true;
+          _pendingEmail = email;
+          _otp.clear();
+        });
+        _startResendCooldown();
+        _message('Enter the 6-digit verification code sent to $email.');
+        return;
+      }
+
+      await client.auth.signInWithOtp(
+        email: email,
+        shouldCreateUser: false,
+      );
+      if (!mounted) return;
+      setState(() {
+        _otpPending = true;
+        _otpIsSignup = false;
+        _pendingEmail = email;
+        _otp.clear();
+      });
+      _startResendCooldown();
+      _message('Enter the 6-digit login code sent to $email.');
+    } on AuthException catch (e) {
+      _message(e.message);
+    } catch (_) {
+      _message('Unable to continue. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verifyOtp() async {
+    if (_busy) return;
+    final code = _otp.text.trim();
+    if (code.length < 6) {
+      _message('Enter the 6-digit code from your email.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    try {
+      final client = Supabase.instance.client;
+      await client.auth.verifyOTP(
+        email: _pendingEmail,
+        token: code,
+        type: _otpIsSignup ? OtpType.signup : OtpType.email,
+      );
+      if (!mounted) return;
+      if (_otpIsSignup) {
+        await client.auth.signOut();
+        if (!mounted) return;
+        setState(() {
+          _otpPending = false;
           _creatingAccount = false;
           _password.clear();
           _confirmPassword.clear();
-          _form.currentState?.reset();
+          _otp.clear();
         });
-        _message(
-          result.session == null
-              ? 'Check your email to confirm your account, then sign in. If already registered, use Sign in.'
-              : 'Account created. You can now sign in.',
-        );
+        _message('Email verified! Now sign in with your email OTP.');
         return;
       }
-      final client = Supabase.instance.client;
-      await client.auth.signInWithPassword(
-        email: _email.text.trim(),
-        password: _password.text,
-      );
-      if (!mounted) return;
+
       final role = await client.rpc('current_staff_role');
       if (!mounted) return;
       if (role != 'admin' && role != 'cashier') {
@@ -93,26 +173,34 @@ class _SignInPageState extends State<SignInPage> {
     } on AuthException catch (e) {
       _message(e.message);
     } catch (_) {
-      _message('Unable to continue. Check your connection and try again.');
+      _message('Invalid or expired code. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _reset() async {
-    if (!_email.text.trim().contains('@')) {
-      _message('Enter your email address first.');
-      return;
-    }
+  Future<void> _resendOtp() async {
+    if (_busy || _resendSeconds > 0) return;
+    setState(() => _busy = true);
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
-        _email.text.trim(),
-      );
-      _message('Check your inbox for the password reset email.');
+      final client = Supabase.instance.client;
+      if (_otpIsSignup) {
+        await client.auth.resend(type: OtpType.signup, email: _pendingEmail);
+      } else {
+        await client.auth.signInWithOtp(
+          email: _pendingEmail,
+          shouldCreateUser: false,
+        );
+      }
+      if (!mounted) return;
+      _startResendCooldown();
+      _message('A new code was sent to $_pendingEmail.');
     } on AuthException catch (e) {
       _message(e.message);
     } catch (_) {
-      _message('Could not send the email. Please try again.');
+      _message('Could not resend code. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -128,7 +216,7 @@ class _SignInPageState extends State<SignInPage> {
               Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: wide ? 44 : 24,
-                  vertical: 22,
+                  vertical: 12,
                 ),
                 child: Row(
                   children: [
@@ -147,7 +235,7 @@ class _SignInPageState extends State<SignInPage> {
                           ),
                         ),
                         Text(
-                          'RICE & KOTHTHU',
+                          'RESTAURANT',
                           style: TextStyle(
                             color: Color(0xFF7D857E),
                             fontSize: 10,
@@ -188,33 +276,32 @@ class _SignInPageState extends State<SignInPage> {
                 ),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: (box.maxHeight - 130).clamp(
-                        0,
-                        double.infinity,
-                      ),
-                    ),
-                    child: Padding(
+                child: LayoutBuilder(
+                  builder: (context, contentBox) {
+                    final compact = contentBox.maxHeight < 760;
+                    return Padding(
                       padding: EdgeInsets.fromLTRB(
                         wide ? 60 : 24,
-                        16,
+                        compact ? 4 : 16,
                         wide ? 60 : 24,
-                        28,
+                        compact ? 4 : 16,
                       ),
                       child: wide
                           ? Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Expanded(child: _welcome()),
-                                const SizedBox(width: 64),
-                                Expanded(child: Center(child: _login())),
+                                Expanded(child: _welcome(compact: compact)),
+                                SizedBox(width: compact ? 32 : 64),
+                                Expanded(
+                                  child: Center(
+                                    child: _login(compact: compact),
+                                  ),
+                                ),
                               ],
                             )
-                          : Center(child: _login()),
-                    ),
-                  ),
+                          : Center(child: _login(compact: compact)),
+                    );
+                  },
                 ),
               ),
               const Padding(
@@ -231,7 +318,7 @@ class _SignInPageState extends State<SignInPage> {
     ),
   );
 
-  Widget _welcome() => ConstrainedBox(
+  Widget _welcome({required bool compact}) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 600),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,25 +340,25 @@ class _SignInPageState extends State<SignInPage> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
-        const Text(
+        SizedBox(height: compact ? 12 : 20),
+        Text(
           'A fresh start.\nA better service.',
           style: TextStyle(
             color: _ink,
-            fontSize: 48,
+            fontSize: compact ? 40 : 48,
             height: 1.12,
             fontWeight: FontWeight.w800,
             letterSpacing: -2,
           ),
         ),
-        const SizedBox(height: 17),
+        SizedBox(height: compact ? 10 : 17),
         const Text(
           'From the first order to the last bill,\nkeep your counter running beautifully.',
           style: TextStyle(color: Color(0xFF7E877F), fontSize: 16, height: 1.7),
         ),
-        const SizedBox(height: 12),
-        const SizedBox(
-          height: 260,
+        SizedBox(height: compact ? 4 : 12),
+        SizedBox(
+          height: compact ? 190 : 260,
           width: double.infinity,
           child: CustomPaint(painter: _MealPainter()),
         ),
@@ -288,268 +375,403 @@ class _SignInPageState extends State<SignInPage> {
     ),
   );
 
-  Widget _login() => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 460),
-    child: Container(
-      padding: const EdgeInsets.all(36),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFECEEE6)),
-        boxShadow: [
-          BoxShadow(
-            color: _ink.withValues(alpha: .045),
-            blurRadius: 40,
-            offset: const Offset(0, 16),
-          ),
-        ],
-      ),
-      child: AutofillGroup(
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  padding: const EdgeInsets.all(13),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF0E6),
-                    borderRadius: BorderRadius.circular(16),
+  Widget _login({required bool compact}) => Transform.translate(
+    offset: Offset(0, compact ? -8 : 0),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: Container(
+        padding: EdgeInsets.all(compact ? 8 : 36),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: const Color(0xFFECEEE6)),
+          boxShadow: [
+            BoxShadow(
+              color: _ink.withValues(alpha: .045),
+              blurRadius: 40,
+              offset: const Offset(0, 16),
+            ),
+          ],
+        ),
+        child: AutofillGroup(
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: EdgeInsets.all(compact ? 8 : 13),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF0E6),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(
+                      Icons.waving_hand_outlined,
+                      color: _orange,
+                      size: compact ? 20 : 26,
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.waving_hand_outlined,
-                    color: _orange,
-                    size: 26,
+                ),
+                SizedBox(height: compact ? 8 : 24),
+                Text(
+                  _creatingAccount ? 'Create your account' : 'Welcome back!',
+                  style: TextStyle(
+                    color: _ink,
+                    fontWeight: FontWeight.w800,
+                    fontSize: compact ? 26 : 30,
+                    letterSpacing: -.8,
                   ),
                 ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                _creatingAccount ? 'Create your account' : 'Welcome back!',
-                style: const TextStyle(
-                  color: _ink,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 30,
-                  letterSpacing: -.8,
-                ),
-              ),
-              const SizedBox(height: 9),
-              Text(
-                _creatingAccount
-                    ? 'Get started with Thalarana POS.'
-                    : 'Sign in to start your shift.',
-                style: const TextStyle(color: Color(0xFF8B928C), fontSize: 14),
-              ),
-              const SizedBox(height: 30),
-              if (_creatingAccount) ...[
-                _label('Staff name (optional)'),
-                TextFormField(
-                  controller: _displayName,
-                  enabled: !_busy,
-                  textInputAction: TextInputAction.next,
-                  decoration: _decoration(
-                    'Name shown on cashier reports',
-                    Icons.person_outline_rounded,
-                  ),
-                  validator: (value) => (value?.trim().length ?? 0) > 80
-                      ? 'Use 80 characters or fewer'
-                      : null,
-                ),
-                const SizedBox(height: 20),
-              ],
-              _label('Email address'),
-              TextFormField(
-                controller: _email,
-                enabled: !_busy,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.username],
-                decoration: _decoration(
-                  'Enter your email',
-                  Icons.mail_outline_rounded,
-                ),
-                validator: (v) =>
-                    RegExp(
-                      r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                    ).hasMatch(v?.trim() ?? '')
-                    ? null
-                    : 'Enter a valid email address',
-              ),
-              const SizedBox(height: 20),
-              _label('Password'),
-              TextFormField(
-                controller: _password,
-                enabled: !_busy,
-                obscureText: _hidden,
-                autofillHints: [
+                SizedBox(height: compact ? 4 : 9),
+                Text(
                   _creatingAccount
-                      ? AutofillHints.newPassword
-                      : AutofillHints.password,
-                ],
-                textInputAction: _creatingAccount
-                    ? TextInputAction.next
-                    : TextInputAction.done,
-                onFieldSubmitted: (_) {
-                  if (!_creatingAccount) _signIn();
-                },
-                decoration:
-                    _decoration(
-                      'Enter your password',
-                      Icons.lock_outline_rounded,
-                    ).copyWith(
-                      suffixIcon: IconButton(
-                        tooltip: _hidden ? 'Show password' : 'Hide password',
-                        onPressed: () => setState(() => _hidden = !_hidden),
-                        icon: Icon(
-                          _hidden
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          size: 20,
-                          color: const Color(0xFF9DA49D),
+                      ? 'Get started with Thalarana POS.'
+                      : 'Sign in to start your shift.',
+                  style: const TextStyle(
+                    color: Color(0xFF8B928C),
+                    fontSize: 14,
+                  ),
+                ),
+                SizedBox(height: compact ? 8 : 30),
+                if (_otpPending) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _cream,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.mark_email_read_outlined,
+                          size: 18,
+                          color: _orange,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _pendingEmail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: compact ? 12 : 18),
+                  _label('6-digit OTP code', compact: compact),
+                  TextFormField(
+                    controller: _otp,
+                    enabled: !_busy,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    textAlign: TextAlign.center,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 8,
+                      color: _ink,
+                    ),
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _verifyOtp(),
+                    decoration: _decoration(
+                      '000000',
+                      Icons.pin_outlined,
+                      compact: compact,
+                    ).copyWith(counterText: ''),
+                  ),
+                  SizedBox(height: compact ? 12 : 16),
+                  SizedBox(
+                    height: compact ? 48 : 54,
+                    child: FilledButton(
+                      onPressed: _busy ? null : _verifyOtp,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _orange,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
                         ),
                       ),
-                    ),
-                validator: (v) {
-                  if (v?.isEmpty ?? true) return 'Enter your password';
-                  if (_creatingAccount && v!.length < 8) {
-                    return 'Use at least 8 characters';
-                  }
-                  return null;
-                },
-              ),
-              if (_creatingAccount) ...[
-                const SizedBox(height: 20),
-                _label('Confirm password'),
-                TextFormField(
-                  controller: _confirmPassword,
-                  enabled: !_busy,
-                  obscureText: _hidden,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _signIn(),
-                  decoration: _decoration(
-                    'Re-enter your password',
-                    Icons.lock_outline_rounded,
-                  ),
-                  validator: (v) =>
-                      v != _password.text ? 'Passwords do not match' : null,
-                ),
-              ],
-              if (!_creatingAccount)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _busy ? null : _reset,
-                    style: TextButton.styleFrom(foregroundColor: _orange),
-                    child: const Text(
-                      'Forgot password?',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 56,
-                child: FilledButton(
-                  onPressed: _busy ? null : _signIn,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _orange,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                  ),
-                  child: _busy
-                      ? const SizedBox.square(
-                          dimension: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              _creatingAccount
-                                  ? 'Create account'
-                                  : 'Sign in to POS',
+                      child: _busy
+                          ? const SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              _otpIsSignup
+                                  ? 'Verify email'
+                                  : 'Verify & sign in',
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            const Icon(Icons.arrow_forward_rounded, size: 19),
-                          ],
-                        ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () {
-                        _form.currentState?.reset();
-                        setState(() {
-                          _creatingAccount = !_creatingAccount;
-                          _password.clear();
-                          _confirmPassword.clear();
-                        });
-                      },
-                style: TextButton.styleFrom(foregroundColor: _ink),
-                child: Text(
-                  _creatingAccount
-                      ? 'Already have an account? Sign in'
-                      : 'New here? Create an account',
-                ),
-              ),
-              const SizedBox(height: 26),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.verified_user_outlined,
-                    color: Color(0xFFA0A79E),
-                    size: 14,
+                    ),
                   ),
-                  SizedBox(width: 6),
-                  Text(
-                    'Secure access for your restaurant team',
-                    style: TextStyle(color: Color(0xFF9AA196), fontSize: 10),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _otpPending = false;
+                                _otp.clear();
+                              }),
+                        style: TextButton.styleFrom(foregroundColor: _ink),
+                        child: const Text('Change email'),
+                      ),
+                      TextButton(
+                        onPressed: (_busy || _resendSeconds > 0)
+                            ? null
+                            : _resendOtp,
+                        style: TextButton.styleFrom(foregroundColor: _orange),
+                        child: Text(
+                          _resendSeconds > 0
+                              ? 'Resend in ${_resendSeconds}s'
+                              : 'Resend code',
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  if (_creatingAccount) ...[
+                    _label('Staff name (optional)', compact: compact),
+                    TextFormField(
+                      controller: _displayName,
+                      enabled: !_busy,
+                      textInputAction: TextInputAction.next,
+                      decoration: _decoration(
+                        'Name shown on cashier reports',
+                        Icons.person_outline_rounded,
+                        compact: compact,
+                      ),
+                      validator: (value) => (value?.trim().length ?? 0) > 80
+                          ? 'Use 80 characters or fewer'
+                          : null,
+                    ),
+                    SizedBox(height: compact ? 6 : 16),
+                  ],
+                  _label('Email address', compact: compact),
+                  TextFormField(
+                    controller: _email,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: _creatingAccount
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    onFieldSubmitted: (_) {
+                      if (!_creatingAccount) _signIn();
+                    },
+                    autofillHints: const [AutofillHints.username],
+                    decoration: _decoration(
+                      'Enter your email',
+                      Icons.mail_outline_rounded,
+                      compact: compact,
+                    ),
+                    validator: (v) =>
+                        RegExp(
+                          r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                        ).hasMatch(v?.trim() ?? '')
+                        ? null
+                        : 'Enter a valid email address',
+                  ),
+                  if (_creatingAccount) ...[
+                    SizedBox(height: compact ? 6 : 16),
+                    _label('Password', compact: compact),
+                    TextFormField(
+                      controller: _password,
+                      enabled: !_busy,
+                      obscureText: _hidden,
+                      autofillHints: const [AutofillHints.newPassword],
+                      textInputAction: TextInputAction.next,
+                      decoration:
+                          _decoration(
+                            'Enter your password',
+                            Icons.lock_outline_rounded,
+                            compact: compact,
+                          ).copyWith(
+                            suffixIcon: Center(
+                              widthFactor: 1,
+                              child: SizedBox.square(
+                                dimension: 40,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  tooltip: _hidden
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  onPressed: () =>
+                                      setState(() => _hidden = !_hidden),
+                                  icon: Icon(
+                                    _hidden
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    size: 20,
+                                    color: const Color(0xFF9DA49D),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      validator: (v) {
+                        if (v?.isEmpty ?? true) return 'Enter your password';
+                        if (v!.length < 8) {
+                          return 'Use at least 8 characters';
+                        }
+                        return null;
+                      },
+                    ),
+                    SizedBox(height: compact ? 6 : 16),
+                    _label('Confirm password', compact: compact),
+                    TextFormField(
+                      controller: _confirmPassword,
+                      enabled: !_busy,
+                      obscureText: _hidden,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _signIn(),
+                      decoration: _decoration(
+                        'Re-enter your password',
+                        Icons.lock_outline_rounded,
+                        compact: compact,
+                      ),
+                      validator: (v) =>
+                          v != _password.text ? 'Passwords do not match' : null,
+                    ),
+                  ],
+                  SizedBox(height: compact ? 14 : 20),
+                  SizedBox(
+                    height: compact ? 48 : 54,
+                    child: FilledButton(
+                      onPressed: _busy ? null : _signIn,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _orange,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      child: _busy
+                          ? const SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  _creatingAccount
+                                      ? 'Create account'
+                                      : 'Send login OTP',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 19,
+                                ),
+                              ],
+                            ),
+                    ),
                   ),
                 ],
-              ),
-            ],
+                SizedBox(height: compact ? 6 : 14),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          _form.currentState?.reset();
+                          setState(() {
+                            _creatingAccount = !_creatingAccount;
+                            _password.clear();
+                            _confirmPassword.clear();
+                          });
+                        },
+                  style: TextButton.styleFrom(foregroundColor: _ink),
+                  child: Text(
+                    _creatingAccount
+                        ? 'Already have an account? Sign in'
+                        : 'New here? Create an account',
+                  ),
+                ),
+                if (!compact) ...[
+                  const SizedBox(height: 26),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.verified_user_outlined,
+                        color: Color(0xFFA0A79E),
+                        size: 14,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'Secure access for your restaurant team',
+                        style: TextStyle(
+                          color: Color(0xFF9AA196),
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
     ),
   );
 
-  Widget _label(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 9),
+  Widget _label(String text, {required bool compact}) => Padding(
+    padding: EdgeInsets.only(bottom: compact ? 2 : 9),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         color: _ink,
-        fontSize: 12,
+        fontSize: compact ? 11 : 12,
         fontWeight: FontWeight.w700,
       ),
     ),
   );
-  InputDecoration _decoration(String hint, IconData icon) => InputDecoration(
+  InputDecoration _decoration(
+    String hint,
+    IconData icon, {
+    required bool compact,
+  }) => InputDecoration(
     hintText: hint,
     hintStyle: const TextStyle(color: Color(0xFFADB3AA), fontSize: 13),
+    errorMaxLines: compact ? 1 : null,
+    errorStyle: compact ? const TextStyle(fontSize: 11, height: 1) : null,
     prefixIcon: Icon(icon, size: 20, color: const Color(0xFF9BA597)),
     filled: true,
     fillColor: const Color(0xFFFAFBF7),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 19),
+    contentPadding: EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: compact ? 12 : 19,
+    ),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
       borderSide: const BorderSide(color: Color(0xFFE5E9DF)),
