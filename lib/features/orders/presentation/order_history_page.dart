@@ -283,19 +283,72 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                         runSpacing: 8,
                         children: [
                           for (final status in ['All orders', 'Paid', 'Unpaid'])
-                            FilterChip(
-                              label: Text(status),
-                              selected: switch (status) {
-                                'Paid' => _paidOnly,
-                                'Unpaid' => _unpaidOnly,
-                                _ => !_paidOnly && !_unpaidOnly,
-                              },
-                              onSelected: (_) {
-                                setState(() {
-                                  _paidOnly = status == 'Paid';
-                                  _unpaidOnly = status == 'Unpaid';
-                                });
-                                _apply();
+                            Builder(
+                              builder: (context) {
+                                final palette = PosPalette.of(context);
+                                final selected = switch (status) {
+                                  'Paid' => _paidOnly,
+                                  'Unpaid' => _unpaidOnly,
+                                  _ => !_paidOnly && !_unpaidOnly,
+                                };
+                                return AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? palette.accent.withValues(
+                                            alpha: palette.dark ? .24 : .14,
+                                          )
+                                        : palette.panel,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: selected
+                                          ? palette.accent.withValues(
+                                              alpha: .58,
+                                            )
+                                          : palette.border,
+                                    ),
+                                  ),
+                                  child: ChoiceChip(
+                                    label: Text(status),
+                                    selected: selected,
+                                    showCheckmark: true,
+                                    checkmarkColor: palette.accent,
+                                    backgroundColor: Colors.transparent,
+                                    selectedColor: Colors.transparent,
+                                    side: BorderSide.none,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    labelStyle: TextStyle(
+                                      color: selected
+                                          ? palette.accent
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      fontSize: 13,
+                                    ),
+                                    labelPadding: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    onSelected: (_) {
+                                      setState(() {
+                                        _paidOnly = status == 'Paid';
+                                        _unpaidOnly = status == 'Unpaid';
+                                      });
+                                      _apply();
+                                    },
+                                  ),
+                                );
                               },
                             ),
                         ],

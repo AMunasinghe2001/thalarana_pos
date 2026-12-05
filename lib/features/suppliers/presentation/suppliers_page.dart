@@ -1811,6 +1811,11 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
               OutlinedButton.icon(
                 onPressed: _chooseDate,
                 icon: const Icon(Icons.calendar_today_outlined),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.centerLeft,
+                ),
                 label: Text(
                   'Purchase date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
                 ),
@@ -1830,7 +1835,7 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    border: Border.all(color: const Color(0xFF445248)),
+                    border: Border.all(color: PosPalette.of(context).border),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Column(
@@ -2052,6 +2057,12 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                               onTap: () => _chooseExpiry(_lines[i]),
                               decoration: const InputDecoration(
                                 labelText: 'Expiry date (optional)',
+                                contentPadding: EdgeInsets.fromLTRB(
+                                  12,
+                                  12,
+                                  10,
+                                  12,
+                                ),
                                 prefixIcon: Icon(
                                   Icons.event_outlined,
                                   size: 18,

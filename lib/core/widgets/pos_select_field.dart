@@ -135,7 +135,8 @@ class _PosSelectFieldState<T> extends State<PosSelectField<T>> {
                 errorText: field.errorText,
                 enabled: enabled,
                 floatingLabelBehavior: FloatingLabelBehavior.always,
-                contentPadding: const EdgeInsets.fromLTRB(12, 15, 10, 15),
+                // Keep selectors level with the compact, dense form inputs.
+                contentPadding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),

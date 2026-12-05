@@ -236,10 +236,18 @@ class AdminDateFilterBar extends StatelessWidget {
           key: const ValueKey('admin_date_picker'),
           height: 44,
           child: ChoiceChip(
-            label: const Text('Choose date', style: TextStyle(fontSize: 13)),
+            label: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.calendar_today_outlined, size: 16),
+                SizedBox(width: 6),
+                Text('Choose date', style: TextStyle(fontSize: 13)),
+              ],
+            ),
             selected: false,
             showCheckmark: false,
             backgroundColor: palette.panel,
+            labelStyle: TextStyle(color: palette.muted),
             side: BorderSide(color: palette.border),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
