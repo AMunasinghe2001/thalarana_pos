@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import '../../../core/widgets/restaurant_logo.dart';
+import '../../../core/widgets/software_attribution.dart';
 import '../../../core/widgets/pos_dialog.dart';
 import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/data/business_report.dart';
@@ -936,6 +937,14 @@ class _AdminHomePageState extends State<AdminHomePage> {
                                 ),
                               ),
                               const Divider(height: 32),
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 10),
+                                child: SoftwareAttribution(
+                                  centered: true,
+                                  fontSize: 9,
+                                  maxLines: 2,
+                                ),
+                              ),
                               TextButton.icon(
                                 onPressed: () => Navigator.pop(context),
                                 icon: const Icon(Icons.point_of_sale),

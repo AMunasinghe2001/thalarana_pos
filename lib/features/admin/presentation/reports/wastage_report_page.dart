@@ -25,9 +25,9 @@ class WastageReportPage extends StatefulWidget {
 class WastageReportPageState extends State<WastageReportPage> {
   late final InventoryRepository _repo =
       widget.repository ?? InventoryRepository(Supabase.instance.client);
-  ReportPeriod _period = ReportPeriod.month;
+  ReportPeriod _period = ReportPeriod.day;
   late ReportRange _range = ReportRange.forPeriod(
-    ReportPeriod.month,
+    ReportPeriod.day,
     BusinessDate.today(),
   );
   List<WastageLine> _lines = const [];

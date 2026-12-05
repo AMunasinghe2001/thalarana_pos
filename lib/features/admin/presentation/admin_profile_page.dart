@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_dialog.dart';
+import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/data/business_report.dart';
 import '../data/admin_profile_model.dart';
@@ -424,12 +425,12 @@ class AdminProfilePageState extends State<AdminProfilePage> {
               const SizedBox(height: 20),
             ],
             const Text(
-              'Admin Profile & Daily Report Settings',
+              'Business settings',
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
             const Text(
-              'Configure restaurant details and automated daily email reports for owners.',
+              'Manage business, POS, alerts, reports and workspace preferences.',
               style: TextStyle(color: Color(0xFF99A69B), fontSize: 13),
             ),
             const SizedBox(height: 24),
@@ -579,57 +580,55 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _defaultOrderType,
-                          decoration: const InputDecoration(
-                            labelText: 'Default Order Type',
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'takeaway',
-                              child: Text('Takeaway'),
+                        child: PosSelectField<String>(
+                          label: 'Default Order Type',
+                          value: _defaultOrderType,
+                          options: const [
+                            PosSelectOption(
+                              'takeaway',
+                              'Takeaway',
+                              Icons.takeout_dining_outlined,
                             ),
-                            DropdownMenuItem(
-                              value: 'dining',
-                              child: Text('Dining'),
+                            PosSelectOption(
+                              'dining',
+                              'Dining',
+                              Icons.restaurant_outlined,
                             ),
-                            DropdownMenuItem(
-                              value: 'party',
-                              child: Text('Party'),
+                            PosSelectOption(
+                              'party',
+                              'Party',
+                              Icons.celebration_outlined,
                             ),
                           ],
                           onChanged: (v) {
-                            if (v != null) {
-                              setState(() => _defaultOrderType = v);
-                            }
+                            setState(() => _defaultOrderType = v);
                           },
                         ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _defaultPaymentMethod,
-                          decoration: const InputDecoration(
-                            labelText: 'Default Payment Method',
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'cash',
-                              child: Text('Cash'),
+                        child: PosSelectField<String>(
+                          label: 'Default Payment Method',
+                          value: _defaultPaymentMethod,
+                          options: const [
+                            PosSelectOption(
+                              'cash',
+                              'Cash',
+                              Icons.payments_outlined,
                             ),
-                            DropdownMenuItem(
-                              value: 'card',
-                              child: Text('Card'),
+                            PosSelectOption(
+                              'card',
+                              'Card',
+                              Icons.credit_card_outlined,
                             ),
-                            DropdownMenuItem(
-                              value: 'transfer',
-                              child: Text('Bank transfer'),
+                            PosSelectOption(
+                              'transfer',
+                              'Bank transfer',
+                              Icons.account_balance_outlined,
                             ),
                           ],
                           onChanged: (v) {
-                            if (v != null) {
-                              setState(() => _defaultPaymentMethod = v);
-                            }
+                            setState(() => _defaultPaymentMethod = v);
                           },
                         ),
                       ),
@@ -681,6 +680,38 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                         setState(() => _customerHistoryEnabled = value),
                   ),
                 ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            _sectionCard(
+              title: 'Workspace Appearance',
+              icon: Icons.palette_outlined,
+              child: ValueListenableBuilder<ThemeMode>(
+                valueListenable: AppThemeMode.selected,
+                builder: (context, mode, _) => PosSelectField<ThemeMode>(
+                  label: 'App colour mode',
+                  value: mode,
+                  options: const [
+                    PosSelectOption(
+                      ThemeMode.system,
+                      'Use device setting',
+                      Icons.brightness_auto_outlined,
+                    ),
+                    PosSelectOption(
+                      ThemeMode.light,
+                      'Light',
+                      Icons.light_mode_outlined,
+                    ),
+                    PosSelectOption(
+                      ThemeMode.dark,
+                      'Dark',
+                      Icons.dark_mode_outlined,
+                    ),
+                  ],
+                  onChanged: AppThemeMode.set,
+                ),
               ),
             ),
 

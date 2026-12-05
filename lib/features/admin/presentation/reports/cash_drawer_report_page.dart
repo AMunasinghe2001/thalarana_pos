@@ -14,9 +14,9 @@ class CashDrawerReportPage extends StatefulWidget {
 }
 
 class CashDrawerReportPageState extends State<CashDrawerReportPage> {
-  ReportPeriod _period = ReportPeriod.month;
+  ReportPeriod _period = ReportPeriod.day;
   late ReportRange _range = ReportRange.forPeriod(
-    ReportPeriod.month,
+    ReportPeriod.day,
     BusinessDate.today(),
   );
   bool _loading = true;

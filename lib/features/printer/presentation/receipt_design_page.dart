@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/restaurant_logo.dart';
+import '../../../core/widgets/software_attribution.dart';
 import '../../orders/data/order_history_repository.dart';
 import '../data/printer_service.dart';
 import '../data/receipt_settings.dart';
@@ -571,6 +572,8 @@ class ReceiptDesignPageState extends State<ReceiptDesignPage> {
             const _PreviewRow('Change', '600.00'),
             const SizedBox(height: 22),
             Text(settings.footer, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            const SoftwareAttribution(centered: true, fontSize: 10),
           ],
         ),
       ),

@@ -878,7 +878,9 @@ class _PosPageState extends State<PosPage> {
         final receipt = await OrderHistoryRepository(
           Supabase.instance.client,
         ).receipt(number: number);
-        await _printer.printOrderReceipt(receipt, printKot: _autoPrintKot);
+        // The food was already sent to the kitchen when the unpaid order was
+        // placed. Settling it later only needs a customer receipt.
+        await _printer.printOrderReceipt(receipt, printKot: false);
         _message('Bill #$number paid; receipt sent to printer.');
       } catch (error) {
         _message(
@@ -1398,7 +1400,7 @@ class _PosPageState extends State<PosPage> {
       }
     }
     setState(() => _editingIssued = true);
-    _message('Edit bill #$_issuedNumber, then tap Save corrected bill.');
+    _message('Edit bill #$_issuedNumber, then save it or save and print it.');
   }
 
   @override

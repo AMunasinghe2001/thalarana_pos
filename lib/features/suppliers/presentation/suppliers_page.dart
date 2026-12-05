@@ -59,9 +59,9 @@ class SuppliersPageState extends State<SuppliersPage> {
   String? _error, _purchaseError;
   int _request = 0;
   _SupplierHistoryView _historyView = _SupplierHistoryView.purchases;
-  ReportPeriod _purchasePeriod = ReportPeriod.month;
+  ReportPeriod _purchasePeriod = ReportPeriod.day;
   ReportRange _purchaseRange = ReportRange.forPeriod(
-    ReportPeriod.month,
+    ReportPeriod.day,
     BusinessDate.today(),
   );
 

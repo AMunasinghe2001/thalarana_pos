@@ -5,6 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/pos_select_field.dart';
 import '../../../../core/widgets/height_safe_panel.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
+import '../../../../core/widgets/software_attribution.dart';
 import '../../../../core/presentation/category_icons.dart';
 import '../../../../core/presentation/category_symbol.dart';
 
@@ -165,15 +166,22 @@ class PosWorkspace extends StatelessWidget {
                     RestaurantLogo(size: 40),
                     SizedBox(width: 12),
                     Flexible(
-                      child: Text(
-                        'THALARANA POS',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'THALARANA POS',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                          SoftwareAttribution(fontSize: 9),
+                        ],
                       ),
                     ),
                   ],
@@ -1370,7 +1378,8 @@ class PosWorkspace extends StatelessWidget {
                       ],
                     ),
                   ] else if (editingIssued)
-                    _billAction(
+                    onCheckoutAndPrint == null
+                        ? _billAction(
                       context,
                       label: busy
                           ? 'Saving corrected bill…'
@@ -1379,8 +1388,40 @@ class PosWorkspace extends StatelessWidget {
                       onPressed: busy || checkoutLocked || cart.lines.isEmpty
                           ? null
                           : onCheckout,
-                      filled: true,
-                    )
+                            filled: true,
+                          )
+                        : Row(
+                            children: [
+                              Expanded(
+                                child: _billAction(
+                                  context,
+                                  label: busy ? 'Saving…' : 'Save correction',
+                                  icon: Icons.save_outlined,
+                                  onPressed:
+                                      busy ||
+                                          checkoutLocked ||
+                                          cart.lines.isEmpty
+                                      ? null
+                                      : onCheckout,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _billAction(
+                                  context,
+                                  label: busy ? 'Saving…' : 'Save & print',
+                                  icon: Icons.print_outlined,
+                                  onPressed:
+                                      busy ||
+                                          checkoutLocked ||
+                                          cart.lines.isEmpty
+                                      ? null
+                                      : onCheckoutAndPrint,
+                                  filled: true,
+                                ),
+                              ),
+                            ],
+                          )
                   else if (cart.orderType != OrderType.takeaway) ...[
                     Row(
                       children: [

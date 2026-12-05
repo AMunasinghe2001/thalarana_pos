@@ -24,8 +24,11 @@ class SupplierReportPageState extends State<SupplierReportPage> {
   int _creditDays = kSupplierPaymentCreditDays;
   SupplierReportSnapshot _snapshot = const SupplierReportSnapshot([], []);
   _ReportMode _mode = _ReportMode.purchases;
-  SupplierDatePreset _preset = SupplierDatePreset.all;
-  DateTimeRange? _range;
+  SupplierDatePreset _preset = SupplierDatePreset.today;
+  DateTimeRange? _range = DateTimeRange(
+    start: BusinessDate.today(),
+    end: BusinessDate.today(),
+  );
   SupplierDateField _dateField = SupplierDateField.purchased;
   String? _supplierId;
   bool _newestFirst = true;

@@ -20,9 +20,9 @@ class SalesReportPageState extends State<SalesReportPage> {
   late final AccountsRepository _repo =
       widget.repository ?? AccountsRepository(Supabase.instance.client);
 
-  ReportPeriod _period = ReportPeriod.month;
+  ReportPeriod _period = ReportPeriod.day;
   late ReportRange _range = ReportRange.forPeriod(
-    ReportPeriod.month,
+    ReportPeriod.day,
     BusinessDate.today(),
   );
   bool _loading = true;

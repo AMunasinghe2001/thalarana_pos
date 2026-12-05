@@ -37,6 +37,7 @@ class ReportsPageState extends State<ReportsPage> {
   final _cashDrawerKey = GlobalKey<CashDrawerReportPageState>();
   final _wastageKey = GlobalKey<WastageReportPageState>();
   String? _internalSection;
+  final Set<String> _openedSections = <String>{};
 
   // Older navigation may still request the former settings sub-page.
   // Settings now live at the top of the Reports landing page.
@@ -47,10 +48,27 @@ class ReportsPageState extends State<ReportsPage> {
 
   void setSection(String? sec) {
     final target = sec == 'settings' ? null : sec;
+    if (target != null) _openedSections.add(target);
     if (widget.onSelectSection != null) {
       widget.onSelectSection!(target);
     } else {
       setState(() => _internalSection = target);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.selectedSection;
+    if (initial != null && initial != 'settings') _openedSections.add(initial);
+  }
+
+  @override
+  void didUpdateWidget(covariant ReportsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final selected = widget.selectedSection;
+    if (selected != null && selected != 'settings') {
+      _openedSections.add(selected);
     }
   }
 
@@ -73,46 +91,64 @@ class ReportsPageState extends State<ReportsPage> {
     }
   }
 
-  Widget? _buildSubPage() => switch (section) {
-    'sales' => SalesReportPage(key: _salesKey),
-    'finance' => FinanceReportPage(key: _financeKey),
-    'inventory' => InventoryReportPage(
-      key: _inventoryKey,
-      initialLowStockOnly: widget.inventoryLowStockOnly,
-    ),
-    'suppliers' => SupplierReportPage(key: _supplierKey),
-    'cash_drawer' => CashDrawerReportPage(key: _cashDrawerKey),
-    'wastage' => WastageReportPage(key: _wastageKey),
-    'grn' => GrnStockReportPage(key: _grnKey, subPage: true),
-    _ => null,
+  Widget _reportShell(Widget page) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextButton.icon(
+        onPressed: () => setSection(null),
+        icon: const Icon(Icons.arrow_back),
+        label: const Text('Reports'),
+        style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+      ),
+      const SizedBox(height: 8),
+      Expanded(child: page),
+    ],
+  );
+
+  int get _pageIndex => switch (section) {
+    'sales' => 1,
+    'finance' => 2,
+    'inventory' => 3,
+    'suppliers' => 4,
+    'cash_drawer' => 5,
+    'wastage' => 6,
+    'grn' => 7,
+    _ => 0,
   };
+
+  Widget _keptPage(String id, Widget page) =>
+      _openedSections.contains(id) ? _reportShell(page) : const SizedBox.shrink();
 
   @override
   Widget build(BuildContext context) {
-    final subPage = _buildSubPage();
     return Theme(
       data: Theme.of(context),
       child: Padding(
         padding: EdgeInsets.all(
           MediaQuery.sizeOf(context).width < 900 ? 16 : 24,
         ),
-        child: subPage != null
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => setSection(null),
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('Reports'),
-                    style: TextButton.styleFrom(
-                      alignment: Alignment.centerLeft,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(child: subPage),
-                ],
-              )
-            : _landing(context),
+        child: IndexedStack(
+          index: _pageIndex,
+          children: [
+            _landing(context),
+            _keptPage('sales', SalesReportPage(key: _salesKey)),
+            _keptPage('finance', FinanceReportPage(key: _financeKey)),
+            _keptPage(
+              'inventory',
+              InventoryReportPage(
+                key: _inventoryKey,
+                initialLowStockOnly: widget.inventoryLowStockOnly,
+              ),
+            ),
+            _keptPage('suppliers', SupplierReportPage(key: _supplierKey)),
+            _keptPage(
+              'cash_drawer',
+              CashDrawerReportPage(key: _cashDrawerKey),
+            ),
+            _keptPage('wastage', WastageReportPage(key: _wastageKey)),
+            _keptPage('grn', GrnStockReportPage(key: _grnKey, subPage: true)),
+          ],
+        ),
       ),
     );
   }

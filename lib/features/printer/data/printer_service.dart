@@ -5,6 +5,7 @@ import 'package:esc_pos_utils/esc_pos_utils.dart';
 import 'package:image/image.dart' as img;
 import 'package:serial_port_win32/serial_port_win32.dart' as windows_serial;
 import '../../../core/presentation/business_time.dart';
+import '../../../core/widgets/software_attribution.dart';
 import '../../orders/data/order_history_repository.dart';
 import 'receipt_settings.dart';
 
@@ -270,8 +271,6 @@ class PrinterService {
         cashReceived: cashReceived,
         receiptSettings: settings,
       );
-      await _writeWithPaperRecovery(bytes);
-
       if (printKotAlso && settings.printKot) {
         final kotBytes = await buildKotBytes(
           orderNumber: orderNumber,
@@ -281,7 +280,14 @@ class PrinterService {
           orderType: orderType,
           receiptSettings: settings,
         );
-        await _writeWithPaperRecovery(kotBytes);
+        // Send receipt + KOT as one ordered printer job. Bluetooth printers
+        // then start the KOT immediately after the receipt cut instead of
+        // waiting for a second transport write and status observation.
+        await _writeWithPaperRecovery(
+          Uint8List.fromList([...bytes, ...kotBytes]),
+        );
+      } else {
+        await _writeWithPaperRecovery(bytes);
       }
     } finally {
       _writing = false;
@@ -539,6 +545,7 @@ class PrinterService {
     if (settings.showLogo) {
       final image = await _receiptLogo();
       bytes.addAll(generator.imageRaster(image));
+      // Keep the business name visually separate from the logo.
       bytes.addAll(generator.feed(1));
     }
     bytes.addAll(
@@ -673,6 +680,13 @@ class PrinterService {
     bytes.addAll(
       generator.text(
         _safe(settings.footer),
+        styles: const PosStyles(align: PosAlign.center),
+      ),
+    );
+    bytes.addAll(generator.feed(1));
+    bytes.addAll(
+      generator.text(
+        softwareAttributionText,
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
