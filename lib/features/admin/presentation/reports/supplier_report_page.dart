@@ -22,6 +22,7 @@ class SupplierReportPage extends StatefulWidget {
 class SupplierReportPageState extends State<SupplierReportPage> {
   static const _allSuppliersValue = '__all_suppliers__';
   bool _loading = true;
+  bool _hasLoaded = false;
   String? _error;
   int _creditDays = kSupplierPaymentCreditDays;
   SupplierReportSnapshot _snapshot = const SupplierReportSnapshot([], []);
@@ -55,7 +56,7 @@ class SupplierReportPageState extends State<SupplierReportPage> {
 
   Future<void> refresh() async {
     setState(() {
-      _loading = true;
+      _loading = !_hasLoaded;
       _error = null;
     });
     try {
@@ -69,6 +70,7 @@ class SupplierReportPageState extends State<SupplierReportPage> {
       setState(() {
         _creditDays = profile.supplierCreditDays;
         _snapshot = snapshot;
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (error) {
@@ -443,14 +445,14 @@ class SupplierReportPageState extends State<SupplierReportPage> {
             ],
           ),
           const SizedBox(height: 16),
-          if (_loading)
+          if (_loading && !_hasLoaded)
             const Center(
               child: Padding(
                 padding: EdgeInsets.all(40),
                 child: CircularProgressIndicator(),
               ),
             )
-          else if (_error != null)
+          else if (_error != null && !_hasLoaded)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
           else
             ReportPaperPreview(

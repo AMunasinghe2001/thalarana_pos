@@ -26,6 +26,7 @@ class SalesReportPageState extends State<SalesReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
+  bool _hasLoaded = false;
   final bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
@@ -119,7 +120,7 @@ class SalesReportPageState extends State<SalesReportPage> {
 
   Future<void> refresh() async {
     setState(() {
-      _loading = true;
+      _loading = !_hasLoaded;
       _error = null;
     });
     try {
@@ -141,6 +142,7 @@ class SalesReportPageState extends State<SalesReportPage> {
         _itemProfitability = results[1] as List<ProductProfitabilityRow>;
         _realizedProfit = realizedProfit;
         _profitError = profitError;
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (e) {
@@ -232,14 +234,14 @@ class SalesReportPageState extends State<SalesReportPage> {
             },
           ),
           const SizedBox(height: 18),
-          if (_loading)
+          if (_loading && !_hasLoaded)
             const Center(
               child: Padding(
                 padding: EdgeInsets.all(40),
                 child: CircularProgressIndicator(),
               ),
             )
-          else if (_error != null)
+          else if (_error != null && !_hasLoaded)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
           else if (report != null && _pdfPreview)
             ReportPaperPreview(

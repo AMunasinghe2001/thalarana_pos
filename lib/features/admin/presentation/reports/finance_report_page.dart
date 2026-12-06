@@ -319,6 +319,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
     BusinessDate.today(),
   );
   bool _loading = true;
+  bool _hasLoaded = false;
   final bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
@@ -386,7 +387,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
     final request = ++_request;
     final range = _range;
     setState(() {
-      _loading = true;
+      _loading = !_hasLoaded;
       _error = null;
     });
     try {
@@ -408,6 +409,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
         _ledgerEntries = results[1] as List<FinanceEntry>;
         _realizedProfit = realizedProfit;
         _profitError = profitError;
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (e) {
@@ -504,14 +506,14 @@ class FinanceReportPageState extends State<FinanceReportPage> {
             },
           ),
           const SizedBox(height: 18),
-          if (_loading)
+          if (_loading && !_hasLoaded)
             const Center(
               child: Padding(
                 padding: EdgeInsets.all(40),
                 child: CircularProgressIndicator(),
               ),
             )
-          else if (_error != null)
+          else if (_error != null && !_hasLoaded)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
           else if (report != null && _pdfPreview)
             ReportPaperPreview(

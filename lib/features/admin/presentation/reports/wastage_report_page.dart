@@ -32,6 +32,7 @@ class WastageReportPageState extends State<WastageReportPage> {
   );
   List<WastageLine> _lines = const [];
   bool _loading = true;
+  bool _hasLoaded = false;
   String? _error;
   int _request = 0;
 
@@ -45,7 +46,7 @@ class WastageReportPageState extends State<WastageReportPage> {
     final request = ++_request;
     final range = _range;
     setState(() {
-      _loading = true;
+      _loading = !_hasLoaded;
       _error = null;
     });
     try {
@@ -53,6 +54,7 @@ class WastageReportPageState extends State<WastageReportPage> {
       if (!mounted || request != _request) return;
       setState(() {
         _lines = rows;
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (error) {
@@ -203,9 +205,9 @@ class WastageReportPageState extends State<WastageReportPage> {
             },
           ),
           const SizedBox(height: 18),
-          if (_loading)
+          if (_loading && !_hasLoaded)
             const Center(child: CircularProgressIndicator())
-          else if (_error != null)
+          else if (_error != null && !_hasLoaded)
             Text(_error!, style: const TextStyle(color: Colors.orangeAccent))
           else
             ReportPaperPreview(

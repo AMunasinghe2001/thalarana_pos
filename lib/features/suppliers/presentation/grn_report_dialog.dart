@@ -410,10 +410,11 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                 child: FutureBuilder<List<Map<String, dynamic>>>(
                   future: _history,
                   builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
+                    if (snapshot.connectionState != ConnectionState.done &&
+                        !snapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    if (snapshot.hasError) {
+                    if (snapshot.hasError && !snapshot.hasData) {
                       return Center(
                         child: Text('Could not load GRNs: ${snapshot.error}'),
                       );

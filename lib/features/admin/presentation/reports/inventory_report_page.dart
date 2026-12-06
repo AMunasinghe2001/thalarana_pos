@@ -166,6 +166,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
   }
 
   bool _loading = true;
+  bool _hasLoaded = false;
   String? _error;
   int _lowStockThreshold = 5;
   List<StockValuationLine> _rows = const [];
@@ -181,7 +182,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
 
   Future<void> refresh() async {
     setState(() {
-      _loading = true;
+      _loading = !_hasLoaded;
       _error = null;
     });
     try {
@@ -204,6 +205,7 @@ class InventoryReportPageState extends State<InventoryReportPage> {
         _nonTracked = nonTracked;
         _nonTrackedError = nonTrackedError;
         _snapshotDate = BusinessDate.today();
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (e) {
@@ -360,14 +362,14 @@ class InventoryReportPageState extends State<InventoryReportPage> {
             ],
           ),
           const SizedBox(height: 12),
-          if (_loading)
+          if (_loading && !_hasLoaded)
             const Center(
               child: Padding(
                 padding: EdgeInsets.all(40),
                 child: CircularProgressIndicator(),
               ),
             )
-          else if (_error != null)
+          else if (_error != null && !_hasLoaded)
             Text(_error!, style: const TextStyle(color: Colors.redAccent))
           else
             ReportPaperPreview(

@@ -28,6 +28,7 @@ class ProductProfitabilityReportPageState
   String _group = 'item';
   List<ProductProfitabilityRow> _rows = const [];
   bool _loading = true;
+  bool _hasLoaded = false;
   String? _error;
   int _request = 0;
 
@@ -40,7 +41,7 @@ class ProductProfitabilityReportPageState
   Future<void> refresh() async {
     final request = ++_request;
     setState(() {
-      _loading = true;
+      _loading = !_hasLoaded;
       _error = null;
     });
     try {
@@ -51,6 +52,7 @@ class ProductProfitabilityReportPageState
       if (!mounted || request != _request) return;
       setState(() {
         _rows = rows;
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (error) {
@@ -194,14 +196,14 @@ class ProductProfitabilityReportPageState
           ),
         ),
         const SizedBox(height: 18),
-        if (_loading)
+        if (_loading && !_hasLoaded)
           const Center(
             child: Padding(
               padding: EdgeInsets.all(40),
               child: CircularProgressIndicator(),
             ),
           )
-        else if (_error != null)
+        else if (_error != null && !_hasLoaded)
           Text(_error!, style: const TextStyle(color: Colors.redAccent))
         else
           ReportPaperPreview(
