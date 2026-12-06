@@ -360,9 +360,9 @@ class _PosPageState extends State<PosPage> {
       final cart = _cartCubit.state;
       final editing = _editingUnpaidBill;
       final billId = editing?['id'] as String? ?? const Uuid().v4();
-      final discountEventId = cart.discountCents > 0
+      final String? discountEventId = cart.discountCents > 0
           ? (_discountEventId.isEmpty ? const Uuid().v4() : _discountEventId)
-          : '';
+          : null;
       if (cart.discountCents > 0 && _discountReason.trim().isEmpty) {
         _message(
           'Apply the discount again and enter its reason before saving.',
@@ -1728,8 +1728,10 @@ class _PosPageState extends State<PosPage> {
       onCorrectIssued: _correctIssued,
       onPrinter: _choosePrinter,
       onRefresh: _load,
-      onAdmin: () =>
-          _openAdmin((_) => const AdminHomePage(), refreshMenu: true),
+      onAdmin: () => _openAdmin(
+        (_) => AdminHomePage(onSignOut: _signOut),
+        refreshMenu: true,
+      ),
       onCashDrawer: _openCashDrawer,
       onSignOut: _signOut,
       lowStockCount: _items

@@ -6,7 +6,6 @@ import '../../../core/widgets/pos_dialog.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../accounts/data/business_report.dart';
 import '../../printer/data/printer_service.dart';
-import '../../printer/presentation/printer_setup_dialog.dart';
 import '../../pos/data/repositories/menu_repository.dart';
 import '../../pos/data/repositories/order_repository.dart';
 import '../data/order_history_repository.dart';
@@ -129,11 +128,47 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
       _printMessage = null;
     });
     try {
-      await _printer.printOrderReceipt(_receipt!);
+      final receipt = _receipt!;
+      if (receipt.order.isCustomerInvoice) {
+        final order = receipt.order;
+        final lines = receipt.lines
+            .map(
+              (line) => ReceiptLine(
+                line.name,
+                line.quantity,
+                line.unitCents / 100,
+                storedSubtotal: line.subtotalCents / 100,
+                modifiers: line.modifiers,
+              ),
+            )
+            .toList();
+        await _printer.printInvoice(
+          orderNumber: order.number,
+          dateTime: order.createdAt,
+          lines: lines,
+          total: order.totalCents / 100,
+          subtotal: receipt.subtotalCents / 100,
+          discount: order.discountCents / 100,
+          orderType: order.type,
+          paymentMethod: order.isUnpaid ? 'pending' : order.payment,
+          invoiceNumber: order.invoiceNumber,
+          customerName: order.customerName,
+          customerContact: order.customerContact,
+          dueDate: order.dueDate,
+          invoiceNote: order.invoiceNote,
+          paymentStatus: order.isUnpaid ? 'UNPAID' : 'PAID',
+          cashReceived: order.cashReceivedCents == null
+              ? null
+              : order.cashReceivedCents! / 100,
+        );
+      } else {
+        await _printer.printOrderReceipt(receipt);
+      }
       if (mounted) {
         setState(
-          () => _printMessage =
-              'Receipt and kitchen token sent to printer. No sale or stock was changed.',
+          () => _printMessage = receipt.order.isCustomerInvoice
+              ? 'Invoice sent to printer. No sale or stock was changed.'
+              : 'Receipt and kitchen token sent to printer. No sale or stock was changed.',
         );
       }
     } catch (_) {
@@ -141,6 +176,59 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
         setState(
           () => _printMessage =
               'Could not confirm printing. Check the connection/paper before retrying to avoid an extra copy.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  Future<void> _printBill() async {
+    final receipt = _receipt;
+    if (_printing || receipt == null || !receipt.canReprint) return;
+    setState(() {
+      _printing = true;
+      _printMessage = null;
+    });
+    try {
+      final order = receipt.order;
+      final lines = receipt.lines
+          .map(
+            (line) => ReceiptLine(
+              line.name,
+              line.quantity,
+              line.unitCents / 100,
+              storedSubtotal: line.subtotalCents / 100,
+              modifiers: line.modifiers,
+              modifiersPerItem: line.modifiersArePerItem,
+            ),
+          )
+          .toList();
+      await _printer.printReceipt(
+        orderNumber: order.number,
+        orderLabel: 'BILL #${order.number}',
+        dateTime: order.createdAt,
+        lines: lines,
+        total: order.totalCents / 100,
+        subtotal: receipt.subtotalCents / 100,
+        discount: order.discountCents / 100,
+        orderType: order.type,
+        paymentMethod: order.payment,
+        cashReceived: order.cashReceivedCents == null
+            ? null
+            : order.cashReceivedCents! / 100,
+      );
+      if (mounted) {
+        setState(
+          () => _printMessage =
+              'Bill sent to printer. No sale or stock was changed.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _printMessage =
+              'Could not print the bill. Check the printer connection and paper.',
         );
       }
     } finally {
@@ -302,19 +390,23 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
   );
   @override
   Widget build(BuildContext context) => Theme(
-    data: Theme.of(context),
+    data: AppTheme.adminControls(Theme.of(context)),
     child: AlertDialog(
       scrollable: true,
       title: PosDialogHeader(
         icon: Icons.receipt_long_outlined,
         title: _receipt == null
             ? 'Order details'
+            : _receipt!.order.isCustomerInvoice
+            ? 'Invoice ${_receipt!.order.invoiceNumber}'
             : 'Receipt ${_receipt!.order.displayNumber}',
-        subtitle: 'Items, payment and receipt actions',
+        subtitle: _receipt?.order.isCustomerInvoice == true
+            ? 'Customer invoice, payment and print actions'
+            : 'Items, payment and receipt actions',
         onClose: () => Navigator.pop(context),
       ),
       content: SizedBox(
-        width: 580,
+        width: 680,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight:
@@ -354,6 +446,16 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                       Text(
                         '${_receipt!.order.type.toUpperCase()} · ${_receipt!.order.payment.toUpperCase()}',
                       ),
+                      if (_receipt!.order.isCustomerInvoice) ...[
+                        if ((_receipt!.order.customerName ?? '').isNotEmpty)
+                          Text('Customer: ${_receipt!.order.customerName}'),
+                        if ((_receipt!.order.customerContact ?? '').isNotEmpty)
+                          Text('Contact: ${_receipt!.order.customerContact}'),
+                        if ((_receipt!.order.dueDate ?? '').isNotEmpty)
+                          Text('Due: ${_receipt!.order.dueDate}'),
+                        if ((_receipt!.order.invoiceNote ?? '').isNotEmpty)
+                          Text('Note: ${_receipt!.order.invoiceNote}'),
+                      ],
                       if (_receipt!.hasLegacyNames)
                         const Padding(
                           padding: EdgeInsets.only(top: 12),
@@ -457,65 +559,84 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
         ),
       ),
       actions: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FilledButton.icon(
-                onPressed:
-                    (_loading && _receipt == null) ||
-                        _printing ||
-                        _receipt?.canReprint != true
-                    ? null
-                    : _reprint,
-                icon: const Icon(Icons.print_outlined),
-                label: Text(_printing ? 'Sending…' : 'Reprint Receipt'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-              TextButton.icon(
-                onPressed:
-                    (_loading && _receipt == null) ||
-                        _printing ||
-                        _correcting ||
-                        _receipt?.canReprint != true ||
-                        _receipt!.lines.any((line) => line.itemId == null)
-                    ? null
-                    : _correct,
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Correct order'),
-              ),
-              TextButton.icon(
-                onPressed: _loading || _printing || _correcting || _voiding
-                    ? null
-                    : _voidOrder,
-                icon: const Icon(
-                  Icons.block_outlined,
-                  color: Colors.orangeAccent,
+        SizedBox(
+          width: (MediaQuery.sizeOf(context).width - 96)
+              .clamp(200.0, 720.0)
+              .toDouble(),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_receipt?.order.isCustomerInvoice == true)
+                  OutlinedButton.icon(
+                    onPressed: _printing || _receipt?.canReprint != true
+                        ? null
+                        : _printBill,
+                    icon: const Icon(Icons.receipt_outlined),
+                    label: const Text('Print bill'),
+                  ),
+                if (_receipt?.order.isCustomerInvoice == true)
+                  const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed:
+                      (_loading && _receipt == null) ||
+                          _printing ||
+                          _receipt?.canReprint != true
+                      ? null
+                      : _reprint,
+                  icon: const Icon(Icons.print_outlined),
+                  label: Text(
+                    _printing
+                        ? 'Sending…'
+                        : _receipt?.order.isCustomerInvoice == true
+                        ? 'Print Invoice'
+                        : 'Reprint Receipt',
+                  ),
                 ),
-                label: Text(_voiding ? 'Voiding…' : 'Void bill'),
-              ),
-              TextButton.icon(
-                onPressed: _printing
-                    ? null
-                    : () => showPrinterSetupDialog(context, _printer),
-                icon: const Icon(Icons.bluetooth),
-                label: const Text('Printer'),
-              ),
-              TextButton.icon(
-                onPressed:
-                    (_loading && _receipt == null) ||
-                        _printing ||
-                        _receipt?.canReprint != true
-                    ? null
-                    : _reprintKot,
-                icon: const Icon(Icons.soup_kitchen_outlined),
-                label: const Text('Print KOT'),
-              ),
-            ],
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed:
+                      (_loading && _receipt == null) ||
+                          _printing ||
+                          _correcting ||
+                          _receipt?.canReprint != true ||
+                          _receipt!.lines.any((line) => line.itemId == null)
+                      ? null
+                      : _correct,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Correct order'),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: _loading || _printing || _correcting || _voiding
+                      ? null
+                      : _voidOrder,
+                  icon: const Icon(
+                    Icons.block_outlined,
+                    color: Colors.orangeAccent,
+                  ),
+                  label: Text(_voiding ? 'Voiding…' : 'Void bill'),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed:
+                      (_loading && _receipt == null) ||
+                          _printing ||
+                          _receipt?.canReprint != true
+                      ? null
+                      : _reprintKot,
+                  icon: const Icon(Icons.soup_kitchen_outlined),
+                  label: const Text('Print KOT'),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
           ),
         ),
       ],

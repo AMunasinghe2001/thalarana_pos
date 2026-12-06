@@ -134,6 +134,7 @@ class HistoryFilter {
     this.type,
     this.unpaidOnly = false,
     this.paidOnly = false,
+    this.invoiceOnly = false,
     this.allUnpaidDates = false,
   });
   final ReportRange range;
@@ -141,6 +142,7 @@ class HistoryFilter {
   final String? type;
   final bool unpaidOnly;
   final bool paidOnly;
+  final bool invoiceOnly;
   final bool allUnpaidDates;
 }
 
@@ -197,7 +199,15 @@ class OrderHistoryRepository {
         return invoice == null ? row : {...row, ...invoice};
       }).toList(),
     });
-    if (before != null) return paid;
+    if (before != null) {
+      if (!filter.invoiceOnly) return paid;
+      return HistoryPage(
+        List.unmodifiable(
+          paid.orders.where((order) => order.isCustomerInvoice),
+        ),
+        paid.hasMore,
+      );
+    }
     const offset = Duration(hours: 5, minutes: 30);
     final start = DateTime.utc(
       filter.range.start.year,
@@ -258,7 +268,10 @@ class OrderHistoryRepository {
         .toList();
     final combined = [...paid.orders, ...unpaid]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return HistoryPage(List.unmodifiable(combined), paid.hasMore);
+    final visible = filter.invoiceOnly
+        ? combined.where((order) => order.isCustomerInvoice)
+        : combined;
+    return HistoryPage(List.unmodifiable(visible), paid.hasMore);
   }
 
   Future<Map<String, Map<String, dynamic>>> _invoicesFor({

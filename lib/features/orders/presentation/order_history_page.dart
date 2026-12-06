@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/pos_dialog.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
@@ -13,7 +14,6 @@ import '../data/customer_invoice_repository.dart';
 import '../../pos/data/repositories/unpaid_bill_repository.dart';
 import '../../pos/presentation/widgets/cash_tender_dialog.dart';
 import '../../printer/data/printer_service.dart';
-import '../../printer/presentation/printer_setup_dialog.dart';
 import 'order_detail_dialog.dart';
 import 'order_change_history.dart';
 import 'order_history_cubit.dart';
@@ -61,11 +61,23 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
   void initState() {
     super.initState();
     _detailsFuture = _load();
+    _detailsFuture.then((details) {
+      if (mounted) setState(() => _bill = details.bill);
+    }, onError: (Object _) {});
   }
 
-  String get _titleNumber => order.invoiceNumber ?? 'Order #${order.number}';
+  void _reloadDetails() {
+    final future = _load();
+    setState(() {
+      _bill = null;
+      _detailsFuture = future;
+    });
+    future.then((details) {
+      if (mounted) setState(() => _bill = details.bill);
+    }, onError: (Object _) {});
+  }
 
-  Future<void> _printInvoice() async {
+  Future<void> _printInvoice({bool asInvoice = true}) async {
     final bill = _bill;
     if (bill == null || _busy) return;
     setState(() {
@@ -95,7 +107,7 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
           modifiers: modifiers,
         );
       }).toList();
-      if (order.isCustomerInvoice) {
+      if (order.isCustomerInvoice && asInvoice) {
         await _printer.printInvoice(
           orderNumber: order.number,
           dateTime: order.createdAt,
@@ -129,7 +141,13 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
           paymentMethod: 'pending',
         );
       }
-      if (mounted) setState(() => _feedback = 'Invoice sent to printer.');
+      if (mounted) {
+        setState(
+          () => _feedback = order.isCustomerInvoice && asInvoice
+              ? 'Invoice sent to printer.'
+              : 'Bill sent to printer.',
+        );
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _feedback = 'Could not print invoice: $error');
@@ -142,21 +160,36 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
   Future<void> _settle() async {
     final bill = _bill;
     if (bill == null || _busy) return;
-    final payment = await showDialog<String>(
+    final payment = await showPosDialog<String>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Settle invoice'),
-        children: [
-          for (final method in const [
-            ('cash', 'Cash'),
-            ('card', 'Card'),
-            ('transfer', 'Bank transfer'),
-          ])
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, method.$1),
-              child: Text(method.$2),
-            ),
-        ],
+      builder: (dialogContext) => AlertDialog(
+        title: PosDialogHeader(
+          icon: Icons.payments_outlined,
+          title: 'Payment method',
+          subtitle: 'Record how this unpaid bill was settled',
+          onClose: () => Navigator.pop(dialogContext),
+        ),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final method in ['cash', 'card', 'transfer'])
+                PosDialogTile(
+                  onTap: () => Navigator.pop(dialogContext, method),
+                  child: ListTile(
+                    leading: Icon(switch (method) {
+                      'cash' => Icons.payments_outlined,
+                      'card' => Icons.credit_card_outlined,
+                      _ => Icons.account_balance_outlined,
+                    }),
+                    title: Text(method.toUpperCase()),
+                    trailing: const Icon(Icons.chevron_right),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
     if (payment == null || !mounted) return;
@@ -207,97 +240,150 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: Theme.of(context),
+    data: AppTheme.adminControls(Theme.of(context)),
     child: AlertDialog(
-      title: Text('$_titleNumber · Unpaid'),
+      scrollable: true,
+      title: PosDialogHeader(
+        icon: order.isCustomerInvoice
+            ? Icons.request_quote_outlined
+            : Icons.receipt_long_outlined,
+        title: '${order.invoiceNumber ?? 'Order #${order.number}'} · Unpaid',
+        subtitle: 'Order details, payment and print actions',
+        onClose: () => Navigator.pop(context),
+      ),
       content: SizedBox(
         width: 580,
-        child: FutureBuilder<({Map<String, dynamic>? bill, List<Map<String, dynamic>> edits})>(
-          future: _detailsFuture,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Text('Could not load order details: ${snapshot.error}');
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final bill = snapshot.data!.bill;
-            _bill = bill;
-            if (bill == null) {
-              return const Text(
-                'This order has been paid. Close and refresh Order History.',
-              );
-            }
-            final items = bill['display_items'] as List;
-            return SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '${sriLankaDateTime(order.createdAt)} · ${order.type.toUpperCase()}',
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .62,
+          ),
+          child: FutureBuilder<({Map<String, dynamic>? bill, List<Map<String, dynamic>> edits})>(
+            future: _detailsFuture,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Could not load order details: ${snapshot.error}'),
+                      TextButton(
+                        onPressed: _reloadDetails,
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
-                  if (order.isCustomerInvoice) ...[
-                    Text('Customer: ${order.customerName}'),
-                    if ((order.customerContact ?? '').isNotEmpty)
-                      Text('Contact: ${order.customerContact}'),
-                    if (order.dueDate != null) Text('Due: ${order.dueDate}'),
-                    if ((order.invoiceNote ?? '').isNotEmpty)
-                      Text('Note: ${order.invoiceNote}'),
-                  ],
-                  const Divider(height: 24),
-                  for (final raw in items)
-                    Builder(
-                      builder: (_) {
-                        final line = raw as Map<String, dynamic>;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            '${line['name']} × ${line['quantity']} · Rs. ${((line['subtotal'] as num).toDouble()).toStringAsFixed(2)}',
-                          ),
-                        );
-                      },
+                );
+              }
+              if (!snapshot.hasData) {
+                return const SizedBox(
+                  height: 120,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final bill = snapshot.data!.bill;
+              if (bill == null) {
+                return const Center(
+                  child: Text(
+                    'This order has been paid. Close and refresh Order History.',
+                  ),
+                );
+              }
+              final items = bill['display_items'] as List;
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${sriLankaDateTime(order.createdAt)} · ${order.type.toUpperCase()}',
                     ),
-                  const Divider(height: 24),
-                  Text(
-                    'Discount: Rs. ${((bill['discount_amount'] as num).toDouble()).toStringAsFixed(2)}',
-                  ),
-                  Text(
-                    'Total: Rs. ${((bill['total_amount'] as num).toDouble()).toStringAsFixed(2)}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  OrderChangeHistory(edits: snapshot.data!.edits),
-                  if (_feedback != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_feedback!),
+                    if (order.isCustomerInvoice) ...[
+                      Text('Customer: ${order.customerName}'),
+                      if ((order.customerContact ?? '').isNotEmpty)
+                        Text('Contact: ${order.customerContact}'),
+                      if (order.dueDate != null) Text('Due: ${order.dueDate}'),
+                      if ((order.invoiceNote ?? '').isNotEmpty)
+                        Text('Note: ${order.invoiceNote}'),
+                    ],
+                    const Divider(height: 24),
+                    for (final raw in items)
+                      Builder(
+                        builder: (_) {
+                          final line = raw as Map<String, dynamic>;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              '${line['name']} × ${line['quantity']} · Rs. ${((line['subtotal'] as num).toDouble()).toStringAsFixed(2)}',
+                            ),
+                          );
+                        },
+                      ),
+                    const Divider(height: 24),
+                    Text(
+                      'Discount: Rs. ${((bill['discount_amount'] as num).toDouble()).toStringAsFixed(2)}',
+                    ),
+                    Text(
+                      'Total: Rs. ${((bill['total_amount'] as num).toDouble()).toStringAsFixed(2)}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    OrderChangeHistory(edits: snapshot.data!.edits),
+                    if (_feedback != null) ...[
+                      const SizedBox(height: 12),
+                      Text(_feedback!),
+                    ],
                   ],
-                ],
-              ),
-            );
-          },
+                ),
+              );
+            },
+          ),
         ),
       ),
       actions: [
-        TextButton.icon(
-          onPressed: _busy
-              ? null
-              : () => showPrinterSetupDialog(context, _printer),
-          icon: const Icon(Icons.print_outlined),
-          label: const Text('Printer'),
-        ),
-        OutlinedButton.icon(
-          onPressed: _busy || _bill == null ? null : _printInvoice,
-          icon: const Icon(Icons.receipt_long_outlined),
-          label: Text(_busy ? 'Working...' : 'Print Invoice'),
-        ),
-        FilledButton.icon(
-          onPressed: _busy || _bill == null ? null : _settle,
-          icon: const Icon(Icons.payments_outlined),
-          label: const Text('Mark as Paid'),
-        ),
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Close'),
+        SizedBox(
+          width: (MediaQuery.sizeOf(context).width - 96)
+              .clamp(200.0, 720.0)
+              .toDouble(),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (order.isCustomerInvoice) ...[
+                  OutlinedButton.icon(
+                    onPressed: _busy || _bill == null
+                        ? null
+                        : () => _printInvoice(asInvoice: false),
+                    icon: const Icon(Icons.receipt_outlined),
+                    label: const Text('Print bill'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                FilledButton.icon(
+                  onPressed: _busy || _bill == null ? null : _printInvoice,
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(
+                    _busy
+                        ? 'Printing…'
+                        : order.isCustomerInvoice
+                        ? 'Print invoice'
+                        : 'Print receipt',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: _busy || _bill == null ? null : _settle,
+                  icon: const Icon(Icons.payments_outlined),
+                  label: const Text('Mark as Paid'),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: _busy ? null : () => Navigator.pop(context),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     ),
@@ -318,6 +404,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
   String _type = 'all';
   bool _unpaidOnly = false;
   bool _paidOnly = false;
+  bool _invoiceOnly = false;
   // Kept null: unpaid history now follows the selected period and has no
   // all-time aging summary panel.
   Future<UnpaidBillsSummary>? _unpaidSummaryFuture;
@@ -352,6 +439,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
         type: _type == 'all' ? null : _type,
         unpaidOnly: _unpaidOnly,
         paidOnly: _paidOnly,
+        invoiceOnly: _invoiceOnly,
         allUnpaidDates: false,
       ),
     );
@@ -362,6 +450,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
     setState(() {
       _unpaidOnly = true;
       _paidOnly = false;
+      _invoiceOnly = false;
       _type = 'all';
       _search.clear();
     });
@@ -379,6 +468,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
           type: _type == 'all' ? null : _type,
           unpaidOnly: _unpaidOnly,
           paidOnly: _paidOnly,
+          invoiceOnly: _invoiceOnly,
           allUnpaidDates: false,
         ),
         true,
@@ -471,14 +561,21 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          for (final status in ['All orders', 'Paid', 'Unpaid'])
+                          for (final status in [
+                            'All orders',
+                            'Paid',
+                            'Unpaid',
+                            'Invoices',
+                          ])
                             Builder(
                               builder: (context) {
                                 final palette = PosPalette.of(context);
                                 final selected = switch (status) {
                                   'Paid' => _paidOnly,
                                   'Unpaid' => _unpaidOnly,
-                                  _ => !_paidOnly && !_unpaidOnly,
+                                  'Invoices' => _invoiceOnly,
+                                  _ =>
+                                    !_paidOnly && !_unpaidOnly && !_invoiceOnly,
                                 };
                                 return AnimatedContainer(
                                   duration: const Duration(milliseconds: 180),
@@ -533,6 +630,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                       setState(() {
                                         _paidOnly = status == 'Paid';
                                         _unpaidOnly = status == 'Unpaid';
+                                        _invoiceOnly = status == 'Invoices';
                                       });
                                       _apply();
                                     },
@@ -748,7 +846,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                           ),
                         ),
                         child: InkWell(
-                          onTap: () => showDialog<void>(
+                          onTap: () => showPosDialog<void>(
                             context: context,
                             builder: (_) => order.isUnpaid
                                 ? _UnpaidHistoryDialog(

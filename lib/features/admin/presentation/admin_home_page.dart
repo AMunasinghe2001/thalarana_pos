@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/data/app_data_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../auth/presentation/pages/sign_in_page.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import '../../../core/widgets/restaurant_logo.dart';
@@ -28,6 +29,8 @@ import '../../suppliers/presentation/suppliers_page.dart';
 import 'reports_page.dart';
 import '../../accounts/presentation/cash_drawer_page.dart';
 import '../../printer/presentation/receipt_design_page.dart';
+import '../../printer/data/printer_service.dart';
+import '../../printer/presentation/printer_setup_dialog.dart';
 import 'admin_profile_page.dart';
 
 /// Opened through the POS PIN gate; leaving for POS ends the admin visit.
@@ -45,6 +48,7 @@ class AdminHomePage extends StatefulWidget {
     this.supplierRepository,
     this.initialFinance = false,
     this.initialPeriod = ReportPeriod.day,
+    this.onSignOut,
   });
   final WidgetBuilder? accountsBuilder, historyBuilder, inventoryBuilder;
   final Future<BusinessReport> Function(ReportRange)? reportLoader;
@@ -55,6 +59,7 @@ class AdminHomePage extends StatefulWidget {
   final SupplierRepository? supplierRepository;
   final bool initialFinance;
   final ReportPeriod initialPeriod;
+  final VoidCallback? onSignOut;
   @override
   State<AdminHomePage> createState() => _AdminHomePageState();
 }
@@ -98,6 +103,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   final _profileKey = GlobalKey<AdminProfilePageState>();
   final _reportsKey = GlobalKey<ReportsPageState>();
   final _financeCategoriesKey = GlobalKey<FinanceCategoriesPageState>();
+  final _printer = PrinterService();
   @override
   void initState() {
     super.initState();
@@ -140,6 +146,38 @@ class _AdminHomePageState extends State<AdminHomePage> {
   void dispose() {
     _autoRefresh.dispose();
     super.dispose();
+  }
+
+  Future<void> _signOut() async {
+    final confirmed = await showPosDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out of POS?'),
+        content: const Text('You will return to the sign-in page.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    try {
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      // Leave Admin even if the local auth cleanup reports an error.
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const SignInPage()),
+      (_) => false,
+    );
   }
 
   Future<void> _load() async {
@@ -877,9 +915,19 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 icon: const Icon(Icons.refresh),
               ),
               IconButton(
+                tooltip: 'Printer setup',
+                onPressed: () => showPrinterSetupDialog(context, _printer),
+                icon: const Icon(Icons.print_outlined),
+              ),
+              IconButton(
                 tooltip: 'Back to POS',
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.point_of_sale_outlined),
+              ),
+              IconButton(
+                tooltip: 'Sign out',
+                onPressed: widget.onSignOut ?? _signOut,
+                icon: const Icon(Icons.logout_rounded),
               ),
             ],
           ),
