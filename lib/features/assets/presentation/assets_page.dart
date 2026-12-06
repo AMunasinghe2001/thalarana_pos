@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
@@ -15,6 +16,7 @@ import '../../admin/presentation/reports/report_widgets.dart';
 import '../../accounts/data/business_report.dart';
 import '../data/asset_record.dart';
 import '../data/asset_repository.dart';
+import 'asset_category_icons.dart';
 
 class AssetsPage extends StatefulWidget {
   const AssetsPage({
@@ -44,6 +46,7 @@ class AssetsPageState extends State<AssetsPage> {
   String _query = '';
   String _category = 'All categories';
   String _status = 'all';
+  final Set<String> _expandedAssetIds = {};
 
   List<String> get _allCategoryNames => {
     ..._categories.map((category) => category.name),
@@ -138,63 +141,6 @@ class AssetsPageState extends State<AssetsPage> {
     }
   }
 
-  Future<void> _showDetails(AssetRecord asset) => showPosDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: PosDialogHeader(
-        icon: Icons.inventory_2_outlined,
-        title: asset.name,
-        subtitle: '${asset.category} · ${asset.status.label}',
-        onClose: () => Navigator.pop(context),
-      ),
-      content: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _detailLine('Quantity', '${asset.quantity}'),
-            _detailLine('Total purchase cost', _money(asset.purchaseCost)),
-            _detailLine('Purchase date', _date(asset.purchaseDate)),
-            _detailLine('Asset code / tag', _empty(asset.assetCode)),
-            _detailLine('Notes', _empty(asset.notes)),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        FilledButton.icon(
-          onPressed: () {
-            Navigator.pop(context);
-            _edit(asset);
-          },
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Edit asset'),
-        ),
-      ],
-    ),
-  );
-
-  Widget _detailLine(String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 150,
-          child: Text(
-            label,
-            style: TextStyle(color: PosPalette.of(context).muted),
-          ),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
-  );
-
   Future<void> _changeStatus(AssetRecord asset, AssetStatus status) async {
     if (asset.status == status) return;
     try {
@@ -206,6 +152,21 @@ class AssetsPageState extends State<AssetsPage> {
       await refresh();
     } catch (error) {
       if (mounted) _showError(error.toString());
+    }
+  }
+
+  Future<void> _recordPayment(AssetRecord asset) async {
+    final saved = await showPosDialog<bool>(
+      context: context,
+      builder: (_) =>
+          _AssetPaymentDialog(repository: _repository, asset: asset),
+    );
+    if (!mounted || saved != true) return;
+    await refresh();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Payment recorded in expenses.')),
+      );
     }
   }
 
@@ -244,7 +205,12 @@ class AssetsPageState extends State<AssetsPage> {
       if (!deleted) return;
       await refresh();
     } catch (error) {
-      if (mounted) _showError(error.toString());
+      if (mounted) {
+        final message = error is PostgrestException && error.code == '23503'
+            ? 'This asset has recorded payments and cannot be deleted. Mark it Disposed instead.'
+            : error.toString();
+        _showError(message);
+      }
     }
   }
 
@@ -471,10 +437,17 @@ class AssetsPageState extends State<AssetsPage> {
             for (final asset in _visibleAssets) ...[
               _AssetCard(
                 asset: asset,
-                onTap: () => _showDetails(asset),
+                categoryIcon: _categoryIcon(asset.category),
+                isExpanded: _expandedAssetIds.contains(asset.id),
+                onTap: () => setState(() {
+                  if (!_expandedAssetIds.add(asset.id)) {
+                    _expandedAssetIds.remove(asset.id);
+                  }
+                }),
                 onEdit: () => _edit(asset),
                 onDelete: () => _delete(asset),
                 onStatus: (status) => _changeStatus(asset, status),
+                onPayment: () => _recordPayment(asset),
               ),
               const SizedBox(height: 8),
             ],
@@ -483,30 +456,130 @@ class AssetsPageState extends State<AssetsPage> {
       ),
     );
   }
+
+  IconData _categoryIcon(String categoryName) {
+    final category = _categories
+        .where((item) => item.name == categoryName)
+        .firstOrNull;
+    return assetCategoryIcon(
+      category?.iconKey ?? defaultAssetCategoryIconKey(categoryName),
+    );
+  }
 }
 
 class _AssetCard extends StatelessWidget {
   const _AssetCard({
     required this.asset,
+    required this.categoryIcon,
+    required this.isExpanded,
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
     required this.onStatus,
+    required this.onPayment,
   });
 
   final AssetRecord asset;
+  final IconData categoryIcon;
+  final bool isExpanded;
   final VoidCallback onTap, onEdit, onDelete;
+  final VoidCallback onPayment;
   final ValueChanged<AssetStatus> onStatus;
 
   @override
   Widget build(BuildContext context) {
     final palette = PosPalette.of(context);
-    final statusColor = switch (asset.status) {
-      AssetStatus.active => palette.accent,
-      AssetStatus.underRepair => Colors.orange,
-      AssetStatus.damaged => Colors.deepOrange,
-      AssetStatus.disposed => palette.muted,
-    };
+    final identity = Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: palette.bar,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(categoryIcon, color: palette.accent),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                asset.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${asset.category}${asset.assetCode == null ? '' : ' · ${asset.assetCode}'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: palette.muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          onPressed: onEdit,
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: const Text('Edit'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(90, 42)),
+        ),
+        _AssetStatusDropdown(value: asset.status, onChanged: onStatus),
+        OutlinedButton.icon(
+          onPressed: onDelete,
+          icon: const Icon(Icons.delete_outline, size: 18),
+          label: const Text('Delete'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(90, 42),
+            foregroundColor: Colors.redAccent,
+            side: BorderSide(color: Colors.redAccent.withValues(alpha: .5)),
+          ),
+        ),
+        SizedBox(
+          width: 90,
+          height: 42,
+          child: asset.outstandingAmount > 0
+              ? Center(
+                  child: OutlinedButton.icon(
+                    onPressed: onPayment,
+                    icon: const Icon(Icons.payments_outlined, size: 18),
+                    label: const Text('Pay'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(90, 42),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+        IconButton(
+          tooltip: isExpanded ? 'Collapse details' : 'Expand details',
+          onPressed: onTap,
+          icon: AnimatedRotation(
+            turns: isExpanded ? .5 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: Icon(Icons.expand_more_rounded, color: palette.muted),
+          ),
+          style: IconButton.styleFrom(
+            minimumSize: const Size(42, 42),
+            maximumSize: const Size(42, 42),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+      ],
+    );
     return DashboardPanel(
       compact: true,
       child: InkWell(
@@ -515,77 +588,21 @@ class _AssetCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: palette.bar,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    _assetIcon(asset.category),
-                    color: palette.accent,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        asset.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${asset.category}${asset.assetCode == null ? '' : ' · ${asset.assetCode}'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: palette.muted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                PopupMenuButton<String>(
-                  tooltip: 'Asset actions',
-                  onSelected: (value) {
-                    if (value == 'edit') onEdit();
-                    if (value == 'delete') onDelete();
-                    final selected = AssetStatus.values
-                        .where((status) => status.databaseValue == value)
-                        .firstOrNull;
-                    if (selected != null) onStatus(selected);
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Text('Edit asset'),
+            LayoutBuilder(
+              builder: (context, constraints) => constraints.maxWidth >= 900
+                  ? Row(
+                      children: [
+                        Expanded(child: identity),
+                        const SizedBox(width: 16),
+                        actions,
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [identity, const SizedBox(height: 12), actions],
                     ),
-                    const PopupMenuItem(
-                      value: 'status_heading',
-                      enabled: false,
-                      child: Text('Change status'),
-                    ),
-                    for (final status in AssetStatus.values)
-                      PopupMenuItem(
-                        value: status.databaseValue,
-                        child: Text(status.label),
-                      ),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Text('Delete asset'),
-                    ),
-                  ],
-                ),
-              ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 16,
               runSpacing: 6,
@@ -594,15 +611,6 @@ class _AssetCard extends StatelessWidget {
                 _AssetMeta(
                   icon: Icons.inventory_outlined,
                   text: 'Qty ${asset.quantity}',
-                ),
-                _AssetMeta(
-                  icon: Icons.calendar_today_outlined,
-                  text: _date(asset.purchaseDate),
-                ),
-                _AssetMeta(
-                  icon: Icons.circle,
-                  text: asset.status.label,
-                  color: statusColor,
                 ),
                 Text(
                   _money(asset.purchaseCost),
@@ -613,15 +621,54 @@ class _AssetCard extends StatelessWidget {
                 ),
               ],
             ),
-            if ((asset.notes ?? '').trim().isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                asset.notes!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: palette.muted, fontSize: 12),
-              ),
-            ],
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeInOut,
+              alignment: Alignment.topCenter,
+              child: isExpanded
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 10),
+                        Divider(height: 1, color: palette.border),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 18,
+                          runSpacing: 8,
+                          children: [
+                            _AssetMeta(
+                              icon: Icons.calendar_today_outlined,
+                              text: 'Purchased ${_date(asset.purchaseDate)}',
+                            ),
+                            _AssetMeta(
+                              icon: Icons.receipt_long_outlined,
+                              text:
+                                  'Total purchase cost ${_money(asset.purchaseCost)}',
+                            ),
+                            _AssetMeta(
+                              icon: Icons.payments_outlined,
+                              text: 'Paid ${_money(asset.paidAmount)}',
+                            ),
+                            _AssetMeta(
+                              icon: Icons.account_balance_wallet_outlined,
+                              text: 'Due ${_money(asset.outstandingAmount)}',
+                            ),
+                          ],
+                        ),
+                        if ((asset.notes ?? '').trim().isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            asset.notes!,
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ],
         ),
       ),
@@ -629,23 +676,174 @@ class _AssetCard extends StatelessWidget {
   }
 }
 
+class _AssetStatusDropdown extends StatefulWidget {
+  const _AssetStatusDropdown({required this.value, required this.onChanged});
+
+  final AssetStatus value;
+  final ValueChanged<AssetStatus> onChanged;
+
+  @override
+  State<_AssetStatusDropdown> createState() => _AssetStatusDropdownState();
+}
+
+class _AssetStatusDropdownState extends State<_AssetStatusDropdown> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = PosPalette.of(context);
+    final radius = BorderRadius.circular(10);
+    return SizedBox(
+      width: 176,
+      height: 42,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: PopupMenuButton<AssetStatus>(
+          tooltip: 'Status: ${widget.value.label}',
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          position: PopupMenuPosition.under,
+          offset: const Offset(0, 6),
+          constraints: const BoxConstraints(maxHeight: 340),
+          color: palette.panel,
+          surfaceTintColor: Colors.transparent,
+          elevation: 12,
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: palette.border),
+          ),
+          onOpened: () => setState(() => _open = true),
+          onCanceled: () => setState(() => _open = false),
+          onSelected: (status) {
+            setState(() => _open = false);
+            widget.onChanged(status);
+          },
+          itemBuilder: (context) => [
+            for (final status in AssetStatus.values)
+              PopupMenuItem<AssetStatus>(
+                value: status,
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: status == widget.value
+                        ? palette.accent.withValues(alpha: .13)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _statusIcon(status),
+                        size: 18,
+                        color: status == widget.value
+                            ? palette.accent
+                            : palette.muted,
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          status.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: status == widget.value
+                                ? palette.accent
+                                : Theme.of(context).colorScheme.onSurface,
+                            fontWeight: status == widget.value
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (status == widget.value) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.check_rounded,
+                          size: 17,
+                          color: palette.accent,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+          child: Center(
+            child: SizedBox(
+              width: double.infinity,
+              height: 36,
+              child: Ink(
+                decoration: BoxDecoration(
+                  color: palette.field,
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: _open ? palette.accent : palette.border,
+                    width: _open ? 1.5 : 1,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _statusIcon(widget.value),
+                        size: 18,
+                        color: palette.accent,
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          widget.value.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        _open
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: palette.accent,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AssetMeta extends StatelessWidget {
-  const _AssetMeta({required this.icon, required this.text, this.color});
+  const _AssetMeta({required this.icon, required this.text});
   final IconData icon;
   final String text;
-  final Color? color;
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(icon, size: 13, color: color ?? PosPalette.of(context).muted),
+      Icon(icon, size: 13, color: PosPalette.of(context).muted),
       const SizedBox(width: 5),
       Text(
         text,
-        style: TextStyle(
-          color: color ?? PosPalette.of(context).muted,
-          fontSize: 12,
-        ),
+        style: TextStyle(color: PosPalette.of(context).muted, fontSize: 12),
       ),
     ],
   );
@@ -667,14 +865,18 @@ class _AssetFormDialog extends StatefulWidget {
 
 class _AssetFormDialogState extends State<_AssetFormDialog> {
   final _formKey = GlobalKey<FormState>();
+  final _createRequestId = const Uuid().v4();
   late final TextEditingController _name;
   late final TextEditingController _quantity;
   late final TextEditingController _cost;
+  late final TextEditingController _paidNow;
   late final TextEditingController _code;
   late final TextEditingController _notes;
   late String _category;
   late AssetStatus _status;
   DateTime? _purchaseDate;
+  DateTime _paymentDate = BusinessDate.today();
+  String _paymentMethod = 'cash';
   bool _saving = false;
   String? _error;
 
@@ -687,6 +889,7 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
     _cost = TextEditingController(
       text: asset?.purchaseCost.toStringAsFixed(2) ?? '0.00',
     );
+    _paidNow = TextEditingController();
     _code = TextEditingController(text: asset?.assetCode ?? '');
     _notes = TextEditingController(text: asset?.notes ?? '');
     _category =
@@ -705,6 +908,7 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
     _name.dispose();
     _quantity.dispose();
     _cost.dispose();
+    _paidNow.dispose();
     _code.dispose();
     _notes.dispose();
     super.dispose();
@@ -721,6 +925,19 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
     if (date != null && mounted) setState(() => _purchaseDate = date);
   }
 
+  Future<void> _choosePaymentDate() async {
+    final selected = await showPosDatePicker(
+      context: context,
+      initialDate: _paymentDate,
+      firstDate: DateTime(2000),
+      lastDate: BusinessDate.today(),
+      helpText: 'Select payment date',
+    );
+    if (selected != null && mounted) {
+      setState(() => _paymentDate = BusinessDate.date(selected));
+    }
+  }
+
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() {
@@ -733,6 +950,7 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
         'category': _category,
         'quantity': int.parse(_quantity.text),
         'purchaseCost': double.parse(_cost.text),
+        'paidNowCents': _nonNegativeMoneyCents(_paidNow.text) ?? 0,
         'status': _status,
         'purchaseDate': _purchaseDate,
         'assetCode': _code.text.trim().isEmpty ? null : _code.text.trim(),
@@ -741,10 +959,14 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
       final saved = await runAdminWriteWithPinRetry(context, () async {
         if (widget.asset == null) {
           await widget.repository.createAsset(
+            requestId: _createRequestId,
             name: values['name']! as String,
             category: values['category']! as String,
             quantity: values['quantity']! as int,
             purchaseCost: values['purchaseCost']! as double,
+            paidNowCents: values['paidNowCents']! as int,
+            paymentDate: _paymentDate,
+            paymentMethod: _paymentMethod,
             status: values['status']! as AssetStatus,
             purchaseDate: values['purchaseDate'] as DateTime?,
             assetCode: values['assetCode'] as String?,
@@ -832,7 +1054,7 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
                         PosSelectOption(
                           category.name,
                           category.name,
-                          _assetIcon(category.name),
+                          assetCategoryIcon(category.iconKey),
                         ),
                     ],
                   ),
@@ -869,14 +1091,13 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
                         ],
                         decoration: const InputDecoration(
                           labelText: 'Total purchase cost (Rs.) *',
-                          helperText: 'Total cost for this quantity.',
                         ),
                         validator: (value) {
                           final amount = double.tryParse(value ?? '');
                           return amount == null ||
                                   !amount.isFinite ||
-                                  amount < 0
-                              ? 'Enter a valid non-negative amount.'
+                                  amount < (widget.asset?.paidAmount ?? 0)
+                              ? 'Enter a valid total at least equal to the amount already paid.'
                               : null;
                         },
                       );
@@ -897,6 +1118,42 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
                             );
                     },
                   ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      'Total cost for all units in this record.',
+                      style: TextStyle(color: palette.muted, fontSize: 11),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (widget.asset == null) ...[
+                    _PaymentCaptureSection(
+                      amount: _paidNow,
+                      method: _paymentMethod,
+                      paymentDate: _paymentDate,
+                      saving: _saving,
+                      onAmountChanged: (_) => setState(() {}),
+                      onMethodChanged: (value) =>
+                          setState(() => _paymentMethod = value),
+                      onChooseDate: _choosePaymentDate,
+                      validator: (value) {
+                        if ((value ?? '').trim().isEmpty) return null;
+                        final paid = _nonNegativeMoneyCents(value ?? '');
+                        final total = _nonNegativeMoneyCents(_cost.text);
+                        if (paid == null) return 'Enter a valid amount.';
+                        if (total == null || paid > total) {
+                          return 'Paid now cannot exceed the total cost.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ] else ...[
+                    Text(
+                      'Paid ${_money(widget.asset!.paidAmount)}  ·  Outstanding ${_money(widget.asset!.outstandingAmount)}. Record later payments from the asset actions menu.',
+                      style: TextStyle(color: palette.muted, fontSize: 12),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _saving ? null : _chooseDate,
@@ -1001,13 +1258,335 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
   }
 }
 
-IconData _assetIcon(String category) => switch (category) {
-  'Kitchenware' => Icons.soup_kitchen_outlined,
-  'Appliances' => Icons.kitchen_outlined,
-  'Furniture' => Icons.chair_outlined,
-  'POS & Electronics' => Icons.point_of_sale_outlined,
-  _ => Icons.inventory_2_outlined,
-};
+class _PaymentCaptureSection extends StatelessWidget {
+  const _PaymentCaptureSection({
+    required this.amount,
+    required this.method,
+    required this.paymentDate,
+    required this.saving,
+    required this.onAmountChanged,
+    required this.onMethodChanged,
+    required this.onChooseDate,
+    required this.validator,
+  });
+
+  final TextEditingController amount;
+  final String method;
+  final DateTime paymentDate;
+  final bool saving;
+  final ValueChanged<String> onAmountChanged;
+  final ValueChanged<String> onMethodChanged;
+  final VoidCallback onChooseDate;
+  final FormFieldValidator<String> validator;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = PosPalette.of(context);
+    final amountField = TextFormField(
+      controller: amount,
+      enabled: !saving,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d{0,10}(?:\.\d{0,2})?$')),
+      ],
+      onChanged: onAmountChanged,
+      decoration: const InputDecoration(labelText: 'Paid now (Rs.)'),
+      validator: validator,
+    );
+    final methodField = PosSelectField<String>(
+      label: 'Paid using',
+      value: method,
+      onChanged: saving ? null : onMethodChanged,
+      options: const [
+        PosSelectOption('cash', 'Cash', Icons.payments_outlined),
+        PosSelectOption(
+          'cash_drawer',
+          'Cash - Cash drawer',
+          Icons.point_of_sale_outlined,
+        ),
+        PosSelectOption('card', 'Card', Icons.credit_card_outlined),
+        PosSelectOption(
+          'bank_transfer',
+          'Bank transfer',
+          Icons.account_balance_outlined,
+        ),
+        PosSelectOption('other', 'Other', Icons.more_horiz_rounded),
+      ],
+    );
+    final paid = _nonNegativeMoneyCents(amount.text) ?? 0;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.bar,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Payment and expense',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth < 430
+                ? Column(
+                    children: [
+                      amountField,
+                      const SizedBox(height: 10),
+                      methodField,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: amountField),
+                      const SizedBox(width: 10),
+                      Expanded(child: methodField),
+                    ],
+                  ),
+          ),
+          if (paid > 0) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: saving ? null : onChooseDate,
+                icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                label: Text('Payment date · ${BusinessDate.iso(paymentDate)}'),
+              ),
+            ),
+          ],
+          const Text(
+            'Only the amount paid is added to expenses. Record later payments from the asset actions menu.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF849487)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AssetPaymentDialog extends StatefulWidget {
+  const _AssetPaymentDialog({required this.repository, required this.asset});
+  final AssetRepository repository;
+  final AssetRecord asset;
+
+  @override
+  State<_AssetPaymentDialog> createState() => _AssetPaymentDialogState();
+}
+
+class _AssetPaymentDialogState extends State<_AssetPaymentDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _requestId = const Uuid().v4();
+  late final TextEditingController _amount;
+  final _note = TextEditingController();
+  DateTime _date = BusinessDate.today();
+  String _method = 'cash';
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _amount = TextEditingController(
+      text: widget.asset.outstandingAmount.toStringAsFixed(2),
+    );
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _chooseDate() async {
+    final selected = await showPosDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: BusinessDate.today(),
+      helpText: 'Select payment date',
+    );
+    if (selected != null && mounted) {
+      setState(() => _date = BusinessDate.date(selected));
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final cents = _nonNegativeMoneyCents(_amount.text)!;
+      final saved = await runAdminWriteWithPinRetry(context, () async {
+        await widget.repository.recordPayment(
+          assetId: widget.asset.id,
+          amountCents: cents,
+          paymentDate: _date,
+          paymentMethod: _method,
+          requestId: _requestId,
+          note: _note.text,
+        );
+      });
+      if (saved && mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = PosPalette.of(context);
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 500,
+          maxHeight: MediaQuery.sizeOf(context).height * .9,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: SizedBox(
+            width: 460,
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PosDialogHeader(
+                    icon: Icons.payments_outlined,
+                    title: 'Record asset payment',
+                    subtitle: widget.asset.name,
+                    onClose: () => Navigator.pop(context, false),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Outstanding balance: ${_money(widget.asset.outstandingAmount)}',
+                    style: TextStyle(color: palette.muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : _chooseDate,
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: Text('Payment date · ${BusinessDate.iso(_date)}'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _amount,
+                    enabled: !_saving,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'^\d{0,10}(?:\.\d{0,2})?$'),
+                      ),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Amount paid (Rs.)',
+                    ),
+                    validator: (value) {
+                      final cents = _nonNegativeMoneyCents(value ?? '');
+                      if (cents == null || cents <= 0) {
+                        return 'Enter a positive amount.';
+                      }
+                      if (cents >
+                          (widget.asset.outstandingAmount * 100).round()) {
+                        return 'Amount cannot exceed the outstanding balance.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  PosSelectField<String>(
+                    label: 'Paid using',
+                    value: _method,
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _method = value),
+                    options: const [
+                      PosSelectOption('cash', 'Cash', Icons.payments_outlined),
+                      PosSelectOption(
+                        'cash_drawer',
+                        'Cash - Cash drawer',
+                        Icons.point_of_sale_outlined,
+                      ),
+                      PosSelectOption(
+                        'card',
+                        'Card',
+                        Icons.credit_card_outlined,
+                      ),
+                      PosSelectOption(
+                        'bank_transfer',
+                        'Bank transfer',
+                        Icons.account_balance_outlined,
+                      ),
+                      PosSelectOption(
+                        'other',
+                        'Other',
+                        Icons.more_horiz_rounded,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _note,
+                    enabled: !_saving,
+                    maxLength: 200,
+                    decoration: const InputDecoration(
+                      labelText: 'Note (optional)',
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.pop(context, false),
+                        child: const Text('Cancel'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        onPressed: _saving ? null : _save,
+                        icon: const Icon(Icons.save_outlined),
+                        label: Text(_saving ? 'Saving…' : 'Save payment'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+int? _nonNegativeMoneyCents(String value) {
+  final text = value.trim();
+  if (!RegExp(r'^\d{1,10}(?:\.\d{1,2})?$').hasMatch(text)) return null;
+  final parts = text.split('.');
+  return int.parse(parts[0]) * 100 +
+      (parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0')));
+}
 
 IconData _statusIcon(AssetStatus status) => switch (status) {
   AssetStatus.active => Icons.check_circle_outline,
@@ -1019,5 +1598,3 @@ IconData _statusIcon(AssetStatus status) => switch (status) {
 String _money(double amount) => 'Rs. ${amount.toStringAsFixed(2)}';
 String _date(DateTime? date) =>
     date == null ? 'No purchase date' : BusinessDate.iso(date);
-String _empty(String? value) =>
-    value == null || value.trim().isEmpty ? '—' : value.trim();

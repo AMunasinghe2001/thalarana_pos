@@ -39,6 +39,35 @@ own restrictive Admin-session policies, so Cashier accounts cannot read or
 change fixed-asset data, while Admin access continues to work before a PIN is
 configured and requires a verified PIN session after one is configured.
 
+Apply `asset_category_icons.sql` after `assets.sql` to save the icon choice
+for each category. Existing built-in categories receive their current matching
+icons; new categories can choose an icon in the category form, and existing
+ones can change it from Manage asset categories.
+
+Apply `finance_category_rename.sql` after `finance_categories.sql` and
+`backend_role_security.sql` to enable Admin-PIN-protected category renaming in
+Income & Expenses > Manage categories. Renaming affects new entries; historical
+ledger entries retain the category name saved when they were recorded. The
+system `Asset purchase` category is locked because automatic asset payments
+depend on it.
+
+To link fixed-asset purchases to Income & Expenses, apply
+`asset_purchase_expenses.sql` after `assets.sql`, `finance_categories.sql`,
+`cash_drawer_payment_method.sql`, and the backend Admin/PIN policies. It adds
+the optional paid amount and payment history, and records each actual payment
+once under the `Asset purchase` expense category. Only the paid amount is
+included in expenses; any outstanding balance is recorded when a later payment
+is made from the Assets page. Since this uses `finance_entries`, existing
+Income & Expenses and business reports include the payment automatically.
+Asset purchase expense records remain linked to their asset payments and are
+corrected through the Assets workflow.
+
+Optional starter/demo equipment rows can be inserted after that migration by
+running `sample_assets.sql` in the Supabase SQL Editor. They are clearly tagged
+as demo records and start with no payments, so they do not add made-up expenses
+to the financial reports. Replace or remove them with the restaurant's actual
+asset and payment information.
+
 Apply `first_admin_bootstrap.sql` after `backend_role_security.sql`. In a clean
 handoff database, the only verified Auth account can receive the `admin` app
 role automatically during signup or its first sign-in. The same email and

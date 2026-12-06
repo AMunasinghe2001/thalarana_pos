@@ -59,6 +59,17 @@ class AccountsRepository {
     AppDataSync.changed({AppDataArea.accounts});
   }
 
+  Future<void> renameCategory({
+    required String id,
+    required String name,
+  }) async {
+    await client.rpc(
+      'rename_finance_category',
+      params: {'p_id': id, 'p_name': name.trim()},
+    );
+    AppDataSync.changed({AppDataArea.accounts});
+  }
+
   Future<void> setCategoryActive(String id, bool active) async {
     await client.rpc(
       'set_finance_category_active',

@@ -5,18 +5,34 @@ class AssetCategory {
     required this.id,
     required this.name,
     required this.isActive,
+    this.iconKey = 'category',
   });
 
   final String id;
   final String name;
   final bool isActive;
+  final String iconKey;
 
-  factory AssetCategory.fromJson(Map<String, dynamic> json) => AssetCategory(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    isActive: json['is_active'] as bool? ?? true,
-  );
+  factory AssetCategory.fromJson(Map<String, dynamic> json) {
+    final name = json['name'] as String;
+    return AssetCategory(
+      id: json['id'] as String,
+      name: name,
+      isActive: json['is_active'] as bool? ?? true,
+      iconKey:
+          json['icon_key'] as String? ?? _defaultAssetCategoryIconKey(name),
+    );
+  }
 }
+
+String _defaultAssetCategoryIconKey(String name) =>
+    switch (name.toLowerCase()) {
+      'kitchenware' => 'kitchenware',
+      'appliances' => 'appliances',
+      'furniture' => 'furniture',
+      'pos & electronics' => 'pos',
+      _ => 'category',
+    };
 
 extension AssetStatusDetails on AssetStatus {
   String get databaseValue => switch (this) {
@@ -48,6 +64,7 @@ class AssetRecord {
     required this.category,
     required this.quantity,
     required this.purchaseCost,
+    this.paidAmount = 0,
     required this.status,
     this.purchaseDate,
     this.assetCode,
@@ -61,6 +78,9 @@ class AssetRecord {
 
   /// Total historical purchase cost for this record, not unit cost.
   final double purchaseCost;
+  final double paidAmount;
+  double get outstandingAmount =>
+      (purchaseCost - paidAmount).clamp(0, double.infinity);
   final DateTime? purchaseDate;
   final AssetStatus status;
   final String? assetCode;
@@ -72,6 +92,7 @@ class AssetRecord {
     category: json['category'] as String,
     quantity: (json['quantity'] as num).toInt(),
     purchaseCost: (json['purchase_cost'] as num).toDouble(),
+    paidAmount: (json['paid_amount'] as num?)?.toDouble() ?? 0,
     purchaseDate: json['purchase_date'] == null
         ? null
         : DateTime.parse(json['purchase_date'] as String),

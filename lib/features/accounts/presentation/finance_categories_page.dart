@@ -3,6 +3,7 @@ import '../../../core/widgets/pos_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/admin_passcode_dialog.dart';
 import '../data/accounts_repository.dart';
 import '../../admin/presentation/admin_dashboard.dart';
 
@@ -102,6 +103,68 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
     }
   }
 
+  Future<void> _edit(FinanceCategory category) async {
+    final controller = TextEditingController(text: category.name);
+    final formKey = GlobalKey<FormState>();
+    final name = await showPosDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: PosDialogHeader(
+          icon: Icons.edit_outlined,
+          title: 'Edit category',
+          subtitle: 'New entries use the updated category name',
+          onClose: () => Navigator.pop(context),
+        ),
+        content: SizedBox(
+          width: 420,
+          child: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 80,
+              decoration: const InputDecoration(labelText: 'Category name *'),
+              validator: (value) => (value ?? '').trim().isEmpty
+                  ? 'Enter a category name.'
+                  : null,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.pop(context, controller.text.trim());
+            },
+            child: const Text('Save changes'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name == category.name || !mounted) return;
+    try {
+      final saved = await runAdminWriteWithPinRetry(
+        context,
+        () => _repository.renameCategory(id: category.id, name: name),
+      );
+      if (saved) await refresh();
+    } catch (error) {
+      if (mounted) {
+        final message = error.toString().contains('23505')
+            ? 'A category with that name already exists.'
+            : error.toString().contains('Asset purchase')
+            ? 'Asset purchase is linked to automatic asset payments and cannot be renamed.'
+            : accountsError(error);
+        setState(() => _error = message);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(24),
@@ -191,6 +254,7 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
                   : Icons.remove_circle_outline,
               categories: _categories.where((c) => c.type == type).toList(),
               onToggle: _toggle,
+              onEdit: _edit,
               emptyText: type == 'income'
                   ? 'No income categories yet.'
                   : 'No expense categories yet.',
@@ -208,6 +272,7 @@ class _CategorySection extends StatelessWidget {
     required this.icon,
     required this.categories,
     required this.onToggle,
+    required this.onEdit,
     required this.emptyText,
   });
 
@@ -215,6 +280,7 @@ class _CategorySection extends StatelessWidget {
   final IconData icon;
   final List<FinanceCategory> categories;
   final ValueChanged<FinanceCategory> onToggle;
+  final ValueChanged<FinanceCategory> onEdit;
 
   @override
   Widget build(BuildContext context) => DashboardPanel(
@@ -259,9 +325,30 @@ class _CategorySection extends StatelessWidget {
                     : 'Archived · retained in existing history',
                 style: const TextStyle(color: Color(0xFF99A69B), fontSize: 12),
               ),
-              trailing: Switch(
-                value: category.isActive,
-                onChanged: (_) => onToggle(category),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (category.name.toLowerCase() == 'asset purchase')
+                    const Tooltip(
+                      message:
+                          'This category is required for automatic asset payments.',
+                      child: Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(Icons.lock_outline, size: 18),
+                      ),
+                    )
+                  else ...[
+                    IconButton(
+                      tooltip: 'Edit category name',
+                      onPressed: () => onEdit(category),
+                      icon: const Icon(Icons.edit_outlined, size: 19),
+                    ),
+                    Switch(
+                      value: category.isActive,
+                      onChanged: (_) => onToggle(category),
+                    ),
+                  ],
+                ],
               ),
             ),
       ],

@@ -7,6 +7,7 @@ import '../../../core/widgets/admin_passcode_dialog.dart';
 import '../../admin/presentation/admin_dashboard.dart';
 import '../data/asset_record.dart';
 import '../data/asset_repository.dart';
+import 'asset_category_icons.dart';
 
 class AssetCategoriesPage extends StatefulWidget {
   const AssetCategoriesPage({
@@ -67,50 +68,186 @@ class AssetCategoriesPageState extends State<AssetCategoriesPage> {
 
   Future<void> _addCategory() async {
     final controller = TextEditingController();
-    final name = await showPosDialog<String>(
+    final formKey = GlobalKey<FormState>();
+    var iconKey = 'category';
+    final draft = await showPosDialog<_AssetCategoryDraft>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: PosDialogHeader(
-          icon: Icons.category_outlined,
-          title: 'Add asset category',
-          subtitle: 'Organize restaurant equipment and fixed assets',
-          onClose: () => Navigator.pop(context),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Category name *'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: PosDialogHeader(
+            icon: Icons.category_outlined,
+            title: 'Add asset category',
+            subtitle: 'Choose the icon shown beside this category',
+            onClose: () => Navigator.pop(context),
           ),
-          FilledButton(
-            onPressed: () {
-              final value = controller.text.trim();
-              if (value.isNotEmpty) Navigator.pop(context, value);
-            },
-            child: const Text('Add category'),
+          content: SizedBox(
+            width: 460,
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: controller,
+                    autofocus: true,
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      labelText: 'Category name *',
+                    ),
+                    validator: (value) => (value ?? '').trim().isEmpty
+                        ? 'Enter a category name.'
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Choose an icon',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 222,
+                    child: GridView.builder(
+                      itemCount: assetCategoryIconOptions.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 4,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 1.15,
+                          ),
+                      itemBuilder: (context, index) {
+                        final option = assetCategoryIconOptions[index];
+                        final selected = option.key == iconKey;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () =>
+                              setDialogState(() => iconKey = option.key),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppTheme.posGreen.withValues(alpha: .12)
+                                  : Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected
+                                    ? AppTheme.posGreen
+                                    : const Color(0xFFD5E0D7),
+                                width: selected ? 1.5 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  option.icon,
+                                  size: 21,
+                                  color: AppTheme.posGreen,
+                                ),
+                                const SizedBox(height: 4),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
+                                  child: Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 10),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!formKey.currentState!.validate()) return;
+                Navigator.pop(
+                  context,
+                  _AssetCategoryDraft(controller.text.trim(), iconKey),
+                );
+              },
+              child: const Text('Add category'),
+            ),
+          ],
+        ),
       ),
     );
     controller.dispose();
-    if (name == null || !mounted) return;
+    if (draft == null || !mounted) return;
     try {
-      final saved = await runAdminWriteWithPinRetry(
-        context,
-        () => widget.repository.saveCategory(name),
-      );
+      var iconSaved = true;
+      final saved = await runAdminWriteWithPinRetry(context, () async {
+        iconSaved = await widget.repository.saveCategory(
+          draft.name,
+          draft.iconKey,
+        );
+      });
       if (!saved) return;
       await refresh();
+      if (!iconSaved && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Category saved. Run asset_category_icons.sql to save its selected icon.',
+            ),
+          ),
+        );
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
           _error = error.toString().contains('23505')
               ? 'That category already exists.'
+              : error.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _editCategory(AssetCategory category) async {
+    final draft = await showPosDialog<_AssetCategoryDraft>(
+      context: context,
+      builder: (context) => _AssetCategoryEditor(category: category),
+    );
+    if (draft == null || !mounted) return;
+    try {
+      var iconSaved = true;
+      final saved = await runAdminWriteWithPinRetry(context, () async {
+        iconSaved = await widget.repository.updateCategory(
+          id: category.id,
+          name: draft.name,
+          iconKey: draft.iconKey,
+        );
+      });
+      if (saved) await refresh();
+      if (saved && !iconSaved && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Category name saved. Run asset_category_icons.sql to save its selected icon.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString().contains('23505')
+              ? 'That category name already exists. Choose another name.'
               : error.toString();
         });
       }
@@ -241,9 +378,7 @@ class AssetCategoriesPageState extends State<AssetCategoriesPage> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
-                        category.isActive
-                            ? Icons.label_outline
-                            : Icons.label_off_outlined,
+                        assetCategoryIcon(category.iconKey),
                         color: category.isActive
                             ? AppTheme.posGreen
                             : const Color(0xFF99A69B),
@@ -254,9 +389,19 @@ class AssetCategoriesPageState extends State<AssetCategoriesPage> {
                             ? 'Available in asset forms'
                             : 'Inactive · existing asset records are kept',
                       ),
-                      trailing: Switch.adaptive(
-                        value: category.isActive,
-                        onChanged: (_) => _toggle(category),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Edit category name and icon',
+                            onPressed: () => _editCategory(category),
+                            icon: const Icon(Icons.edit_outlined, size: 19),
+                          ),
+                          Switch.adaptive(
+                            value: category.isActive,
+                            onChanged: (_) => _toggle(category),
+                          ),
+                        ],
                       ),
                     ),
               ],
@@ -264,5 +409,141 @@ class AssetCategoriesPageState extends State<AssetCategoriesPage> {
           ),
       ],
     ),
+  );
+}
+
+class _AssetCategoryDraft {
+  const _AssetCategoryDraft(this.name, this.iconKey);
+  final String name;
+  final String iconKey;
+}
+
+class _AssetCategoryEditor extends StatefulWidget {
+  const _AssetCategoryEditor({required this.category});
+  final AssetCategory category;
+
+  @override
+  State<_AssetCategoryEditor> createState() => _AssetCategoryEditorState();
+}
+
+class _AssetCategoryEditorState extends State<_AssetCategoryEditor> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late String _iconKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.category.name);
+    _iconKey = widget.category.iconKey;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: PosDialogHeader(
+      icon: Icons.category_outlined,
+      title: 'Edit asset category',
+      subtitle: 'Update the category name and icon',
+      onClose: () => Navigator.pop(context),
+    ),
+    content: SizedBox(
+      width: 460,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _name,
+              autofocus: true,
+              maxLength: 80,
+              decoration: const InputDecoration(labelText: 'Category name *'),
+              validator: (value) => (value ?? '').trim().isEmpty
+                  ? 'Enter a category name.'
+                  : null,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Choose an icon',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 222,
+              child: GridView.builder(
+                itemCount: assetCategoryIconOptions.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1.15,
+                ),
+                itemBuilder: (context, index) {
+                  final option = assetCategoryIconOptions[index];
+                  final selected = option.key == _iconKey;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() => _iconKey = option.key),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppTheme.posGreen.withValues(alpha: .12)
+                            : Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: selected
+                              ? AppTheme.posGreen
+                              : const Color(0xFFD5E0D7),
+                          width: selected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(option.icon, size: 21, color: AppTheme.posGreen),
+                          const SizedBox(height: 4),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: Text(
+                              option.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.pop(
+            context,
+            _AssetCategoryDraft(_name.text.trim(), _iconKey),
+          );
+        },
+        child: const Text('Save changes'),
+      ),
+    ],
   );
 }
