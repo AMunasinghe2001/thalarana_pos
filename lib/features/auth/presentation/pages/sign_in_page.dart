@@ -11,9 +11,10 @@ import '../../../pos/presentation/pages/pos_page.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
 
 const _ink = Color(0xFF26362E);
-const _orange = Color(0xFFE87736);
+const _orange = Color(0xFFC65316);
 const _cream = Color(0xFFF7F5EF);
 const _resendCooldownSeconds = 60;
+const _authFieldTextStyle = TextStyle(color: _ink, fontSize: 15);
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -703,7 +704,7 @@ class _SignInPageState extends State<SignInPage> {
                 padding: EdgeInsets.only(bottom: 18),
                 child: Text(
                   'Thal Arana POS  •  Made for a great service',
-                  style: TextStyle(fontSize: 11, color: Color(0xFF92988F)),
+                  style: TextStyle(fontSize: 11, color: Color(0xFF68756D)),
                 ),
               ),
             ],
@@ -749,7 +750,7 @@ class _SignInPageState extends State<SignInPage> {
         SizedBox(height: compact ? 10 : 17),
         const Text(
           'From the first order to the last bill,\nkeep your counter running beautifully.',
-          style: TextStyle(color: Color(0xFF7E877F), fontSize: 16, height: 1.7),
+          style: TextStyle(color: Color(0xFF68756D), fontSize: 16, height: 1.7),
         ),
         SizedBox(height: compact ? 4 : 12),
         SizedBox(
@@ -876,7 +877,7 @@ class _SignInPageState extends State<SignInPage> {
                       _creatingAccount,
                     )),
                     style: const TextStyle(
-                      color: Color(0xFF8B928C),
+                      color: Color(0xFF68756D),
                       fontSize: 14,
                     ),
                   ),
@@ -943,6 +944,7 @@ class _SignInPageState extends State<SignInPage> {
                                 TextFormField(
                                   controller: _password,
                                   enabled: !_busy,
+                                  style: _authFieldTextStyle,
                                   obscureText: _newPasswordHidden,
                                   autofillHints: const [
                                     AutofillHints.newPassword,
@@ -984,6 +986,7 @@ class _SignInPageState extends State<SignInPage> {
                                 TextFormField(
                                   controller: _confirmPassword,
                                   enabled: !_busy,
+                                  style: _authFieldTextStyle,
                                   obscureText: _confirmNewPasswordHidden,
                                   autofillHints: const [
                                     AutofillHints.newPassword,
@@ -1229,6 +1232,7 @@ class _SignInPageState extends State<SignInPage> {
                                   TextFormField(
                                     controller: _displayName,
                                     enabled: !_busy,
+                                    style: _authFieldTextStyle,
                                     textInputAction: TextInputAction.next,
                                     decoration: _decoration(
                                       'Name shown on cashier reports',
@@ -1246,6 +1250,7 @@ class _SignInPageState extends State<SignInPage> {
                                 TextFormField(
                                   controller: _email,
                                   enabled: !_busy,
+                                  style: _authFieldTextStyle,
                                   keyboardType: TextInputType.emailAddress,
                                   textInputAction:
                                       _creatingAccount || _passwordLogin
@@ -1275,6 +1280,7 @@ class _SignInPageState extends State<SignInPage> {
                                   TextFormField(
                                     controller: _password,
                                     enabled: !_busy,
+                                    style: _authFieldTextStyle,
                                     obscureText: _hidden,
                                     autofillHints: [
                                       _creatingAccount
@@ -1348,7 +1354,7 @@ class _SignInPageState extends State<SignInPage> {
                                                   key: ValueKey(_hidden),
                                                   size: 20,
                                                   color: const Color(
-                                                    0xFF9DA49D,
+                                                    0xFF68756D,
                                                   ),
                                                 ),
                                               ),
@@ -1372,6 +1378,7 @@ class _SignInPageState extends State<SignInPage> {
                                   TextFormField(
                                     controller: _confirmPassword,
                                     enabled: !_busy,
+                                    style: _authFieldTextStyle,
                                     obscureText: _hidden,
                                     textInputAction: TextInputAction.done,
                                     onFieldSubmitted: (_) => _signIn(),
@@ -1530,7 +1537,7 @@ class _SignInPageState extends State<SignInPage> {
                                       'Please sign in with this email to continue.',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
-                                        color: Color(0xFF737C74),
+                                        color: Color(0xFF68756D),
                                         fontSize: 13,
                                       ),
                                     ),
@@ -1584,14 +1591,14 @@ class _SignInPageState extends State<SignInPage> {
                     children: [
                       Icon(
                         Icons.verified_user_outlined,
-                        color: Color(0xFFA0A79E),
+                        color: Color(0xFF68756D),
                         size: 14,
                       ),
                       SizedBox(width: 6),
                       Text(
                         'Secure access for your restaurant team',
                         style: TextStyle(
-                          color: Color(0xFF9AA196),
+                          color: Color(0xFF68756D),
                           fontSize: 10,
                         ),
                       ),
@@ -1623,10 +1630,10 @@ class _SignInPageState extends State<SignInPage> {
     required bool compact,
   }) => InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: Color(0xFFADB3AA), fontSize: 13),
+    hintStyle: const TextStyle(color: Color(0xFF68756D), fontSize: 13),
     errorMaxLines: compact ? 1 : null,
     errorStyle: compact ? const TextStyle(fontSize: 11, height: 1) : null,
-    prefixIcon: Icon(icon, size: 20, color: const Color(0xFF9BA597)),
+    prefixIcon: Icon(icon, size: 20, color: const Color(0xFF748177)),
     filled: true,
     fillColor: const Color(0xFFFAFBF7),
     contentPadding: EdgeInsets.symmetric(
@@ -1659,7 +1666,7 @@ class _Benefit extends StatelessWidget {
       const SizedBox(height: 7),
       Text(
         text,
-        style: const TextStyle(color: Color(0xFF87907F), fontSize: 10),
+        style: const TextStyle(color: Color(0xFF68756D), fontSize: 10),
       ),
     ],
   );

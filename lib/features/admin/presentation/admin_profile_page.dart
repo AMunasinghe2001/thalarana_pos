@@ -10,6 +10,10 @@ import '../data/admin_profile_model.dart';
 import '../data/admin_profile_repository.dart';
 import '../services/daily_email_report_service.dart';
 
+// Keep the email delivery UI available in code, but hidden until the cloud
+// delivery setup is ready to be enabled for this installation.
+const bool _showEmailReportControls = false;
+
 class AdminProfilePage extends StatefulWidget {
   const AdminProfilePage({
     super.key,
@@ -1041,99 +1045,103 @@ class AdminProfilePageState extends State<AdminProfilePage> {
             const SizedBox(height: 20),
 
             // Section 2: Automated Email Delivery Settings
-            _sectionCard(
-              title: 'End-of-Day Email Report',
-              icon: Icons.mark_email_read_outlined,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Enable Daily Summary Email',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: const Text(
-                      'Cloud delivery at 23:59 Asia/Colombo, even when the POS is closed.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF99A69B)),
-                    ),
-                    value: _dailyReportEnabled,
-                    activeThumbColor: AppTheme.posGreen,
-                    onChanged: (v) => setState(() => _dailyReportEnabled = v),
-                  ),
-                  const Divider(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextFormField(
-                          controller: _reportEmailController,
-                          decoration: const InputDecoration(
-                            labelText: 'Recipient Email Address',
-                            prefixIcon: Icon(Icons.forward_to_inbox_outlined),
-                            hintText: 'Leave empty to use Owner Email',
-                          ),
+            if (_showEmailReportControls)
+              _sectionCard(
+                title: 'End-of-Day Email Report',
+                icon: Icons.mark_email_read_outlined,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Enable Daily Summary Email',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text(
+                        'Cloud delivery at 23:59 Asia/Colombo, even when the POS is closed.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF99A69B),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        flex: 1,
-                        child: TextFormField(
-                          controller: _reportTimeController,
-                          readOnly: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Cloud schedule',
-                            prefixIcon: Icon(Icons.schedule_outlined),
-                            hintText: '23:59',
-                            helperText: 'Asia/Colombo',
+                      value: _dailyReportEnabled,
+                      activeThumbColor: AppTheme.posGreen,
+                      onChanged: (v) => setState(() => _dailyReportEnabled = v),
+                    ),
+                    const Divider(height: 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: TextFormField(
+                            controller: _reportEmailController,
+                            decoration: const InputDecoration(
+                              labelText: 'Recipient Email Address',
+                              prefixIcon: Icon(Icons.forward_to_inbox_outlined),
+                              hintText: 'Leave empty to use Owner Email',
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          flex: 1,
+                          child: TextFormField(
+                            controller: _reportTimeController,
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Cloud schedule',
+                              prefixIcon: Icon(Icons.schedule_outlined),
+                              hintText: '23:59',
+                              helperText: 'Asia/Colombo',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.lock_outline),
+                      title: Text('Email delivery credentials'),
+                      subtitle: Text(
+                        'Resend is configured as a server-side Supabase secret; it is never stored on this device.',
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.lock_outline),
-                    title: Text('Email delivery credentials'),
-                    subtitle: Text(
-                      'Resend is configured as a server-side Supabase secret; it is never stored on this device.',
                     ),
-                  ),
-                  const Divider(height: 24),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Include Sales in Email Report',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    const Divider(height: 24),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Include Sales in Email Report',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      value: _sendSales,
+                      activeThumbColor: AppTheme.posGreen,
+                      onChanged: (v) => setState(() => _sendSales = v),
                     ),
-                    value: _sendSales,
-                    activeThumbColor: AppTheme.posGreen,
-                    onChanged: (v) => setState(() => _sendSales = v),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Include Expenses in Email Report',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Include Expenses in Email Report',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      value: _sendExpenses,
+                      activeThumbColor: AppTheme.posGreen,
+                      onChanged: (v) => setState(() => _sendExpenses = v),
                     ),
-                    value: _sendExpenses,
-                    activeThumbColor: AppTheme.posGreen,
-                    onChanged: (v) => setState(() => _sendExpenses = v),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Include Inventory in Email Report',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Include Inventory in Email Report',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      value: _sendInventory,
+                      activeThumbColor: AppTheme.posGreen,
+                      onChanged: (v) => setState(() => _sendInventory = v),
                     ),
-                    value: _sendInventory,
-                    activeThumbColor: AppTheme.posGreen,
-                    onChanged: (v) => setState(() => _sendInventory = v),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
 
             const SizedBox(height: 20),
 
@@ -1273,25 +1281,26 @@ class AdminProfilePageState extends State<AdminProfilePage> {
                   icon: const Icon(Icons.visibility_outlined),
                   label: const Text("Preview Today's Report"),
                 ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 16,
+                if (_showEmailReportControls)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 16,
+                      ),
+                    ),
+                    onPressed: _sendingTest ? null : _sendTestEmail,
+                    icon: _sendingTest
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send_outlined),
+                    label: Text(
+                      _sendingTest ? 'Sending...' : 'Send Test Email Now',
                     ),
                   ),
-                  onPressed: _sendingTest ? null : _sendTestEmail,
-                  icon: _sendingTest
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send_outlined),
-                  label: Text(
-                    _sendingTest ? 'Sending...' : 'Send Test Email Now',
-                  ),
-                ),
               ],
             ),
           ],
