@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../suppliers/presentation/grn_report_dialog.dart';
 import 'reports/cash_drawer_report_page.dart';
@@ -30,6 +31,7 @@ class ReportsPage extends StatefulWidget {
 }
 
 class ReportsPageState extends State<ReportsPage> {
+  late final AppAutoRefresh _autoRefresh;
   final _grnKey = GlobalKey<GrnStockReportPageState>();
   final _salesKey = GlobalKey<SalesReportPageState>();
   final _financeKey = GlobalKey<FinanceReportPageState>();
@@ -63,8 +65,26 @@ class ReportsPageState extends State<ReportsPage> {
   @override
   void initState() {
     super.initState();
+    _autoRefresh = AppAutoRefresh(
+      areas: {
+        AppDataArea.orders,
+        AppDataArea.menu,
+        AppDataArea.accounts,
+        AppDataArea.suppliers,
+        AppDataArea.shifts,
+      },
+      refresh: refresh,
+      canRefresh: () => mounted && section != null,
+      canPoll: () => false,
+    );
     final initial = widget.selectedSection;
     if (initial != null && initial != 'settings') _openedSections.add(initial);
+  }
+
+  @override
+  void dispose() {
+    _autoRefresh.dispose();
+    super.dispose();
   }
 
   @override

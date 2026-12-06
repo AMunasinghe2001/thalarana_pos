@@ -622,7 +622,7 @@ class _InventoryFormState extends State<_InventoryForm> {
               : e.code == 'PGRST202'
               ? 'Stock service is not installed in Supabase. Run supabase/inventory.sql in SQL Editor, then try again.'
               : e.code == '42501'
-              ? 'Your account does not have permission to save inventory. Check Supabase access policies.'
+              ? 'Admin access was denied. If an Admin PIN is configured, verify it again and retry. If this is the first setup, confirm that this account has the Admin role.'
               : e.message,
         );
       }

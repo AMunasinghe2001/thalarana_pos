@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/data/app_data_sync.dart';
 
 class GrnRepository {
   GrnRepository(this.client);
@@ -39,16 +40,19 @@ class GrnRepository {
     required String receiverName,
     required String qualityNote,
     required List<Map<String, dynamic>> lines,
-  }) => client.rpc(
-    'complete_supplier_grn',
-    params: {
-      'p_purchase_id': purchaseId,
-      'p_po_number': poNumber.trim(),
-      'p_receiver_name': receiverName.trim(),
-      'p_quality_note': qualityNote.trim(),
-      'p_lines': lines,
-    },
-  );
+  }) async {
+    await client.rpc(
+      'complete_supplier_grn',
+      params: {
+        'p_purchase_id': purchaseId,
+        'p_po_number': poNumber.trim(),
+        'p_receiver_name': receiverName.trim(),
+        'p_quality_note': qualityNote.trim(),
+        'p_lines': lines,
+      },
+    );
+    AppDataSync.changed({AppDataArea.suppliers, AppDataArea.menu});
+  }
 }
 
 typedef GrnLineCost = ({

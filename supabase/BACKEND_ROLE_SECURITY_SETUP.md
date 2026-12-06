@@ -37,6 +37,11 @@ role automatically during signup or its first sign-in. The same email and
 password then work for POS; opening Admin uses the separate Admin PIN. Later
 accounts are not assigned a role automatically.
 
+If `backend_role_security.sql` is already installed, also apply
+`fix_admin_writes_when_pin_disabled.sql`. This lets the first Admin manage the
+menu before an Admin PIN has been configured. Once a PIN is configured, Admin
+writes require a valid PIN verification for the current Auth session.
+
 Before handoff, enable email sign-ups in the Supabase Auth settings. The app's
 first-account registration sends an email OTP. OTP login does not create users;
 if the email has no account, Supabase returns `Signups not allowed for otp`,

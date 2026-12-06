@@ -50,11 +50,15 @@ $$;
 create or replace function private.is_admin_session()
 returns boolean language sql stable security definer
 set search_path = private, auth, pg_temp as $$
-  select private.current_staff_role() = 'admin' and exists (
-    select 1 from private.admin_pin_sessions s
-    where s.user_id = auth.uid() and s.verified_until > now()
-      and s.auth_session_id = coalesce(auth.jwt()->>'session_id','')
-  )
+  select private.current_staff_role() = 'admin'
+    and (
+      not exists (select 1 from private.admin_pin_secrets where singleton)
+      or exists (
+        select 1 from private.admin_pin_sessions s
+        where s.user_id = auth.uid() and s.verified_until > now()
+          and s.auth_session_id = coalesce(auth.jwt()->>'session_id','')
+      )
+    )
 $$;
 revoke all on function private.current_staff_role() from public, anon;
 revoke all on function private.is_staff() from public, anon;
