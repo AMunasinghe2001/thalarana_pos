@@ -12,6 +12,10 @@ create table if not exists public.finance_categories (
 );
 create unique index if not exists finance_categories_type_name_idx
   on public.finance_categories(entry_type, lower(name));
+-- Keep supplier payments visible as a system expense category.
+insert into public.finance_categories(entry_type, name, is_active)
+values ('expense', 'Supplier payment', true)
+on conflict (entry_type, (lower(name))) do update set is_active = true;
 create index if not exists finance_categories_active_idx
   on public.finance_categories(entry_type, name) where is_active;
 alter table public.finance_categories enable row level security;
@@ -47,9 +51,14 @@ end $$;
 
 create or replace function public.set_finance_category_active(p_id uuid, p_active boolean)
 returns void language plpgsql security invoker set search_path = public as $$
-declare v_count integer;
+declare v_count integer; v_name text;
 begin
   if p_id is null or p_active is null then raise exception 'Invalid category update'; end if;
+  select name into v_name from public.finance_categories where id = p_id for update;
+  if not found then raise exception 'Category not found or access denied'; end if;
+  if lower(v_name) in ('asset purchase', 'supplier payment') then
+    raise exception 'System payment categories cannot be archived';
+  end if;
   update public.finance_categories set is_active = p_active where id = p_id;
   get diagnostics v_count = row_count;
   if v_count <> 1 then raise exception 'Category not found or access denied'; end if;

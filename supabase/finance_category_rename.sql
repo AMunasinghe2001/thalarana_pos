@@ -29,8 +29,8 @@ begin
   where id = p_id
   for update;
   if not found then raise exception 'Category not found or access denied'; end if;
-  if lower(v_current_name) = 'asset purchase' then
-    raise exception 'Asset purchase is reserved for automatic asset payments';
+  if lower(v_current_name) in ('asset purchase', 'supplier payment') then
+    raise exception 'This system payment category is reserved for automatic payments';
   end if;
 
   update public.finance_categories

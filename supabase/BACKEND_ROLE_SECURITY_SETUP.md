@@ -1,4 +1,4 @@
-# Backend role and secrets hardening
+﻿# Backend role and secrets hardening
 
 ## Migration order
 
@@ -48,8 +48,11 @@ Apply `finance_category_rename.sql` after `finance_categories.sql` and
 `backend_role_security.sql` to enable Admin-PIN-protected category renaming in
 Income & Expenses > Manage categories. Renaming affects new entries; historical
 ledger entries retain the category name saved when they were recorded. The
-system `Asset purchase` category is locked because automatic asset payments
-depend on it.
+system `Asset purchase` and `Supplier payment` categories are locked because
+automatic asset and supplier payments depend on them. Apply
+`supplier_payment_expense_category.sql` to existing databases after the finance
+category, category rename, and supplier payment SQL setup scripts; it adds or
+reactivates the supplier payment category and protects it from manual edits.
 
 To link fixed-asset purchases to Income & Expenses, apply
 `asset_purchase_expenses.sql` after `assets.sql`, `finance_categories.sql`,
@@ -82,7 +85,7 @@ writes require a valid PIN verification for the current Auth session.
 Before handoff, enable email sign-ups in the Supabase Auth settings. The app's
 first-account registration sends an email OTP. OTP login does not create users;
 if the email has no account, Supabase returns `Signups not allowed for otp`,
-which the app presents as “No account was found; create an account first.” If
+which the app presents as â€œNo account was found; create an account first.â€ If
 new-user sign-ups are disabled in Supabase Auth, registration itself will be
 rejected and the app will explain that sign-ups must be enabled.
 
@@ -137,3 +140,7 @@ The Flutter app now starts at sign-in. A valid Auth session must also have a
 row in `private.staff_roles`. When Admin PIN protection is enabled, the PIN is
 verified through the database and its short-lived verification is bound to
 that Auth session.
+
+
+
+

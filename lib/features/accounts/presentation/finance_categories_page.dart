@@ -157,6 +157,8 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
       if (mounted) {
         final message = error.toString().contains('23505')
             ? 'A category with that name already exists.'
+            : error.toString().contains('system payment category')
+            ? 'This category is linked to payment history and cannot be renamed.'
             : error.toString().contains('Asset purchase')
             ? 'Asset purchase is linked to automatic asset payments and cannot be renamed.'
             : accountsError(error);
@@ -328,10 +330,12 @@ class _CategorySection extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (category.name.toLowerCase() == 'asset purchase')
+                  if (const {'asset purchase', 'supplier payment'}.contains(
+                    category.name.toLowerCase(),
+                  ))
                     const Tooltip(
                       message:
-                          'This category is required for automatic asset payments.',
+                          'This system category is linked to payment history and cannot be changed.',
                       child: Padding(
                         padding: EdgeInsets.all(10),
                         child: Icon(Icons.lock_outline, size: 18),
