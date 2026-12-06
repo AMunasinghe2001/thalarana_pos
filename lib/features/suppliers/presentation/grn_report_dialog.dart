@@ -451,66 +451,147 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                       decoration: BoxDecoration(
                         color: PosPalette.of(context).panel,
                         borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: PosPalette.of(context).border,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const ListTile(
-                            leading: Icon(
-                              Icons.inventory_2_outlined,
-                              color: AppTheme.posGreen,
-                            ),
-                            title: Text(
-                              'GRN Stock Report',
-                              style: TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                            subtitle: Text('Goods received / stock in'),
-                          ),
-                          const Divider(),
-                          const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Text(
-                              'SELECT A GRN',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFF99A69B),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: PosPalette.of(context).tileTop,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: PosPalette.of(context).border,
                               ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: PosPalette.of(
+                                      context,
+                                    ).tileSelectedTop,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.inventory_2_outlined,
+                                    color: AppTheme.posGreen,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'GRN Stock Report',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'Goods received / stock in',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            child: TextField(
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search),
-                                hintText: 'Search GRN, supplier, invoice, date',
-                                isDense: true,
-                              ),
-                              onChanged: (value) =>
-                                  setState(() => _query = value),
+                            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+                            child: Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'SELECT A GRN',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF99A69B),
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${filteredRows.length} records',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF99A69B),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                          TextField(
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.search),
+                              hintText: 'Search GRN, supplier, invoice, date',
+                              isDense: true,
+                            ),
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                          ),
+                          const SizedBox(height: 8),
                           Expanded(
                             child: filteredRows.isEmpty
                                 ? const Center(child: Text('No matching GRNs'))
                                 : ListView.separated(
                                     itemCount: filteredRows.length,
                                     separatorBuilder: (_, _) =>
-                                        const Divider(height: 1),
+                                        const SizedBox(height: 8),
                                     itemBuilder: (_, index) {
                                       final row = filteredRows[index];
-                                      return ListTile(
-                                        selected: row['id'] == _selectedId,
-                                        title: Text(
-                                          'GRN #${row['grn_number']}',
+                                      final isSelected =
+                                          row['id'] == _selectedId;
+                                      final palette = PosPalette.of(context);
+                                      return Container(
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? palette.tileSelectedTop
+                                              : palette.field,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? palette.accent.withValues(
+                                                    alpha: .55,
+                                                  )
+                                                : palette.border,
+                                          ),
                                         ),
-                                        subtitle: Text(
-                                          '${_supplier(row)}\n${_date(row['received_at'])} · PO ${_optional(row['po_number'])}',
+                                        child: ListTile(
+                                          selected: isSelected,
+                                          selectedTileColor: Colors.transparent,
+                                          leading: Icon(
+                                            isSelected
+                                                ? Icons.check_circle_outline
+                                                : Icons.receipt_long_outlined,
+                                            color: palette.accent,
+                                            size: 20,
+                                          ),
+                                          trailing: Icon(
+                                            Icons.chevron_right_rounded,
+                                            color: palette.muted,
+                                          ),
+                                          title: Text(
+                                            'GRN #${row['grn_number']}',
+                                          ),
+                                          subtitle: Text(
+                                            '${_supplier(row)}\n${_date(row['received_at'])} · PO ${_optional(row['po_number'])}',
+                                          ),
+                                          isThreeLine: true,
+                                          onTap: () => _select(row),
                                         ),
-                                        isThreeLine: true,
-                                        onTap: () => _select(row),
                                       );
                                     },
                                   ),

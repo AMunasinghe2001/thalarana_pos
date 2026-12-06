@@ -3,6 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/data/app_data_sync.dart';
+import '../../../../core/widgets/pos_select_field.dart';
 import '../../../accounts/data/business_report.dart';
 import '../../../accounts/presentation/business_date_controls.dart';
 import '../../data/admin_profile_repository.dart';
@@ -19,6 +20,7 @@ class SupplierReportPage extends StatefulWidget {
 }
 
 class SupplierReportPageState extends State<SupplierReportPage> {
+  static const _allSuppliersValue = '__all_suppliers__';
   bool _loading = true;
   String? _error;
   int _creditDays = kSupplierPaymentCreditDays;
@@ -100,6 +102,7 @@ class SupplierReportPageState extends State<SupplierReportPage> {
       : _dateField == SupplierDateField.due
       ? 'Due date'
       : 'Purchased date';
+
   String get _periodLabel => _range == null
       ? 'All dates'
       : '${BusinessDate.iso(_range!.start)} to ${BusinessDate.iso(_range!.end)}';
@@ -372,45 +375,70 @@ class SupplierReportPageState extends State<SupplierReportPage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (_mode == _ReportMode.purchases)
-                DropdownButton<SupplierDateField>(
-                  value: _dateField,
-                  items: const [
-                    DropdownMenuItem(
-                      value: SupplierDateField.purchased,
-                      child: Text('Filter: Purchased date'),
+                SizedBox(
+                  width: 220,
+                  child: PosSelectField<SupplierDateField>(
+                    label: 'Date filter',
+                    value: _dateField,
+                    options: const [
+                      PosSelectOption(
+                        SupplierDateField.purchased,
+                        'Purchased date',
+                        Icons.calendar_today_outlined,
+                      ),
+                      PosSelectOption(
+                        SupplierDateField.due,
+                        'Due date',
+                        Icons.event_available_outlined,
+                      ),
+                    ],
+                    onChanged: (value) => setState(() => _dateField = value),
+                  ),
+                ),
+              SizedBox(
+                width: 230,
+                child: PosSelectField<String>(
+                  label: 'Supplier',
+                  value: _supplierId ?? _allSuppliersValue,
+                  options: [
+                    const PosSelectOption(
+                      _allSuppliersValue,
+                      'All suppliers',
+                      Icons.groups_outlined,
                     ),
-                    DropdownMenuItem(
-                      value: SupplierDateField.due,
-                      child: Text('Filter: Due date'),
+                    for (final supplier in supplierEntries)
+                      PosSelectOption(
+                        supplier.key,
+                        supplier.value,
+                        Icons.storefront_outlined,
+                      ),
+                  ],
+                  onChanged: (value) => setState(
+                    () => _supplierId = value == _allSuppliersValue
+                        ? null
+                        : value,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 180,
+                child: PosSelectField<bool>(
+                  label: 'Sort order',
+                  value: _newestFirst,
+                  options: const [
+                    PosSelectOption(
+                      true,
+                      'Newest first',
+                      Icons.arrow_downward_rounded,
+                    ),
+                    PosSelectOption(
+                      false,
+                      'Oldest first',
+                      Icons.arrow_upward_rounded,
                     ),
                   ],
-                  onChanged: (value) => setState(() => _dateField = value!),
+                  onChanged: (value) => setState(() => _newestFirst = value),
                 ),
-              DropdownButton<String?>(
-                value: _supplierId,
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('All suppliers'),
-                  ),
-                  for (final supplier in supplierEntries)
-                    DropdownMenuItem<String?>(
-                      value: supplier.key,
-                      child: Text(
-                        supplier.value,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _supplierId = value),
-              ),
-              DropdownButton<bool>(
-                value: _newestFirst,
-                items: const [
-                  DropdownMenuItem(value: true, child: Text('Newest first')),
-                  DropdownMenuItem(value: false, child: Text('Oldest first')),
-                ],
-                onChanged: (value) => setState(() => _newestFirst = value!),
               ),
             ],
           ),

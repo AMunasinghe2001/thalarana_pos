@@ -20,6 +20,7 @@ class FinanceReportPage extends StatefulWidget {
 List<List<String>> financeLedgerRows(
   BusinessReport report, {
   List<FinanceEntry>? entries,
+  RealizedProfitSummary? realizedProfit,
 }) {
   final ledgerEntries = entries ?? report.entries;
   final incomeRows = <List<String>>[
@@ -30,6 +31,14 @@ List<List<String>> financeLedgerRows(
       [BusinessDate.iso(entry.date), entry.category, money(entry.amountCents)],
   ];
   final expenseRows = <List<String>>[
+    if ((realizedProfit?.knownCostCents ?? 0) > 0)
+      [
+        '-',
+        realizedProfit!.unknownLines == 0
+            ? 'Cost of goods sold'
+            : 'Known item costs*',
+        money(realizedProfit.knownCostCents),
+      ],
     for (final entry in ledgerEntries.where(
       (entry) => entry.type == 'expense' && !entry.voided,
     ))
@@ -46,30 +55,49 @@ List<List<String>> financeLedgerRows(
   );
 }
 
-List<String> financeLedgerTotals(BusinessReport report) => [
-  '',
-  'Total income (period)',
-  money(report.sales + report.income),
-  '',
-  'Total expenses (period)',
-  money(report.expense),
-];
+List<String> financeLedgerTotals(
+  BusinessReport report, {
+  RealizedProfitSummary? realizedProfit,
+}) {
+  final knownCosts = realizedProfit?.knownCostCents ?? 0;
+  final expensesAreComplete =
+      realizedProfit == null || realizedProfit.unknownLines == 0;
+  return [
+    '',
+    'Total income (period)',
+    money(report.sales + report.income),
+    '',
+    realizedProfit == null
+        ? 'Recorded expenses (period)'
+        : expensesAreComplete
+        ? 'Total expenses (period)'
+        : 'Known expenses + item costs*',
+    money(report.expense + knownCosts),
+  ];
+}
 
-List<String> financeLedgerBalance(BusinessReport report) => [
+List<String> financeLedgerBalance(
+  BusinessReport report, {
+  int? netProfitCents,
+}) => _financeLedgerBalanceRows(netProfitCents ?? report.net);
+
+List<String> _financeLedgerBalanceRows(int? netProfitCents) => [
   '',
-  report.net < 0
+  netProfitCents == null
+      ? 'Net profit unavailable'
+      : netProfitCents < 0
       ? 'Loss / Deficit (period)'
-      : report.net == 0
+      : netProfitCents == 0
       ? 'Balanced (period)'
-      : 'Profit / Surplus (period)',
-  money(report.net),
+      : 'Net profit (period)',
+  netProfitCents == null ? '—' : money(netProfitCents),
   '',
   '',
   '',
 ];
 
 const financeLedgerNote =
-    'POS sales is the period total. The ledger includes all non-voided finance entries in the selected period.';
+    'Income includes discounted POS sales and other income. Expenses include item costs and all non-voided finance entries. Net profit = total income minus total expenses. If a sale line has unknown cost or uncaptured modifier cost, item costs and net profit are incomplete.';
 
 class IncomeExpensePaperPreview extends StatelessWidget {
   const IncomeExpensePaperPreview({
@@ -101,7 +129,7 @@ class IncomeExpensePaperPreview extends StatelessWidget {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const Text(
-              'INCOME & EXPENSES (P&L) REPORT',
+              'OTHER INCOME & EXPENSES (P&L) REPORT',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -117,14 +145,13 @@ class IncomeExpensePaperPreview extends StatelessWidget {
             LayoutBuilder(
               builder: (context, box) {
                 final incomeTable = _LedgerTable(
-                  title: 'INCOME',
+                  title: 'OTHER INCOME',
                   color: const Color(0xFF147A49),
                   rows: [
-                    ['POS sales', money(report.sales)],
                     for (final e in income) [e.category, money(e.amountCents)],
                   ],
-                  totalLabel: 'Total income',
-                  total: money(totalIncome),
+                  totalLabel: 'Total other income',
+                  total: money(report.income),
                 );
                 final expenseTable = _LedgerTable(
                   title: 'EXPENSES',
@@ -296,7 +323,58 @@ class FinanceReportPageState extends State<FinanceReportPage> {
   String? _error;
   BusinessReport? _report;
   List<FinanceEntry> _ledgerEntries = const [];
+  RealizedProfitSummary? _realizedProfit;
+  String? _profitError;
   int _request = 0;
+
+  int? get _netProfitCents {
+    final grossProfit = _realizedProfit?.profitCents;
+    final report = _report;
+    if (grossProfit == null || report == null) return null;
+    return grossProfit + report.income - report.expense;
+  }
+
+  List<(String, String)> _financeKpis(BusinessReport report) {
+    final realized = _realizedProfit;
+    final grossProfit = realized?.profitCents;
+    final netProfit = _netProfitCents;
+    return [
+      ('Sales Income', money(report.sales)),
+      (
+        realized == null || realized.unknownLines > 0
+            ? 'Known item costs'
+            : 'Cost of goods sold',
+        realized == null ? 'Unavailable' : money(realized.knownCostCents),
+      ),
+      (
+        'Gross Profit',
+        grossProfit == null ? 'Unavailable' : money(grossProfit),
+      ),
+      ('Other Income', money(report.income)),
+      ('Total Income', money(report.sales + report.income)),
+      (
+        realized == null
+            ? 'Recorded Expenses'
+            : realized.unknownLines > 0
+            ? 'Known Expenses*'
+            : 'Total Expenses',
+        money(report.expense + (realized?.knownCostCents ?? 0)),
+      ),
+      (
+        netProfit == null || netProfit >= 0 ? 'Net Profit' : 'Net Loss',
+        netProfit == null ? 'Unavailable' : money(netProfit.abs()),
+      ),
+    ];
+  }
+
+  String get _profitNote {
+    final realized = _realizedProfit;
+    if (_profitError != null) return _profitError!;
+    if (realized != null && realized.unknownLines > 0) {
+      return 'Gross profit and net profit are unavailable: ${realized.unknownLines} sale line(s) have unknown cost or modifier cost.';
+    }
+    return financeLedgerNote;
+  }
 
   @override
   void initState() {
@@ -316,10 +394,20 @@ class FinanceReportPageState extends State<FinanceReportPage> {
         _repo.fetch(range),
         _repo.fetchFinanceEntries(range),
       ]);
+      RealizedProfitSummary? realizedProfit;
+      String? profitError;
+      try {
+        realizedProfit = await _repo.fetchRealizedProfit(range);
+      } catch (_) {
+        profitError =
+            'Gross profit is unavailable because sale-time item costs could not be loaded.';
+      }
       if (!mounted || request != _request) return;
       setState(() {
         _report = results[0] as BusinessReport;
         _ledgerEntries = results[1] as List<FinanceEntry>;
+        _realizedProfit = realizedProfit;
+        _profitError = profitError;
         _loading = false;
       });
     } catch (e) {
@@ -334,21 +422,22 @@ class FinanceReportPageState extends State<FinanceReportPage> {
   Future<void> _exportPdf() async {
     final report = _report;
     if (report == null) return;
-    final totalIncome = report.sales + report.income;
-    final ledgerRows = financeLedgerRows(report, entries: _ledgerEntries);
+    final ledgerRows = financeLedgerRows(
+      report,
+      entries: _ledgerEntries,
+      realizedProfit: _realizedProfit,
+    );
     final path = await exportReportPdf(
       filePrefix: 'finance_report',
       title: 'Income & Expenses (P&L) Report',
       subtitle:
           'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
-      kpis: [
-        ('Sales Income', money(report.sales)),
-        ('Other Income', money(report.income)),
-        ('Total Income', money(totalIncome)),
-        ('Total Expenses', money(report.expense)),
-        (report.net >= 0 ? 'Profit' : 'Loss', money(report.net.abs())),
-      ],
-      chartSections: _financeChartSections(report),
+      kpis: _financeKpis(report),
+      chartSections: _financeChartSections(
+        report,
+        netProfitCents: _netProfitCents,
+        knownCostCents: _realizedProfit?.knownCostCents,
+      ),
       tableHeaders: const [
         'Date',
         'Income details',
@@ -358,10 +447,10 @@ class FinanceReportPageState extends State<FinanceReportPage> {
         'Amount',
       ],
       tableRows: ledgerRows,
-      tableNote: financeLedgerNote,
-      totalRow: financeLedgerTotals(report),
-      balanceRow: financeLedgerBalance(report),
-      balanceIsLoss: report.net < 0,
+      tableNote: _profitNote,
+      totalRow: financeLedgerTotals(report, realizedProfit: _realizedProfit),
+      balanceRow: financeLedgerBalance(report, netProfitCents: _netProfitCents),
+      balanceIsLoss: _netProfitCents != null && _netProfitCents! < 0,
       chartTitle: 'Expenses by Category',
       chartItems: _expenseChartItems(report),
     );
@@ -429,13 +518,7 @@ class FinanceReportPageState extends State<FinanceReportPage> {
               reportTitle: 'Income & Expenses (P&L) Report',
               subtitle:
                   'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
-              kpis: [
-                ('Sales Income', money(report.sales)),
-                ('Other Income', money(report.income)),
-                ('Total Income', money(report.sales + report.income)),
-                ('Total Expenses', money(report.expense)),
-                (report.net >= 0 ? 'Profit' : 'Loss', money(report.net.abs())),
-              ],
+              kpis: _financeKpis(report),
               columns: const [
                 'Date',
                 'Income details',
@@ -444,14 +527,28 @@ class FinanceReportPageState extends State<FinanceReportPage> {
                 'Expense details',
                 'Amount',
               ],
-              rows: financeLedgerRows(report, entries: _ledgerEntries),
-              tableNote: financeLedgerNote,
-              totalRow: financeLedgerTotals(report),
-              balanceRow: financeLedgerBalance(report),
-              balanceIsLoss: report.net < 0,
+              rows: financeLedgerRows(
+                report,
+                entries: _ledgerEntries,
+                realizedProfit: _realizedProfit,
+              ),
+              tableNote: _profitNote,
+              totalRow: financeLedgerTotals(
+                report,
+                realizedProfit: _realizedProfit,
+              ),
+              balanceRow: financeLedgerBalance(
+                report,
+                netProfitCents: _netProfitCents,
+              ),
+              balanceIsLoss: _netProfitCents != null && _netProfitCents! < 0,
               chartTitle: 'Expenses by Category',
               chartItems: _expenseChartItems(report),
-              chartSections: _financeChartSections(report),
+              chartSections: _financeChartSections(
+                report,
+                netProfitCents: _netProfitCents,
+                knownCostCents: _realizedProfit?.knownCostCents,
+              ),
             )
           else if (report != null) ...[
             Wrap(
@@ -476,10 +573,18 @@ class FinanceReportPageState extends State<FinanceReportPage> {
                   color: Colors.orangeAccent,
                 ),
                 ReportKpiCard(
-                  label: 'Net Balance',
-                  value: money(report.net),
+                  label: _netProfitCents == null
+                      ? 'Net Profit'
+                      : _netProfitCents! < 0
+                      ? 'Net Loss'
+                      : 'Net Profit',
+                  value: _netProfitCents == null
+                      ? 'Unavailable'
+                      : money(_netProfitCents!.abs()),
                   icon: Icons.balance_rounded,
-                  color: report.net < 0 ? Colors.redAccent : AppTheme.posGreen,
+                  color: _netProfitCents != null && _netProfitCents! < 0
+                      ? Colors.redAccent
+                      : AppTheme.posGreen,
                 ),
               ],
             ),
@@ -558,16 +663,21 @@ class FinanceReportPageState extends State<FinanceReportPage> {
     ];
   }
 
-  List<ReportChartSection> _financeChartSections(BusinessReport report) {
+  List<ReportChartSection> _financeChartSections(
+    BusinessReport report, {
+    required int? netProfitCents,
+    required int? knownCostCents,
+  }) {
     final income = report.sales + report.income;
+    final expenses = report.expense + (knownCostCents ?? 0);
     final maximum = [
       income,
-      report.expense,
-      report.net.abs(),
+      expenses,
+      if (netProfitCents != null) netProfitCents.abs(),
     ].reduce((a, b) => a > b ? a : b);
     return [
       ReportChartSection(
-        title: 'Income vs Expenses & Result',
+        title: 'Income, Expenses & Net Profit',
         items: [
           ReportBarItem(
             label: 'Total income',
@@ -576,16 +686,17 @@ class FinanceReportPageState extends State<FinanceReportPage> {
           ),
           ReportBarItem(
             label: 'Total expenses',
-            valueLabel: money(report.expense),
-            fraction: report.expense / (maximum == 0 ? 1 : maximum),
+            valueLabel: money(expenses),
+            fraction: expenses / (maximum == 0 ? 1 : maximum),
             color: Colors.orangeAccent,
           ),
-          ReportBarItem(
-            label: report.net >= 0 ? 'Profit' : 'Loss',
-            valueLabel: money(report.net.abs()),
-            fraction: report.net.abs() / (maximum == 0 ? 1 : maximum),
-            color: report.net >= 0 ? AppTheme.posGreen : Colors.redAccent,
-          ),
+          if (netProfitCents != null)
+            ReportBarItem(
+              label: netProfitCents >= 0 ? 'Net profit' : 'Net loss',
+              valueLabel: money(netProfitCents.abs()),
+              fraction: netProfitCents.abs() / (maximum == 0 ? 1 : maximum),
+              color: netProfitCents >= 0 ? AppTheme.posGreen : Colors.redAccent,
+            ),
         ],
       ),
     ];

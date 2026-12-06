@@ -29,19 +29,54 @@ class SalesReportPageState extends State<SalesReportPage> {
   final bool _pdfPreview = true;
   String? _error;
   BusinessReport? _report;
-  List<ProductSales> _topProducts = const [];
+  List<ProductProfitabilityRow> _itemProfitability = const [];
   RealizedProfitSummary? _realizedProfit;
   String? _profitError;
 
   List<List<String>> get _itemRows => [
-    for (final p in _topProducts)
-      [p.name, '${p.quantity}', money(p.amountCents)],
+    for (final item in _itemProfitability)
+      [
+        item.label,
+        '${item.quantitySold}',
+        money(item.grossSalesCents),
+        money(item.discountCents),
+        money(item.netSalesCents),
+        item.unknownLines == 0 ? money(item.knownCostCents) : 'Unknown',
+        item.grossProfitCents == null ? 'N/A' : money(item.grossProfitCents!),
+      ],
   ];
 
   List<String> get _itemTotal => [
-    'Shown items total',
-    '${_topProducts.fold<int>(0, (sum, p) => sum + p.quantity)}',
-    money(_topProducts.fold<int>(0, (sum, p) => sum + p.amountCents)),
+    'All items total',
+    '${_itemProfitability.fold<int>(0, (sum, item) => sum + item.quantitySold)}',
+    money(
+      _itemProfitability.fold<int>(
+        0,
+        (sum, item) => sum + item.grossSalesCents,
+      ),
+    ),
+    money(
+      _itemProfitability.fold<int>(0, (sum, item) => sum + item.discountCents),
+    ),
+    money(
+      _itemProfitability.fold<int>(0, (sum, item) => sum + item.netSalesCents),
+    ),
+    _itemProfitability.any((item) => item.unknownLines > 0)
+        ? 'Partial'
+        : money(
+            _itemProfitability.fold<int>(
+              0,
+              (sum, item) => sum + item.knownCostCents,
+            ),
+          ),
+    _itemProfitability.any((item) => item.grossProfitCents == null)
+        ? 'N/A'
+        : money(
+            _itemProfitability.fold<int>(
+              0,
+              (sum, item) => sum + item.grossProfitCents!,
+            ),
+          ),
   ];
 
   List<(String, String)> _summary(BusinessReport report) => [
@@ -71,6 +106,11 @@ class SalesReportPageState extends State<SalesReportPage> {
           ? null
           : 'Realized gross profit is unavailable until all sale lines have a known cost. Historical lines are not guessed from current prices.');
 
+  String get _salesTableNote => [
+    'This table lists every item sold in the selected period. Bill discounts are allocated across items in proportion to their line subtotals; net sales are after those discounts. Gross profit is net sales minus known sale-time item costs.',
+    ?_costNote,
+  ].join(' ');
+
   @override
   void initState() {
     super.initState();
@@ -87,7 +127,7 @@ class SalesReportPageState extends State<SalesReportPage> {
       String? profitError;
       final results = await Future.wait<Object>([
         _repo.fetch(_range),
-        _repo.fetchTopProducts(_range),
+        _repo.fetchProductProfitability(_range, group: 'item'),
       ]);
       try {
         realizedProfit = await _repo.fetchRealizedProfit(_range);
@@ -98,7 +138,7 @@ class SalesReportPageState extends State<SalesReportPage> {
       if (!mounted) return;
       setState(() {
         _report = results[0] as BusinessReport;
-        _topProducts = results[1] as List<ProductSales>;
+        _itemProfitability = results[1] as List<ProductProfitabilityRow>;
         _realizedProfit = realizedProfit;
         _profitError = profitError;
         _loading = false;
@@ -122,13 +162,17 @@ class SalesReportPageState extends State<SalesReportPage> {
           'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
       kpis: _summary(report),
       tableHeaders: const [
-        'Item (top 8)',
+        'Item',
         'Qty Sold',
-        'Line subtotal before bill discounts',
+        'Gross sales',
+        'Discount',
+        'Net sales',
+        'Item cost',
+        'Gross profit',
       ],
       tableRows: _itemRows,
-      totalRow: _topProducts.isEmpty ? null : _itemTotal,
-      tableNote: _costNote,
+      totalRow: _itemProfitability.isEmpty ? null : _itemTotal,
+      tableNote: _salesTableNote,
       chartTitle: 'Sales by Payment Method',
       chartItems: _paymentChartItems(report),
     );
@@ -204,13 +248,17 @@ class SalesReportPageState extends State<SalesReportPage> {
                   'Period: ${BusinessDate.iso(_range.start)} to ${BusinessDate.iso(_range.end)}',
               kpis: _summary(report),
               columns: const [
-                'Item (top 8)',
+                'Item',
                 'Qty Sold',
-                'Line subtotal before bill discounts',
+                'Gross sales',
+                'Discount',
+                'Net sales',
+                'Item cost',
+                'Gross profit',
               ],
               rows: _itemRows,
-              totalRow: _topProducts.isEmpty ? null : _itemTotal,
-              tableNote: _costNote,
+              totalRow: _itemProfitability.isEmpty ? null : _itemTotal,
+              tableNote: _salesTableNote,
               chartTitle: 'Sales by Payment Method',
               chartItems: _paymentChartItems(report),
             )
@@ -320,12 +368,17 @@ class SalesReportPageState extends State<SalesReportPage> {
               ),
             ),
             ReportTableCard(
-              title: 'Top Selling Items',
-              columns: const ['Item', 'Qty Sold', 'Revenue'],
-              rows: [
-                for (final p in _topProducts)
-                  [p.name, '${p.quantity}', money(p.amountCents)],
+              title: 'All Sold Items',
+              columns: const [
+                'Item',
+                'Qty Sold',
+                'Gross sales',
+                'Discount',
+                'Net sales',
+                'Item cost',
+                'Gross profit',
               ],
+              rows: _itemRows,
             ),
           ],
         ],
