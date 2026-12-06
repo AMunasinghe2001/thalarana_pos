@@ -325,6 +325,41 @@ class _SignInPageState extends State<SignInPage> {
     );
   }
 
+  String _friendlyAuthError(
+    AuthException error, {
+    bool registrationAttempt = false,
+    bool otpLoginAttempt = false,
+  }) {
+    final message = error.message;
+    final normalized = message.toLowerCase();
+    if (otpLoginAttempt &&
+        (normalized.contains('signups not allowed for otp') ||
+            normalized.contains('user not found') ||
+            normalized.contains('no user found'))) {
+      return 'No account was found for this email. Choose “Create an account” first.';
+    }
+    if (registrationAttempt &&
+        (normalized.contains('signup is disabled') ||
+            normalized.contains('signups are disabled') ||
+            normalized.contains('signups not allowed for this instance'))) {
+      return 'New account registration is disabled for this project. Enable email sign-ups in Supabase Auth, then create the first account.';
+    }
+    if (!registrationAttempt &&
+        normalized.contains('invalid login credentials')) {
+      return 'Email or password is incorrect. If this is the first account after setup, choose “Create an account”.';
+    }
+    return message;
+  }
+
+  Future<void> _tryBootstrapFirstAdmin(SupabaseClient client) async {
+    try {
+      await client.rpc('bootstrap_first_admin');
+    } catch (_) {
+      // Existing staff and sign-in flows must keep working when the one-time
+      // onboarding RPC is unavailable or this account is not eligible.
+    }
+  }
+
   Future<void> _signIn() async {
     if (_showRegisteredSignupNotice) {
       _message('This email is already registered. Please sign in instead.');
@@ -369,6 +404,8 @@ class _SignInPageState extends State<SignInPage> {
           // Password history is best-effort and must not block a valid sign-in.
         }
         if (!mounted) return;
+        await _tryBootstrapFirstAdmin(client);
+        if (!mounted) return;
         final role = await client.rpc('current_staff_role');
         if (!mounted) return;
         if (role != 'admin' && role != 'cashier') {
@@ -395,7 +432,13 @@ class _SignInPageState extends State<SignInPage> {
       _startResendCooldown();
       _message('Enter the 6–8 digit login code sent to $email.');
     } on AuthException catch (e) {
-      _message(e.message);
+      _message(
+        _friendlyAuthError(
+          e,
+          registrationAttempt: _creatingAccount,
+          otpLoginAttempt: !_creatingAccount && !_passwordLogin,
+        ),
+      );
     } catch (_) {
       _message('Unable to continue. Check your connection and try again.');
     } finally {
@@ -460,6 +503,8 @@ class _SignInPageState extends State<SignInPage> {
           rethrow;
         }
         if (!mounted) return;
+        await _tryBootstrapFirstAdmin(client);
+        if (!mounted) return;
         await _rememberRegisteredEmail(_pendingEmail);
         await client.auth.signOut();
         if (!mounted) return;
@@ -475,6 +520,8 @@ class _SignInPageState extends State<SignInPage> {
         return;
       }
 
+      await _tryBootstrapFirstAdmin(client);
+      if (!mounted) return;
       final role = await client.rpc('current_staff_role');
       if (!mounted) return;
       if (role != 'admin' && role != 'cashier') {
@@ -488,7 +535,13 @@ class _SignInPageState extends State<SignInPage> {
         MaterialPageRoute<void>(builder: (_) => const PosPage()),
       );
     } on AuthException catch (e) {
-      _message(e.message);
+      _message(
+        _friendlyAuthError(
+          e,
+          registrationAttempt: _otpIsSignup,
+          otpLoginAttempt: !_otpIsSignup && !_otpIsPasswordReset,
+        ),
+      );
     } catch (_) {
       _message('Invalid or expired code. Please try again.');
     } finally {
@@ -516,7 +569,13 @@ class _SignInPageState extends State<SignInPage> {
             : 'A new code was sent to $_pendingEmail.',
       );
     } on AuthException catch (e) {
-      _message(e.message);
+      _message(
+        _friendlyAuthError(
+          e,
+          registrationAttempt: _otpIsSignup,
+          otpLoginAttempt: !_otpIsSignup && !_otpIsPasswordReset,
+        ),
+      );
     } catch (_) {
       _message('Could not resend code. Please try again.');
     } finally {

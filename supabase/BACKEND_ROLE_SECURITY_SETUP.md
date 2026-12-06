@@ -31,12 +31,31 @@ protection and set/confirm a six-digit PIN in Admin Settings. After that,
 Admin entry requires the PIN; entering all six digits verifies and opens
 Admin automatically.
 
+Apply `first_admin_bootstrap.sql` after `backend_role_security.sql`. In a clean
+handoff database, the only verified Auth account can receive the `admin` app
+role automatically during signup or its first sign-in. The same email and
+password then work for POS; opening Admin uses the separate Admin PIN. Later
+accounts are not assigned a role automatically.
+
+Before handoff, enable email sign-ups in the Supabase Auth settings. The app's
+first-account registration sends an email OTP. OTP login does not create users;
+if the email has no account, Supabase returns `Signups not allowed for otp`,
+which the app presents as “No account was found; create an account first.” If
+new-user sign-ups are disabled in Supabase Auth, registration itself will be
+rejected and the app will explain that sign-ups must be enabled.
+
 ## Assign staff and initialize the Admin PIN
 
-1. Create/confirm staff users in Supabase Auth. Sign-up does not grant an app
-   role by itself.
-2. In the SQL editor, assign each Auth user UUID. Only `admin` and `cashier`
-   are accepted:
+1. For a clean client handoff, run `reset_for_new_restaurant_handoff.sql` in
+   the Supabase SQL Editor. It clears `auth.users` and all `public`/`private`
+   app records while keeping database objects and the bootstrap function.
+2. The owner creates an account in the app and verifies the email. As the only
+   verified account in the empty database, that account becomes Admin and can
+   also use POS with the same login. Configure the separate Admin PIN in Admin
+   Settings; before the first PIN is configured, Admin opens directly so the
+   owner can set it.
+3. If additional staff accounts are needed, create/confirm them in Supabase
+   Auth, then assign each UUID in SQL. Only `admin` and `cashier` are accepted:
 
    ```sql
    insert into private.staff_roles(user_id, role)
@@ -44,13 +63,9 @@ Admin automatically.
    on conflict (user_id) do update set role = excluded.role;
    ```
 
-3. Do not insert a default PIN. Configure the first six-digit PIN from Admin
-   Settings after signing in with an account assigned the `admin` role. The
-   database stores only a hash; setting a PIN verifies it immediately for the
-   current Auth session.
-
-4. Confirm every cashier has a `cashier` row and every administrator has an
-   `admin` row before they sign in. Unassigned Auth accounts are denied access.
+4. Do not insert a default PIN. The database stores only a hash; setting a PIN
+   verifies it immediately for the current Auth session. Unassigned accounts
+   remain denied access.
 
 ## Configure and deploy report email
 
