@@ -914,12 +914,24 @@ class PosWorkspace extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Rs. ${(item.price + (cart.orderType == OrderType.party ? item.partySurcharge : 0)).toStringAsFixed(2)}',
+                                    'Rs. ${item.price.toStringAsFixed(2)}',
                                     style: TextStyle(
                                       color: PosPalette.of(context).accent,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
+                                  if (cart.orderType == OrderType.party &&
+                                      item.partySurcharge > 0)
+                                    Text(
+                                      'Party surcharge + Rs. ${item.partySurcharge.toStringAsFixed(2)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.deepOrange,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   Text(
                                     item.stockPriceBatches.length > 1
                                         ? '${item.stockPriceBatches.first.remainingQuantity} left at this price · Next Rs. ${item.stockPriceBatches[1].sellingPrice.toStringAsFixed(2)}'
@@ -1225,7 +1237,7 @@ class PosWorkspace extends StatelessWidget {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          '${cart.orderType == OrderType.party ? 'Party' : 'Base'}: Rs. ${(line.unitCentsFor(cart.orderType) / 100).toStringAsFixed(2)} each${cart.orderType == OrderType.party && line.item.partySurcharge > 0 ? ' (+ Rs. ${line.item.partySurcharge.toStringAsFixed(2)})' : ''}',
+                                          'Rs. ${(line.unitCentsFor(cart.orderType) / 100).toStringAsFixed(2)} each',
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey,

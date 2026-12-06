@@ -162,13 +162,13 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
               : order.cashReceivedCents! / 100,
         );
       } else {
-        await _printer.printOrderReceipt(receipt);
+        await _printer.printOrderReceipt(receipt, printKot: false);
       }
       if (mounted) {
         setState(
           () => _printMessage = receipt.order.isCustomerInvoice
               ? 'Invoice sent to printer. No sale or stock was changed.'
-              : 'Receipt and kitchen token sent to printer. No sale or stock was changed.',
+              : 'Receipt sent to printer. No sale or stock was changed.',
         );
       }
     } catch (_) {
@@ -316,17 +316,32 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                         'For example: customer changed order before preparation',
                   ),
                 ),
-                CheckboxListTile(
-                  value: restock,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text('Return sealed tracked goods to stock'),
-                  subtitle: const Text(
-                    'Only select this for unopened drinks or cigarettes that can be sold again. Prepared food is never returned to stock.',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  onChanged: (value) =>
-                      setDialogState(() => restock = value ?? false),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Checkbox(
+                      value: restock,
+                      onChanged: (value) =>
+                          setDialogState(() => restock = value ?? false),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Return sealed tracked goods to stock'),
+                            SizedBox(height: 4),
+                            Text(
+                              'Only select this for unopened drinks or cigarettes that can be sold again. Prepared food is never returned to stock.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

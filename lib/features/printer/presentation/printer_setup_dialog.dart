@@ -79,7 +79,14 @@ class _PrinterSetupDialogState extends State<_PrinterSetupDialog> {
       if (mounted) setState(() => _connectedWindowsPort = port.portName);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Could not open ${port.portName}: $error');
+        final details = error.toString();
+        final accessDenied =
+            details.contains('code is 5') || details.contains('error code 5');
+        setState(
+          () => _error = accessDenied
+              ? 'Windows denied access to ${port.portName}. Close any other app using this printer (including another POS window), then tap Refresh and reconnect.'
+              : 'Could not open ${port.portName}: $details',
+        );
       }
     } finally {
       if (mounted) setState(() => _connecting = false);

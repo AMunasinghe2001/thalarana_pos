@@ -17,7 +17,7 @@ create unique index if not exists unpaid_bills_order_number_idx
 
 create or replace function public.settle_unpaid_bill(
   p_bill_id uuid, p_payment_method text, p_cash_received_cents bigint default null
-) returns integer language plpgsql security invoker set search_path = public as $$
+) returns integer language plpgsql security definer set search_path = public as $$
 declare
   v_bill public.unpaid_bills%rowtype;
   v_generated_number integer;

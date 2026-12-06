@@ -80,15 +80,23 @@ class PrinterService {
       );
     }
     if (_windowsPort?.portName == portName && _windowsPort!.isOpened) return;
-    _windowsPort?.close();
+    final previousPort = _windowsPort;
+    _windowsPort = null;
+    previousPort?.close();
     final port = windows_serial.SerialPort(
       portName,
       openNow: false,
       BaudRate: 9600,
       ByteSize: 8,
     );
-    await port.open();
-    _windowsPort = port;
+    try {
+      await port.open();
+      _windowsPort = port;
+    } catch (_) {
+      // Do not retain a half-open handle after Windows rejects the port.
+      port.close();
+      rethrow;
+    }
   }
 
   Future<void> disconnect() async {
