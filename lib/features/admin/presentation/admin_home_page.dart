@@ -32,6 +32,9 @@ import '../../printer/presentation/receipt_design_page.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
 import 'admin_profile_page.dart';
+import '../../assets/data/asset_repository.dart';
+import '../../assets/presentation/asset_categories_page.dart';
+import '../../assets/presentation/assets_page.dart';
 
 /// Opened through the POS PIN gate; leaving for POS ends the admin visit.
 class AdminHomePage extends StatefulWidget {
@@ -82,6 +85,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _financeCategories = false;
   bool _history = false, _historyOpened = false;
   bool _inventory = false, _inventoryOpened = false;
+  bool _assets = false, _assetsOpened = false;
+  bool _assetCategories = false, _assetCategoriesOpened = false;
   bool _inventoryStockValuation = false;
   bool _suppliers = false, _suppliersOpened = false;
   String? _initialSupplierId;
@@ -95,6 +100,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
   bool _profile = false, _profileOpened = false;
   bool _auditStockOnly = false;
   final _inventoryKey = GlobalKey<InventoryPageState>();
+  final _assetsKey = GlobalKey<AssetsPageState>();
+  final _assetCategoriesKey = GlobalKey<AssetCategoriesPageState>();
   final _historyKey = GlobalKey<OrderHistoryPageState>();
   final _suppliersKey = GlobalKey<SuppliersPageState>();
   final _auditKey = GlobalKey<AuditLogPageState>();
@@ -114,6 +121,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
           mounted &&
           !_history &&
           !_inventory &&
+          !_assets &&
+          !_assetCategories &&
           !_suppliers &&
           !_audit &&
           !_cashDrawer &&
@@ -127,6 +136,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_refreshing &&
           !_history &&
           !_inventory &&
+          !_assets &&
+          !_assetCategories &&
           !_suppliers &&
           !_audit &&
           !_cashDrawer &&
@@ -278,6 +289,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _reports = false;
       _history = false;
       _inventory = false;
+      _assets = false;
+      _assetCategories = false;
       _audit = false;
       _cashDrawer = false;
       _receiptDesign = false;
@@ -299,6 +312,50 @@ class _AdminHomePageState extends State<AdminHomePage> {
         _suppliersKey.currentState?.refresh();
       }
     }
+  }
+
+  void _openAssets() {
+    final wasOpened = _assetsOpened;
+    setState(() {
+      _dailyReport = false;
+      _finance = false;
+      _financeCategories = false;
+      _history = false;
+      _inventory = false;
+      _inventoryStockValuation = false;
+      _suppliers = false;
+      _audit = false;
+      _cashDrawer = false;
+      _receiptDesign = false;
+      _reports = false;
+      _profile = false;
+      _assets = true;
+      _assetCategories = false;
+      _assetsOpened = true;
+    });
+    if (wasOpened) _assetsKey.currentState?.refresh();
+  }
+
+  void _openAssetCategories() {
+    final wasOpened = _assetCategoriesOpened;
+    setState(() {
+      _dailyReport = false;
+      _finance = false;
+      _financeCategories = false;
+      _history = false;
+      _inventory = false;
+      _inventoryStockValuation = false;
+      _suppliers = false;
+      _audit = false;
+      _cashDrawer = false;
+      _receiptDesign = false;
+      _reports = false;
+      _profile = false;
+      _assets = false;
+      _assetCategories = true;
+      _assetCategoriesOpened = true;
+    });
+    if (wasOpened) _assetCategoriesKey.currentState?.refresh();
   }
 
   void _showAuditLog({bool stockOnly = false}) {
@@ -423,7 +480,11 @@ class _AdminHomePageState extends State<AdminHomePage> {
     );
   }
 
-  bool _selected(String label) => _inventory
+  bool _selected(String label) => _assetCategories
+      ? label == 'Manage asset categories'
+      : _assets
+      ? label == 'Assets'
+      : _inventory
       ? label == 'Inventory & Menu' ||
             (_inventoryStockValuation && label == 'Stock valuation')
       : _history
@@ -475,6 +536,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
 
   bool _isSubItem(String label) =>
       label == 'Manage categories' ||
+      label == 'Manage asset categories' ||
       label == 'Stock valuation' ||
       _reportSubItems.any((e) => e.$2 == label);
 
@@ -491,6 +553,9 @@ class _AdminHomePageState extends State<AdminHomePage> {
         ('Manage categories', Icons.category_outlined, null),
       ('Order History', Icons.history_rounded, widget.historyBuilder),
       ('Inventory & Menu', Icons.inventory_2_outlined, widget.inventoryBuilder),
+      ('Assets', Icons.business_outlined, null),
+      if (_assets || _assetCategories)
+        ('Manage asset categories', Icons.category_outlined, null),
       if (_inventory) ('Stock valuation', Icons.assessment_outlined, null),
       ('Suppliers', Icons.storefront_outlined, null),
       ('Audit log', Icons.fact_check_outlined, null),
@@ -528,6 +593,20 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ),
               onPressed: () {
                 FocusManager.instance.primaryFocus?.unfocus();
+                if (entry.$1 == 'Assets') {
+                  _openAssets();
+                  return;
+                }
+                if (entry.$1 == 'Manage asset categories') {
+                  _openAssetCategories();
+                  return;
+                }
+                if (_assets || _assetCategories) {
+                  setState(() {
+                    _assets = false;
+                    _assetCategories = false;
+                  });
+                }
                 if (entry.$1 == 'Dashboard') {
                   final wasElsewhere =
                       _dailyReport ||
@@ -808,6 +887,10 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   child: Text(
                     _profile
                         ? 'ADMIN · PROFILE & REPORTS'
+                        : _assets
+                        ? 'ADMIN · ASSETS'
+                        : _assetCategories
+                        ? 'ADMIN · ASSET CATEGORIES'
                         : _dailyReport
                         ? 'ADMIN · DAILY REPORT'
                         : _receiptDesign
@@ -878,6 +961,10 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     ? 'Reload receipt design'
                     : _reports
                     ? 'Refresh reports'
+                    : _assets
+                    ? 'Refresh assets'
+                    : _assetCategories
+                    ? 'Refresh asset categories'
                     : _suppliers
                     ? 'Refresh suppliers'
                     : _audit
@@ -899,6 +986,10 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     ? () => _receiptDesignKey.currentState?.refresh()
                     : _reports
                     ? () => _reportsKey.currentState?.refresh()
+                    : _assets
+                    ? () => _assetsKey.currentState?.refresh()
+                    : _assetCategories
+                    ? () => _assetCategoriesKey.currentState?.refresh()
                     : _suppliers
                     ? () => _suppliersKey.currentState?.refresh()
                     : _audit
@@ -1017,6 +1108,10 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       ? 8
                       : _reports
                       ? 9
+                      : _assets
+                      ? 10
+                      : _assetCategories
+                      ? 11
                       : _receiptDesign
                       ? 7
                       : _inventory
@@ -1279,6 +1374,26 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         onSelectSection: (sec) {
                           setState(() => _reportsSection = sec);
                         },
+                        navigation: wide || !_navigationVisible
+                            ? null
+                            : _navigation(compact: true),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (_assetsOpened)
+                      AssetsPage(
+                        key: _assetsKey,
+                        repository: AssetRepository(Supabase.instance.client),
+                        navigation: wide || !_navigationVisible
+                            ? null
+                            : _navigation(compact: true),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (_assetCategoriesOpened)
+                      AssetCategoriesPage(
+                        key: _assetCategoriesKey,
+                        repository: AssetRepository(Supabase.instance.client),
                         navigation: wide || !_navigationVisible
                             ? null
                             : _navigation(compact: true),

@@ -31,6 +31,14 @@ protection and set/confirm a six-digit PIN in Admin Settings. After that,
 Admin entry requires the PIN; entering all six digits verifies and opens
 Admin automatically.
 
+Apply `assets.sql` after `backend_role_security.sql` and the applicable Admin
+PIN policy (`admin_pin_policy.sql`, or `fix_admin_writes_when_pin_disabled.sql`
+for installations that already use backend hardening). This creates the
+managed `asset_categories` list and `assets` records. Both tables have their
+own restrictive Admin-session policies, so Cashier accounts cannot read or
+change fixed-asset data, while Admin access continues to work before a PIN is
+configured and requires a verified PIN session after one is configured.
+
 Apply `first_admin_bootstrap.sql` after `backend_role_security.sql`. In a clean
 handoff database, the only verified Auth account can receive the `admin` app
 role automatically during signup or its first sign-in. The same email and

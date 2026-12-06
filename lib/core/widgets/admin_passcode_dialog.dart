@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../security/admin_pin_verifier.dart';
 import '../theme/app_theme.dart';
 import 'pos_dialog.dart';
@@ -16,6 +17,26 @@ Future<bool> showAdminPasscodeDialog(
             AdminPasscodeDialog(verifier: verifier ?? adminPinVerifier),
       ) ??
       false;
+}
+
+/// Retries an Admin write once after the database reports an expired PIN
+/// session. PIN-disabled setups continue through the normal database policy.
+Future<bool> runAdminWriteWithPinRetry(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+    return true;
+  } on PostgrestException catch (error) {
+    if (error.code != '42501') rethrow;
+    final status = await adminPinVerifier.policyStatus();
+    if (status != AdminPinPolicyStatus.enabled || !context.mounted) rethrow;
+    final allowed = await showAdminPasscodeDialog(context);
+    if (!allowed || !context.mounted) return false;
+    await action();
+    return true;
+  }
 }
 
 /// Prompts on every entry; no persistent unlocked/admin session is created.
