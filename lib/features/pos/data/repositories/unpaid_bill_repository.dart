@@ -60,6 +60,33 @@ class UnpaidBillRepository {
     return (saved['order_number'] as num).toInt();
   }
 
+  Future<Map<String, dynamic>> saveCustomerInvoice({
+    required Map<String, dynamic> bill,
+    required String customerName,
+    required String customerContact,
+    required DateTime dueDate,
+    required String invoiceNote,
+  }) async {
+    final response = await _client.rpc(
+      'create_customer_invoice',
+      params: {
+        'p_bill_id': bill['id'],
+        'p_order_type': bill['order_type'],
+        'p_items': bill['items'],
+        'p_display_items': bill['display_items'],
+        'p_pending_batches': bill['pending_batches'],
+        'p_discount_amount': bill['discount_amount'],
+        'p_total_amount': bill['total_amount'],
+        'p_customer_name': customerName,
+        'p_customer_contact': customerContact,
+        'p_due_date': dueDate.toIso8601String().split('T').first,
+        'p_invoice_note': invoiceNote,
+      },
+    );
+    AppDataSync.changed({AppDataArea.orders});
+    return Map<String, dynamic>.from(response as Map);
+  }
+
   Future<List<Map<String, dynamic>>> pending() async {
     return fetchAllPages((from, to) async {
       final rows = await _client

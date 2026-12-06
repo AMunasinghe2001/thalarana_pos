@@ -16,11 +16,13 @@ import '../widgets/pos_workspace.dart';
 import '../widgets/discount_dialog.dart';
 import '../../../accounts/presentation/cash_drawer_page.dart';
 import '../../../accounts/data/cashier_shift_repository.dart';
+import '../../../accounts/data/business_report.dart';
 import '../../../../core/presentation/business_time.dart';
 import '../../../admin/data/admin_profile_repository.dart';
 import '../../../admin/presentation/admin_home_page.dart';
 import '../../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../orders/data/order_history_repository.dart';
+import '../../../orders/data/customer_invoice_repository.dart';
 import '../../../printer/presentation/printer_setup_dialog.dart';
 import '../widgets/modifier_picker_dialog.dart';
 import '../widgets/cash_tender_dialog.dart';
@@ -32,6 +34,8 @@ import '../../data/repositories/unpaid_bill_repository.dart';
 import '../../data/repositories/customer_history_repository.dart';
 import '../widgets/customer_phone_dialog.dart';
 import '../../../../core/widgets/pos_dialog.dart';
+import '../widgets/customer_invoice_details_dialog.dart';
+import '../widgets/customer_invoices_dialog.dart';
 
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -48,9 +52,13 @@ class _PosPageState extends State<PosPage> {
   final _offlineOrders = OfflineOrderStore();
   final _fulfillmentStore = PendingFulfillmentStore();
   late final _unpaidBills = UnpaidBillRepository(Supabase.instance.client);
+  late final _customerInvoices = CustomerInvoiceRepository(
+    Supabase.instance.client,
+  );
   late final _customers = CustomerHistoryRepository(Supabase.instance.client);
   int _pendingFulfillmentCount = 0;
   int _unpaidBillCount = 0;
+  int _invoiceCount = 0;
   late final Timer _syncTimer;
   late final Timer _shiftRolloverTimer;
   final _printer = PrinterService();
@@ -331,7 +339,10 @@ class _PosPageState extends State<PosPage> {
 
   Future<void> _choosePrinter() => showPrinterSetupDialog(context, _printer);
 
-  Future<void> _saveUnpaidBill({required bool printBill}) async {
+  Future<void> _saveUnpaidBill({
+    required bool printBill,
+    CustomerInvoiceDetails? invoice,
+  }) async {
     if (_cart.isEmpty ||
         _checkingOut ||
         _printingIssued ||
@@ -340,7 +351,9 @@ class _PosPageState extends State<PosPage> {
     }
     setState(() => _printingIssued = true);
     try {
-      if (printBill && !await _printer.isConnected) {
+      final wantsPrint = printBill || (invoice?.printKot ?? false);
+      final canPrint = wantsPrint && await _printer.isConnected;
+      if (printBill && !canPrint && invoice == null) {
         _message('Connect a receipt printer before printing.');
         return;
       }
@@ -414,8 +427,21 @@ class _PosPageState extends State<PosPage> {
         payload['pending_batches'] = batches;
       }
       final int orderNumber;
+      String? invoiceNumber;
       if (editing == null) {
-        orderNumber = await _unpaidBills.save({'id': billId, ...payload});
+        if (invoice != null) {
+          final result = await _unpaidBills.saveCustomerInvoice(
+            bill: {'id': billId, ...payload},
+            customerName: invoice.customerName,
+            customerContact: invoice.contact,
+            dueDate: invoice.dueDate,
+            invoiceNote: invoice.note,
+          );
+          orderNumber = (result['order_number'] as num).toInt();
+          invoiceNumber = result['invoice_number'] as String;
+        } else {
+          orderNumber = await _unpaidBills.save({'id': billId, ...payload});
+        }
       } else {
         orderNumber = (editing['order_number'] as num).toInt();
         await _unpaidBills.update(
@@ -429,12 +455,10 @@ class _PosPageState extends State<PosPage> {
       _discountReason = '';
       _discountEventId = '';
       await _refreshFulfillmentCount();
-      if (printBill) {
-        await _printer.printReceipt(
-          orderNumber: orderNumber,
-          orderLabel: 'ORDER #$orderNumber - UNPAID',
-          dateTime: DateTime.now(),
-          lines: cart.lines.values
+      String? printError;
+      if (canPrint) {
+        try {
+          final receiptLines = cart.lines.values
               .map(
                 (line) => ReceiptLine(
                   line.item.name,
@@ -453,16 +477,65 @@ class _PosPageState extends State<PosPage> {
                       .toList(),
                 ),
               )
-              .toList(),
-          total: cart.payableCents / 100,
-          subtotal: cart.totalCents / 100,
-          discount: cart.discountCents / 100,
-          orderType: cart.orderType.name,
-          paymentMethod: 'pending',
-        );
+              .toList();
+          if (invoiceNumber == null) {
+            await _printer.printReceipt(
+              orderNumber: orderNumber,
+              orderLabel: 'ORDER #$orderNumber - UNPAID',
+              dateTime: DateTime.now(),
+              lines: receiptLines,
+              total: cart.payableCents / 100,
+              subtotal: cart.totalCents / 100,
+              discount: cart.discountCents / 100,
+              orderType: cart.orderType.name,
+              paymentMethod: 'pending',
+            );
+          } else if (printBill) {
+            await _printer.printInvoice(
+              orderNumber: orderNumber,
+              dateTime: DateTime.now(),
+              lines: receiptLines,
+              total: cart.payableCents / 100,
+              subtotal: cart.totalCents / 100,
+              discount: cart.discountCents / 100,
+              orderType: cart.orderType.name,
+              paymentMethod: 'pending',
+              invoiceNumber: invoiceNumber,
+              customerName: invoice?.customerName,
+              customerContact: invoice?.contact,
+              dueDate: invoice == null
+                  ? null
+                  : BusinessDate.iso(invoice.dueDate),
+              invoiceNote: invoice?.note,
+              paymentStatus: 'UNPAID',
+              printKotAlso: invoice?.printKot ?? false,
+            );
+          } else {
+            await _printer.printKot(
+              orderNumber: orderNumber,
+              dateTime: DateTime.now(),
+              lines: receiptLines,
+              orderType: cart.orderType.name,
+            );
+          }
+        } catch (error) {
+          printError = error.toString();
+        }
       }
       _message(
-        printBill
+        invoiceNumber != null
+            ? printError != null
+                  ? 'Invoice $invoiceNumber saved, but printing failed: $printError'
+                  : printBill && canPrint
+                  ? 'Invoice $invoiceNumber issued and printed.'
+                  : wantsPrint && !canPrint
+                  ? 'Invoice $invoiceNumber saved. Printer is not connected.'
+                  : invoice?.printKot == true
+                  ? 'Invoice $invoiceNumber saved and KOT printed.'
+                  : 'Invoice $invoiceNumber saved. Record its payment from Invoices.'
+            : printError != null
+            ? 'Unpaid order #$orderNumber saved, but printing failed: $printError'
+            : printBill
             ? editing == null
                   ? 'Order #$orderNumber saved and printed as unpaid.'
                   : hasPreparationChange
@@ -476,10 +549,37 @@ class _PosPageState extends State<PosPage> {
       );
     } catch (error) {
       _message(
-        'Could not complete unpaid bill: $error. Check Unpaid bills before retrying.',
+        invoice == null
+            ? 'Could not complete unpaid bill: $error. Check Unpaid bills before retrying.'
+            : 'Could not issue customer invoice: $error. Check Invoices before retrying.',
       );
     } finally {
       if (mounted) setState(() => _printingIssued = false);
+    }
+  }
+
+  Future<void> _issueCustomerInvoice() async {
+    if (_cart.isEmpty ||
+        _checkingOut ||
+        _printingIssued ||
+        _issuedNumber != null) {
+      return;
+    }
+    final details = await showCustomerInvoiceDetailsDialog(context);
+    if (!mounted || details == null) return;
+    await _saveUnpaidBill(printBill: details.printAfterSave, invoice: details);
+  }
+
+  Future<void> _showInvoices() async {
+    await showCustomerInvoicesDialog(context, onChanged: _refreshInvoiceCount);
+  }
+
+  Future<void> _refreshInvoiceCount() async {
+    try {
+      final count = await _customerInvoices.unpaidCount();
+      if (mounted) setState(() => _invoiceCount = count);
+    } catch (_) {
+      // Keep the last count if the invoice table is temporarily unavailable.
     }
   }
 
@@ -491,7 +591,19 @@ class _PosPageState extends State<PosPage> {
       return;
     }
     try {
-      final bills = await _unpaidBills.pending();
+      final allBills = await _unpaidBills.pending();
+      Set<String> invoiceIds = {};
+      try {
+        invoiceIds = (await _customerInvoices.unpaidInvoices())
+            .map((invoice) => invoice['unpaid_bill_id'] as String?)
+            .whereType<String>()
+            .toSet();
+      } catch (_) {
+        // Keep the standard unpaid-bill flow available before migration.
+      }
+      final bills = allBills
+          .where((bill) => !invoiceIds.contains(bill['id']))
+          .toList();
       if (!mounted) return;
       await showPosDialog<void>(
         context: context,
@@ -1314,9 +1426,23 @@ class _PosPageState extends State<PosPage> {
     final orders = await _fulfillmentStore.pending();
     var unpaidCount = _unpaidBillCount;
     var unpaidPendingCount = 0;
+    var invoiceCount = _invoiceCount;
+    Set<String> invoiceBillIds = {};
+    try {
+      final invoices = await _customerInvoices.unpaidInvoices();
+      invoiceCount = invoices.length;
+      invoiceBillIds = invoices
+          .map((invoice) => invoice['unpaid_bill_id'] as String?)
+          .whereType<String>()
+          .toSet();
+    } catch (_) {
+      // Invoice counts are refreshed when the feature migration is installed.
+    }
     try {
       final unpaid = await _unpaidBills.pending();
-      unpaidCount = unpaid.length;
+      unpaidCount = unpaid
+          .where((bill) => !invoiceBillIds.contains(bill['id']))
+          .length;
       unpaidPendingCount = unpaid.fold<int>(0, (count, bill) {
         if (bill['issued_at'] != null) return count;
         return count +
@@ -1330,6 +1456,7 @@ class _PosPageState extends State<PosPage> {
     if (mounted) {
       setState(() {
         _unpaidBillCount = unpaidCount;
+        _invoiceCount = invoiceCount;
         _pendingFulfillmentCount = orders.length + unpaidPendingCount;
       });
     }
@@ -1557,6 +1684,9 @@ class _PosPageState extends State<PosPage> {
       search: _search,
       payment: _payment,
       onUnpaidBills: _showUnpaidBills,
+      onInvoices: _showInvoices,
+      invoiceCount: _invoiceCount,
+      onIssueInvoiceOrder: _issueCustomerInvoice,
       editingUnpaid: _editingUnpaidBill != null,
       unpaidBillCount: _unpaidBillCount,
       error: _loadError,

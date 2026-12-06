@@ -248,6 +248,76 @@ class PrinterService {
     double? cashReceived,
     ReceiptSettings? receiptSettings,
     bool printKotAlso = false,
+  }) => _printReceipt(
+    orderNumber: orderNumber,
+    orderLabel: orderLabel,
+    dateTime: dateTime,
+    lines: lines,
+    total: total,
+    orderType: orderType,
+    discount: discount,
+    paymentMethod: paymentMethod,
+    subtotal: subtotal,
+    cashReceived: cashReceived,
+    receiptSettings: receiptSettings,
+    printKotAlso: printKotAlso,
+  );
+
+  Future<void> printInvoice({
+    required int orderNumber,
+    required DateTime dateTime,
+    required List<ReceiptLine> lines,
+    required double total,
+    required double subtotal,
+    required double discount,
+    required String orderType,
+    required String paymentMethod,
+    String? invoiceNumber,
+    String? customerName,
+    String? customerContact,
+    String? dueDate,
+    String? invoiceNote,
+    String? paymentStatus,
+    double? cashReceived,
+    bool printKotAlso = false,
+  }) => _printReceipt(
+    orderNumber: orderNumber,
+    dateTime: dateTime,
+    lines: lines,
+    total: total,
+    subtotal: subtotal,
+    discount: discount,
+    orderType: orderType,
+    paymentMethod: paymentMethod,
+    cashReceived: cashReceived,
+    invoiceNumber: invoiceNumber,
+    customerName: customerName,
+    customerContact: customerContact,
+    dueDate: dueDate,
+    invoiceNote: invoiceNote,
+    paymentStatus: paymentStatus,
+    printKotAlso: printKotAlso,
+  );
+
+  Future<void> _printReceipt({
+    required int orderNumber,
+    String? orderLabel,
+    required DateTime dateTime,
+    required List<ReceiptLine> lines,
+    required double total,
+    String orderType = 'takeaway',
+    double discount = 0,
+    String paymentMethod = 'cash',
+    double? subtotal,
+    double? cashReceived,
+    ReceiptSettings? receiptSettings,
+    bool printKotAlso = false,
+    String? invoiceNumber,
+    String? customerName,
+    String? customerContact,
+    String? dueDate,
+    String? invoiceNote,
+    String? paymentStatus,
   }) async {
     if (_writing) {
       throw StateError('Printer is busy. Wait before printing again.');
@@ -270,6 +340,12 @@ class PrinterService {
         subtotal: subtotal,
         cashReceived: cashReceived,
         receiptSettings: settings,
+        invoiceNumber: invoiceNumber,
+        customerName: customerName,
+        customerContact: customerContact,
+        dueDate: dueDate,
+        invoiceNote: invoiceNote,
+        paymentStatus: paymentStatus,
       );
       if (printKotAlso && settings.printKot) {
         final kotBytes = await buildKotBytes(
@@ -333,34 +409,54 @@ class PrinterService {
         'Receipt lines are missing or totals do not match. Check receipt read permissions.',
       );
     }
-    await printReceipt(
-      orderNumber: receipt.order.number,
-      orderLabel: receipt.order.isPendingSync
-          ? 'LOCAL-${receipt.order.number.abs()} - PENDING SYNC'
-          : null,
-      dateTime: receipt.order.createdAt,
-      lines: receipt.lines
-          .map(
-            (l) => ReceiptLine(
-              l.name,
-              l.quantity,
-              l.unitCents / 100,
-              storedSubtotal: l.subtotalCents / 100,
-              modifiers: l.modifiers,
-              modifiersPerItem: l.modifiersArePerItem,
-            ),
-          )
-          .toList(),
-      total: receipt.order.totalCents / 100,
-      discount: receipt.order.discountCents / 100,
-      subtotal: receipt.subtotalCents / 100,
-      orderType: receipt.order.type,
-      paymentMethod: receipt.order.payment,
-      cashReceived: receipt.order.cashReceivedCents == null
-          ? null
-          : receipt.order.cashReceivedCents! / 100,
-      printKotAlso: printKot,
-    );
+    final lines = receipt.lines
+        .map(
+          (l) => ReceiptLine(
+            l.name,
+            l.quantity,
+            l.unitCents / 100,
+            storedSubtotal: l.subtotalCents / 100,
+            modifiers: l.modifiers,
+            modifiersPerItem: l.modifiersArePerItem,
+          ),
+        )
+        .toList();
+    if (receipt.order.isCustomerInvoice) {
+      await printInvoice(
+        orderNumber: receipt.order.number,
+        dateTime: receipt.order.createdAt,
+        lines: lines,
+        total: receipt.order.totalCents / 100,
+        discount: receipt.order.discountCents / 100,
+        subtotal: receipt.subtotalCents / 100,
+        orderType: receipt.order.type,
+        paymentMethod: receipt.order.payment,
+        invoiceNumber: receipt.order.invoiceNumber,
+        customerName: receipt.order.customerName,
+        customerContact: receipt.order.customerContact,
+        dueDate: receipt.order.dueDate,
+        invoiceNote: receipt.order.invoiceNote,
+        paymentStatus: 'PAID',
+      );
+    } else {
+      await printReceipt(
+        orderNumber: receipt.order.number,
+        orderLabel: receipt.order.isPendingSync
+            ? 'LOCAL-${receipt.order.number.abs()} - PENDING SYNC'
+            : null,
+        dateTime: receipt.order.createdAt,
+        lines: lines,
+        total: receipt.order.totalCents / 100,
+        discount: receipt.order.discountCents / 100,
+        subtotal: receipt.subtotalCents / 100,
+        orderType: receipt.order.type,
+        paymentMethod: receipt.order.payment,
+        cashReceived: receipt.order.cashReceivedCents == null
+            ? null
+            : receipt.order.cashReceivedCents! / 100,
+        printKotAlso: printKot,
+      );
+    }
   }
 
   Future<void> printOrderKot(OrderReceipt receipt) async {
@@ -537,6 +633,12 @@ class PrinterService {
     double? subtotal,
     double? cashReceived,
     ReceiptSettings? receiptSettings,
+    String? invoiceNumber,
+    String? customerName,
+    String? customerContact,
+    String? dueDate,
+    String? invoiceNote,
+    String? paymentStatus,
   }) async {
     final settings = receiptSettings ?? await _settingsRepository.load();
     final generator = Generator(PaperSize.mm80, await CapabilityProfile.load());
@@ -570,10 +672,20 @@ class PrinterService {
     }
     bytes.addAll(
       generator.text(
-        orderLabel ?? 'Order #$orderNumber',
+        invoiceNumber == null
+            ? (orderLabel ?? 'Order #$orderNumber')
+            : 'INVOICE',
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
+    if (invoiceNumber != null) {
+      bytes.addAll(
+        generator.text(
+          _safe(invoiceNumber),
+          styles: const PosStyles(align: PosAlign.center, bold: true),
+        ),
+      );
+    }
     bytes.addAll(
       generator.text(
         sriLankaDateTime(dateTime),
@@ -581,6 +693,19 @@ class PrinterService {
       ),
     );
     bytes.addAll(generator.hr());
+    for (final detail in [
+      if ((customerName ?? '').trim().isNotEmpty)
+        'Customer: ${_safe(customerName!)}',
+      if ((customerContact ?? '').trim().isNotEmpty)
+        'Contact: ${_safe(customerContact!)}',
+      if ((dueDate ?? '').trim().isNotEmpty) 'Due date: ${_safe(dueDate!)}',
+      if ((paymentStatus ?? '').trim().isNotEmpty)
+        'Status: ${_safe(paymentStatus!)}',
+      if ((invoiceNote ?? '').trim().isNotEmpty) 'Note: ${_safe(invoiceNote!)}',
+    ]) {
+      bytes.addAll(generator.text(detail));
+    }
+    if (invoiceNumber != null) bytes.addAll(generator.hr());
     bytes.addAll(generator.text('Order type: ${orderType.toUpperCase()}'));
     if (paymentMethod != 'pending') {
       bytes.addAll(generator.text('Payment: ${paymentMethod.toUpperCase()}'));

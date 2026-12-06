@@ -9,7 +9,11 @@ import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
 import '../data/order_history_repository.dart';
+import '../data/customer_invoice_repository.dart';
 import '../../pos/data/repositories/unpaid_bill_repository.dart';
+import '../../pos/presentation/widgets/cash_tender_dialog.dart';
+import '../../printer/data/printer_service.dart';
+import '../../printer/presentation/printer_setup_dialog.dart';
 import 'order_detail_dialog.dart';
 import 'order_change_history.dart';
 import 'order_history_cubit.dart';
@@ -29,10 +33,165 @@ class OrderHistoryPage extends StatefulWidget {
   State<OrderHistoryPage> createState() => OrderHistoryPageState();
 }
 
-class _UnpaidHistoryDialog extends StatelessWidget {
-  const _UnpaidHistoryDialog({required this.order, required this.repository});
+class _UnpaidHistoryDialog extends StatefulWidget {
+  const _UnpaidHistoryDialog({
+    required this.order,
+    required this.repository,
+    required this.onSettled,
+  });
   final PastOrder order;
   final OrderHistoryRepository repository;
+  final VoidCallback onSettled;
+
+  @override
+  State<_UnpaidHistoryDialog> createState() => _UnpaidHistoryDialogState();
+}
+
+class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
+  late Future<({Map<String, dynamic>? bill, List<Map<String, dynamic>> edits})>
+  _detailsFuture;
+  PastOrder get order => widget.order;
+  OrderHistoryRepository get repository => widget.repository;
+  final _printer = PrinterService();
+  Map<String, dynamic>? _bill;
+  bool _busy = false;
+  String? _feedback;
+
+  @override
+  void initState() {
+    super.initState();
+    _detailsFuture = _load();
+  }
+
+  String get _titleNumber => order.invoiceNumber ?? 'Order #${order.number}';
+
+  Future<void> _printInvoice() async {
+    final bill = _bill;
+    if (bill == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _feedback = null;
+    });
+    try {
+      final items = bill['display_items'] as List;
+      final lines = items.map((raw) {
+        final line = Map<String, dynamic>.from(raw as Map);
+        final modifiers = (line['modifiers'] as List? ?? const []).map((
+          rawModifier,
+        ) {
+          final modifier = Map<String, dynamic>.from(rawModifier as Map);
+          return ReceiptModifier(
+            id: modifier['id'] as String?,
+            name: modifier['name'] as String? ?? 'Extra',
+            quantity: (modifier['quantity'] as num).toInt(),
+            unitCents: (modifier['unit_cents'] as num).toInt(),
+          );
+        }).toList();
+        return ReceiptLine(
+          line['name'] as String,
+          (line['quantity'] as num).toInt(),
+          (line['unit_price'] as num).toDouble(),
+          storedSubtotal: (line['subtotal'] as num).toDouble(),
+          modifiers: modifiers,
+        );
+      }).toList();
+      if (order.isCustomerInvoice) {
+        await _printer.printInvoice(
+          orderNumber: order.number,
+          dateTime: order.createdAt,
+          lines: lines,
+          total: (bill['total_amount'] as num).toDouble(),
+          subtotal:
+              (bill['total_amount'] as num).toDouble() +
+              (bill['discount_amount'] as num).toDouble(),
+          discount: (bill['discount_amount'] as num).toDouble(),
+          orderType: order.type,
+          paymentMethod: 'pending',
+          invoiceNumber: order.invoiceNumber,
+          customerName: order.customerName,
+          customerContact: order.customerContact,
+          dueDate: order.dueDate,
+          invoiceNote: order.invoiceNote,
+          paymentStatus: 'UNPAID',
+        );
+      } else {
+        await _printer.printReceipt(
+          orderNumber: order.number,
+          orderLabel: 'ORDER #${order.number} - UNPAID',
+          dateTime: order.createdAt,
+          lines: lines,
+          total: (bill['total_amount'] as num).toDouble(),
+          subtotal:
+              (bill['total_amount'] as num).toDouble() +
+              (bill['discount_amount'] as num).toDouble(),
+          discount: (bill['discount_amount'] as num).toDouble(),
+          orderType: order.type,
+          paymentMethod: 'pending',
+        );
+      }
+      if (mounted) setState(() => _feedback = 'Invoice sent to printer.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _feedback = 'Could not print invoice: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _settle() async {
+    final bill = _bill;
+    if (bill == null || _busy) return;
+    final payment = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Settle invoice'),
+        children: [
+          for (final method in const [
+            ('cash', 'Cash'),
+            ('card', 'Card'),
+            ('transfer', 'Bank transfer'),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, method.$1),
+              child: Text(method.$2),
+            ),
+        ],
+      ),
+    );
+    if (payment == null || !mounted) return;
+    final amountCents = ((bill['total_amount'] as num).toDouble() * 100)
+        .round();
+    final cashReceivedCents = payment == 'cash'
+        ? await showCashTenderDialog(context, amountCents)
+        : null;
+    if (!mounted || (payment == 'cash' && cashReceivedCents == null)) return;
+    setState(() {
+      _busy = true;
+      _feedback = null;
+    });
+    try {
+      if (order.isCustomerInvoice) {
+        await CustomerInvoiceRepository(repository.client).settle(
+          invoiceNumber: order.invoiceNumber!,
+          paymentMethod: payment,
+          cashReceivedCents: cashReceivedCents,
+        );
+      } else {
+        await UnpaidBillRepository(
+          repository.client,
+        ).settle(bill['id'] as String, payment, cashReceivedCents);
+      }
+      widget.onSettled();
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _feedback = 'Could not settle invoice: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<({Map<String, dynamic>? bill, List<Map<String, dynamic>> edits})>
   _load() async {
@@ -50,11 +209,11 @@ class _UnpaidHistoryDialog extends StatelessWidget {
   Widget build(BuildContext context) => Theme(
     data: Theme.of(context),
     child: AlertDialog(
-      title: Text('Order #${order.number} · Unpaid'),
+      title: Text('$_titleNumber · Unpaid'),
       content: SizedBox(
         width: 580,
         child: FutureBuilder<({Map<String, dynamic>? bill, List<Map<String, dynamic>> edits})>(
-          future: _load(),
+          future: _detailsFuture,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return Text('Could not load order details: ${snapshot.error}');
@@ -63,6 +222,7 @@ class _UnpaidHistoryDialog extends StatelessWidget {
               return const Center(child: CircularProgressIndicator());
             }
             final bill = snapshot.data!.bill;
+            _bill = bill;
             if (bill == null) {
               return const Text(
                 'This order has been paid. Close and refresh Order History.',
@@ -77,6 +237,14 @@ class _UnpaidHistoryDialog extends StatelessWidget {
                   Text(
                     '${sriLankaDateTime(order.createdAt)} · ${order.type.toUpperCase()}',
                   ),
+                  if (order.isCustomerInvoice) ...[
+                    Text('Customer: ${order.customerName}'),
+                    if ((order.customerContact ?? '').isNotEmpty)
+                      Text('Contact: ${order.customerContact}'),
+                    if (order.dueDate != null) Text('Due: ${order.dueDate}'),
+                    if ((order.invoiceNote ?? '').isNotEmpty)
+                      Text('Note: ${order.invoiceNote}'),
+                  ],
                   const Divider(height: 24),
                   for (final raw in items)
                     Builder(
@@ -99,6 +267,10 @@ class _UnpaidHistoryDialog extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   OrderChangeHistory(edits: snapshot.data!.edits),
+                  if (_feedback != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_feedback!),
+                  ],
                 ],
               ),
             );
@@ -106,8 +278,25 @@ class _UnpaidHistoryDialog extends StatelessWidget {
         ),
       ),
       actions: [
+        TextButton.icon(
+          onPressed: _busy
+              ? null
+              : () => showPrinterSetupDialog(context, _printer),
+          icon: const Icon(Icons.print_outlined),
+          label: const Text('Printer'),
+        ),
+        OutlinedButton.icon(
+          onPressed: _busy || _bill == null ? null : _printInvoice,
+          icon: const Icon(Icons.receipt_long_outlined),
+          label: Text(_busy ? 'Working...' : 'Print Invoice'),
+        ),
+        FilledButton.icon(
+          onPressed: _busy || _bill == null ? null : _settle,
+          icon: const Icon(Icons.payments_outlined),
+          label: const Text('Mark as Paid'),
+        ),
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _busy ? null : () => Navigator.pop(context),
           child: const Text('Close'),
         ),
       ],
@@ -565,6 +754,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                 ? _UnpaidHistoryDialog(
                                     order: order,
                                     repository: _repository,
+                                    onSettled: _apply,
                                   )
                                 : OrderDetailDialog(
                                     orderId: order.id,
@@ -580,7 +770,9 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Order ${order.displayNumber}',
+                                      order.isCustomerInvoice
+                                          ? 'Invoice ${order.invoiceNumber}'
+                                          : 'Order ${order.displayNumber}',
                                       style: const TextStyle(
                                         fontSize: 17,
                                         fontWeight: FontWeight.w800,
@@ -596,6 +788,13 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                         color: Color(0xFF99A69B),
                                       ),
                                     ),
+                                    if (order.isCustomerInvoice &&
+                                        order.customerName != null)
+                                      Text(
+                                        '${order.customerName} · Due ${order.dueDate ?? '—'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                   ],
                                 );
                                 if (box.maxWidth >= 900) {

@@ -14,15 +14,32 @@ class PastOrder {
       isUnpaid = row['is_unpaid'] == true,
       totalCents = (row['total_cents'] as num).toInt(),
       discountCents = (row['discount_cents'] as num).toInt(),
-      cashReceivedCents = (row['cash_received_cents'] as num?)?.toInt();
+      cashReceivedCents = (row['cash_received_cents'] as num?)?.toInt(),
+      invoiceNumber = row['invoice_number'] as String?,
+      customerName = row['customer_name'] as String?,
+      customerContact = row['customer_contact'] as String?,
+      dueDate = row['due_date'] as String?,
+      invoiceNote = row['invoice_note'] as String?;
   final String id, type, payment;
   final bool isUnpaid;
   final DateTime createdAt;
   final int number, totalCents, discountCents;
   final int? cashReceivedCents;
+  final String? invoiceNumber,
+      customerName,
+      customerContact,
+      dueDate,
+      invoiceNote;
   int? get changeCents =>
       cashReceivedCents == null ? null : cashReceivedCents! - totalCents;
   bool get isPendingSync => number < 0;
+  String get displayInvoiceNumber {
+    final year = createdAt.add(const Duration(hours: 5, minutes: 30)).year;
+    return 'INV-$year-${number.toString().padLeft(4, '0')}';
+  }
+
+  bool get isCustomerInvoice => invoiceNumber != null;
+
   String get displayNumber =>
       isPendingSync ? 'LOCAL-${number.abs()}' : '#$number';
 }
@@ -147,9 +164,9 @@ class OrderHistoryRepository {
       UnpaidBillRepository(client).pendingSummary();
 
   Future<HistoryPage> fetch(HistoryFilter filter, {PastOrder? before}) async {
-    final paid = filter.unpaidOnly
-        ? HistoryPage(const [], false)
-        : HistoryPage.fromJson(
+    final paidJson = filter.unpaidOnly
+        ? <String, dynamic>{'orders': <dynamic>[], 'has_more': false}
+        : Map<String, dynamic>.from(
             await client.rpc(
                   'get_order_history',
                   params: {
@@ -163,8 +180,23 @@ class OrderHistoryRepository {
                     if (before != null) 'p_before_id': before.id,
                   },
                 )
-                as Map<String, dynamic>,
+                as Map,
           );
+    final paidRows = (paidJson['orders'] as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+    final paidInvoices = await _invoicesFor(
+      orderNumbers: paidRows
+          .map((row) => (row['order_number'] as num).toInt())
+          .toList(),
+    );
+    final paid = HistoryPage.fromJson({
+      ...paidJson,
+      'orders': paidRows.map((row) {
+        final invoice = paidInvoices['order:${row['order_number']}'];
+        return invoice == null ? row : {...row, ...invoice};
+      }).toList(),
+    });
     if (before != null) return paid;
     const offset = Duration(hours: 5, minutes: 30);
     final start = DateTime.utc(
@@ -195,30 +227,77 @@ class OrderHistoryRepository {
                 .range(from, to);
             return page.map((row) => Map<String, dynamic>.from(row)).toList();
           });
+    final unpaidInvoices = await _invoicesFor(
+      billIds: rows.map((row) => row['id'] as String).toList(),
+    );
     final search = filter.search.trim().toLowerCase();
     final unpaid = rows
         .where(
           (row) =>
               search.isEmpty ||
               (row['order_number'] as num).toString() == search ||
+              'INV-${DateTime.parse(row['created_at'] as String).toUtc().add(const Duration(hours: 5, minutes: 30)).year}-${(row['order_number'] as num).toInt().toString().padLeft(4, '0')}'
+                  .toLowerCase()
+                  .contains(search) ||
               (row['id'] as String).toLowerCase().contains(search) ||
               (row['order_type'] as String).toLowerCase().contains(search),
         )
-        .map(
-          (row) => PastOrder.fromJson({
+        .map((row) {
+          final invoice = unpaidInvoices['bill:${row['id']}'];
+          return PastOrder.fromJson({
             ...row,
+            if (invoice != null) ...invoice,
             'payment_method': 'unpaid',
             'is_unpaid': true,
             'total_cents': ((row['total_amount'] as num).toDouble() * 100)
                 .round(),
             'discount_cents': ((row['discount_amount'] as num).toDouble() * 100)
                 .round(),
-          }),
-        )
+          });
+        })
         .toList();
     final combined = [...paid.orders, ...unpaid]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return HistoryPage(List.unmodifiable(combined), paid.hasMore);
+  }
+
+  Future<Map<String, Map<String, dynamic>>> _invoicesFor({
+    List<int> orderNumbers = const [],
+    List<String> billIds = const [],
+  }) async {
+    try {
+      final rows = await fetchAllPages((from, to) async {
+        var query = client
+            .from('customer_invoices')
+            .select(
+              'invoice_number, order_number, unpaid_bill_id, customer_name, customer_contact, due_date, invoice_note',
+            );
+        if (orderNumbers.isNotEmpty) {
+          query = query.inFilter('order_number', orderNumbers);
+        } else if (billIds.isNotEmpty) {
+          query = query.inFilter('unpaid_bill_id', billIds);
+        } else {
+          return <Map<String, dynamic>>[];
+        }
+        final page = await query.range(from, to);
+        return page.map((row) => Map<String, dynamic>.from(row)).toList();
+      });
+      return {
+        for (final row in rows)
+          (row['unpaid_bill_id'] == null
+              ? 'order:${row['order_number']}'
+              : 'bill:${row['unpaid_bill_id']}'): {
+            'invoice_number': row['invoice_number'],
+            'customer_name': row['customer_name'],
+            'customer_contact': row['customer_contact'],
+            'due_date': row['due_date'],
+            'invoice_note': row['invoice_note'],
+          },
+      };
+    } catch (_) {
+      // Keep ordinary order history available before the invoice migration.
+      return const <String, Map<String, dynamic>>{};
+    }
   }
 
   Future<Map<String, dynamic>?> unpaidBill(String id) async {
@@ -301,7 +380,21 @@ class OrderHistoryRepository {
       'get_order_receipt',
       params: {'p_order_id': ?id, 'p_order_number': ?number},
     );
-    return OrderReceipt.fromJson(data as Map<String, dynamic>);
+    final row = Map<String, dynamic>.from(data as Map);
+    try {
+      final orderId = row['id'] as String;
+      final invoice = await client
+          .from('customer_invoices')
+          .select(
+            'invoice_number, customer_name, customer_contact, due_date, invoice_note',
+          )
+          .eq('order_id', orderId)
+          .maybeSingle();
+      if (invoice != null) row.addAll(Map<String, dynamic>.from(invoice));
+    } catch (_) {
+      // Keep standard receipts readable before the invoice migration is applied.
+    }
+    return OrderReceipt.fromJson(row);
   }
 
   Future<int> voidOrder({

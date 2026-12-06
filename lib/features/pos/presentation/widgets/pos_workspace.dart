@@ -21,6 +21,8 @@ class PosWorkspace extends StatelessWidget {
     required this.search,
     required this.payment,
     this.onUnpaidBills,
+    this.onInvoices,
+    this.invoiceCount = 0,
     this.editingUnpaid = false,
     required this.onCategory,
     required this.onSearch,
@@ -37,6 +39,7 @@ class PosWorkspace extends StatelessWidget {
     this.onCheckoutAndPrint,
     this.onPrintUnpaidBill,
     this.onSaveUnpaidOrder,
+    this.onIssueInvoiceOrder,
     this.onPrintIssuedBill,
     this.onPrintIssuedKot,
     this.issuedNumber,
@@ -83,6 +86,8 @@ class PosWorkspace extends StatelessWidget {
   final VoidCallback? onToggleCategories;
   final String search, payment;
   final VoidCallback? onUnpaidBills;
+  final VoidCallback? onInvoices;
+  final int invoiceCount;
   final bool editingUnpaid;
   final ValueChanged<String?> onCategory;
   final ValueChanged<String> onSearch, onRemove, onDecrease, onPayment;
@@ -95,6 +100,7 @@ class PosWorkspace extends StatelessWidget {
   final VoidCallback? onCheckoutAndPrint, onPrintIssuedBill, onPrintIssuedKot;
   final VoidCallback? onPrintUnpaidBill;
   final VoidCallback? onSaveUnpaidOrder;
+  final VoidCallback? onIssueInvoiceOrder;
   final int? issuedNumber;
   final bool editingIssued;
   final VoidCallback? onCorrectIssued;
@@ -250,6 +256,11 @@ class PosWorkspace extends StatelessWidget {
                             value: onUnpaidBills,
                             child: Text('Unpaid bills ($unpaidBillCount)'),
                           ),
+                        if (onInvoices != null)
+                          PopupMenuItem(
+                            value: onInvoices,
+                            child: Text('Invoices ($invoiceCount)'),
+                          ),
                         if (pendingSyncCount > 0)
                           PopupMenuItem(
                             value: onPendingBills!,
@@ -305,6 +316,26 @@ class PosWorkspace extends StatelessWidget {
                           isLabelVisible: unpaidBillCount > 0,
                           label: Text('$unpaidBillCount'),
                           child: const Icon(Icons.receipt_long_outlined),
+                        ),
+                      ),
+                    if (onInvoices != null && box.maxWidth >= 1200)
+                      TextButton.icon(
+                        onPressed: busy ? null : onInvoices,
+                        icon: Badge(
+                          isLabelVisible: invoiceCount > 0,
+                          label: Text('$invoiceCount'),
+                          child: const Icon(Icons.request_quote_outlined),
+                        ),
+                        label: const Text('Invoices'),
+                      ),
+                    if (onInvoices != null && box.maxWidth < 1200)
+                      IconButton(
+                        tooltip: 'Invoices ($invoiceCount)',
+                        onPressed: busy ? null : onInvoices,
+                        icon: Badge(
+                          isLabelVisible: invoiceCount > 0,
+                          label: Text('$invoiceCount'),
+                          child: const Icon(Icons.request_quote_outlined),
                         ),
                       ),
                     if (offlineMode || pendingSyncCount > 0)
@@ -1504,6 +1535,18 @@ class PosWorkspace extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ],
+                  if (issuedNumber == null &&
+                      !editingUnpaid &&
+                      onIssueInvoiceOrder != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: busy || checkoutLocked || cart.lines.isEmpty
+                          ? null
+                          : onIssueInvoiceOrder,
+                      icon: const Icon(Icons.request_quote_outlined),
+                      label: const Text('Issue as customer invoice'),
                     ),
                   ],
                 ],
