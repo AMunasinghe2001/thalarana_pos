@@ -510,6 +510,9 @@ class _InventoryFormState extends State<_InventoryForm> {
     super.initState();
     final existingItem = widget.mode == _FormMode.item ? widget.item : null;
     _name.text = widget.editingCategory?.name ?? existingItem?.name ?? '';
+    if (widget.mode == _FormMode.item && existingItem == null) {
+      _price.text = '0.00';
+    }
     if (existingItem != null) {
       _price.text = existingItem.price.toStringAsFixed(2);
       _defaultCost.text = existingItem.defaultCost?.toStringAsFixed(2) ?? '';
@@ -677,12 +680,12 @@ class _InventoryFormState extends State<_InventoryForm> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!stock && (!item || widget.editingCategory != null))
+                  if (!stock)
                     TextFormField(
                       controller: _name,
                       enabled: !_saving,
-                      decoration: const InputDecoration(
-                        labelText: 'Name',
+                      decoration: InputDecoration(
+                        labelText: item ? 'Food / item name' : 'Name',
                         border: OutlineInputBorder(),
                       ),
                       maxLength: 120,
@@ -729,11 +732,15 @@ class _InventoryFormState extends State<_InventoryForm> {
                     TextFormField(
                       controller: _price,
                       enabled: !_saving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: const [CentsInputFormatter()],
+                      onTap: () => _price.selection = TextSelection(
+                        baseOffset: 0,
+                        extentOffset: _price.text.length,
                       ),
                       decoration: const InputDecoration(
                         labelText: 'Selling price (Rs.)',
+                        helperText: 'Enter the selling price for this item.',
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) {

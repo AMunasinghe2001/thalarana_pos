@@ -63,6 +63,7 @@ class AuditLogPageState extends State<AuditLogPage>
   Timer? _debounce;
   List<Map<String, dynamic>> _events = const [];
   bool _loading = true;
+  bool _hasLoaded = false;
   bool _loadingMore = false;
   bool _hasMore = false;
   _AuditFilter _filter = _AuditFilter.all;
@@ -105,7 +106,8 @@ class AuditLogPageState extends State<AuditLogPage>
   Future<void> _load() async {
     final request = ++_request;
     setState(() {
-      _loading = true;
+      // Keep the current timeline visible during background refreshes.
+      _loading = !_hasLoaded;
       _loadingMore = false;
       _error = null;
     });
@@ -115,14 +117,17 @@ class AuditLogPageState extends State<AuditLogPage>
         setState(() {
           _hasMore = events.length > 100;
           _events = events.take(100).toList(growable: false);
+          _hasLoaded = true;
           _error = null;
         });
       }
     } catch (error) {
       if (mounted && request == _request) {
         setState(() {
-          _events = const [];
-          _hasMore = false;
+          if (!_hasLoaded) {
+            _events = const [];
+            _hasMore = false;
+          }
           _error = _message(error);
         });
       }
@@ -309,7 +314,7 @@ class AuditLogPageState extends State<AuditLogPage>
                 ),
               const SizedBox(height: 8),
               Expanded(
-                child: _loading
+                child: _loading && !_hasLoaded
                     ? const Center(child: CircularProgressIndicator())
                     : _error != null && _events.isEmpty
                     ? Center(
