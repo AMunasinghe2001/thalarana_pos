@@ -792,6 +792,10 @@ declare
   v_supplier_name text;
   v_invoice text;
 begin
+  if auth.uid() is not null and not private.is_admin_session() then
+    raise exception using errcode = '42501',
+      message = 'Verified Admin session required';
+  end if;
   if p_purchase_id is null or p_amount_cents is null or p_amount_cents <= 0
     or p_amount_cents > 999999999999 or p_payment_date is null
     or p_payment_method not in ('cash','cash_drawer','bank_transfer','card')

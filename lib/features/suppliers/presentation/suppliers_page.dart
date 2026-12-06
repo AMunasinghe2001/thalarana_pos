@@ -4,7 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/data/app_data_sync.dart';
+import '../../../core/widgets/admin_passcode_dialog.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/cents_input_formatter.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
@@ -368,13 +370,17 @@ class SuppliersPageState extends State<SuppliersPage> {
     );
     if (payment == null || !mounted) return;
     try {
-      await _repository.recordPayment(
-        purchaseId: purchase['id'] as String,
-        amountCents: payment.cents,
-        paymentMethod: payment.method,
-        paymentDate: payment.date,
-        note: payment.note,
+      final saved = await runAdminWriteWithPinRetry(
+        context,
+        () => _repository.recordPayment(
+          purchaseId: purchase['id'] as String,
+          amountCents: payment.cents,
+          paymentMethod: payment.method,
+          paymentDate: payment.date,
+          note: payment.note,
+        ),
       );
+      if (!saved) return;
       if (mounted && _selectedId != null) {
         await _load(keepSelection: true);
         _message('Payment recorded and added to Income & Expenses.');
@@ -1553,7 +1559,7 @@ class _PurchaseLineControllers {
   final key = UniqueKey();
   final quantity = TextEditingController(text: '1');
   final freeStockUnits = TextEditingController(text: '0');
-  final unitCost = TextEditingController();
+  final unitCost = TextEditingController(text: '0.00');
   final newSellingPrice = TextEditingController();
   final unitsPerPurchase = TextEditingController(text: '1');
   final unitsPerInnerPackage = TextEditingController(text: '1');
@@ -2041,10 +2047,8 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
                               child: TextFormField(
                                 controller: _lines[i].unitCost,
                                 onChanged: (_) => setState(() {}),
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
+                                keyboardType: TextInputType.number,
+                                inputFormatters: const [CentsInputFormatter()],
                                 decoration: const InputDecoration(
                                   labelText: 'Cost per purchase unit Rs.',
                                 ),
@@ -3205,7 +3209,7 @@ class SupplierPaymentDialog extends StatefulWidget {
 }
 
 class _SupplierPaymentDialogState extends State<SupplierPaymentDialog> {
-  final _amount = TextEditingController();
+  final _amount = TextEditingController(text: '0.00');
   final _note = TextEditingController();
   String _method = 'cash';
   DateTime _date = DateTime.now();
@@ -3266,7 +3270,8 @@ class _SupplierPaymentDialogState extends State<SupplierPaymentDialog> {
           TextField(
             controller: _amount,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: TextInputType.number,
+            inputFormatters: const [CentsInputFormatter()],
             decoration: const InputDecoration(labelText: 'Amount paid (Rs.)'),
           ),
           const SizedBox(height: 10),
