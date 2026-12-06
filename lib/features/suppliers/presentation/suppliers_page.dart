@@ -2724,6 +2724,7 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                     ),
                     const SizedBox(height: 8),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           flex: 3,
@@ -2761,6 +2762,14 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
                               labelText: 'Return qty',
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.always,
+                              contentPadding: EdgeInsets.fromLTRB(
+                                12,
+                                12,
+                                10,
+                                12,
+                              ),
                             ),
                           ),
                         ),
@@ -2774,6 +2783,14 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
                               labelText: 'Items inside',
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.always,
+                              contentPadding: EdgeInsets.fromLTRB(
+                                12,
+                                12,
+                                10,
+                                12,
+                              ),
                             ),
                           ),
                         ),
@@ -2789,7 +2806,14 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
                             decoration: InputDecoration(
                               labelText:
                                   'Credit per ${_unitName(item.purchaseUnit)} Rs.',
-                              helperText: 'Calculated from supplier cost',
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.always,
+                              contentPadding: const EdgeInsets.fromLTRB(
+                                12,
+                                12,
+                                10,
+                                12,
+                              ),
                             ),
                           ),
                         ),
