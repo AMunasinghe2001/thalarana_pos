@@ -15,10 +15,10 @@ class StockValuationPage extends StatefulWidget {
   final Widget? navigation;
 
   @override
-  State<StockValuationPage> createState() => _StockValuationPageState();
+  State<StockValuationPage> createState() => StockValuationPageState();
 }
 
-class _StockValuationPageState extends State<StockValuationPage> {
+class StockValuationPageState extends State<StockValuationPage> {
   List<StockValuationLine>? _lines;
   String? _error;
 
@@ -47,6 +47,8 @@ class _StockValuationPageState extends State<StockValuationPage> {
       }
     }
   }
+
+  Future<void> refresh() => _load();
 
   String _money(double value) => 'Rs. ${value.toStringAsFixed(2)}';
 
@@ -99,11 +101,6 @@ class _StockValuationPageState extends State<StockValuationPage> {
                       style: TextStyle(fontSize: 12, color: palette.muted),
                     ),
                   ],
-                ),
-                OutlinedButton.icon(
-                  onPressed: lines == null ? null : _load,
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Refresh'),
                 ),
               ],
             ),

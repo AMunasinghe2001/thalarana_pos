@@ -195,11 +195,6 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
                 ],
               ),
             ),
-            IconButton(
-              tooltip: 'Refresh categories',
-              onPressed: _loading ? null : refresh,
-              icon: const Icon(Icons.refresh),
-            ),
           ],
         ),
         const SizedBox(height: 22),
@@ -330,9 +325,10 @@ class _CategorySection extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (const {'asset purchase', 'supplier payment'}.contains(
-                    category.name.toLowerCase(),
-                  ))
+                  if (const {
+                    'asset purchase',
+                    'supplier payment',
+                  }.contains(category.name.toLowerCase()))
                     const Tooltip(
                       message:
                           'This system category is linked to payment history and cannot be changed.',

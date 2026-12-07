@@ -239,7 +239,7 @@ class AssetsPageState extends State<AssetsPage> {
         .fold<double>(0, (sum, asset) => sum + asset.purchaseCost);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -256,22 +256,17 @@ class AssetsPageState extends State<AssetsPage> {
                     Text(
                       'Assets',
                       style: TextStyle(
-                        fontSize: 28,
+                        fontSize: 26,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    SizedBox(height: 5),
+                    SizedBox(height: 4),
                     Text(
                       'Track restaurant equipment and fixed assets separately from stock.',
                       style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
                     ),
                   ],
                 ),
-              ),
-              IconButton(
-                tooltip: 'Refresh assets',
-                onPressed: _loading ? null : refresh,
-                icon: const Icon(Icons.refresh),
               ),
               const SizedBox(width: 8),
               FilledButton.icon(
@@ -281,7 +276,7 @@ class AssetsPageState extends State<AssetsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 12,
             runSpacing: 12,

@@ -298,11 +298,6 @@ class AssetCategoriesPageState extends State<AssetCategoriesPage> {
                 ],
               ),
             ),
-            IconButton(
-              tooltip: 'Refresh categories',
-              onPressed: _loading ? null : refresh,
-              icon: const Icon(Icons.refresh),
-            ),
           ],
         ),
         const SizedBox(height: 18),

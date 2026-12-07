@@ -49,6 +49,7 @@ class InventoryPageState extends State<InventoryPage> {
   bool _refreshing = false;
   bool _hasLoadedInventory = false;
   bool _showStockValuation = false;
+  final _stockValuationKey = GlobalKey<StockValuationPageState>();
   int _loadRequest = 0;
 
   @override
@@ -70,7 +71,12 @@ class InventoryPageState extends State<InventoryPage> {
   }
 
   void refresh() {
-    if (mounted && !_loading) _load();
+    if (!mounted || _loading) return;
+    if (_showStockValuation) {
+      _stockValuationKey.currentState?.refresh();
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -187,6 +193,7 @@ class InventoryPageState extends State<InventoryPage> {
   @override
   Widget build(BuildContext context) => _showStockValuation
       ? StockValuationPage(
+          key: _stockValuationKey,
           repository: _repository,
           navigation: widget.navigation,
         )

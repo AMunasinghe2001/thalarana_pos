@@ -134,7 +134,7 @@ class WalletPageState extends State<WalletPage> {
         .where((entry) => entry['status'] == 'pending')
         .length;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -151,11 +151,11 @@ class WalletPageState extends State<WalletPage> {
                     Text(
                       'Wallet',
                       style: TextStyle(
-                        fontSize: 28,
+                        fontSize: 26,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    SizedBox(height: 5),
+                    SizedBox(height: 4),
                     Text(
                       'Review business inflows and expenses before updating the wallet balance.',
                       style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
@@ -163,14 +163,9 @@ class WalletPageState extends State<WalletPage> {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Refresh wallet',
-                onPressed: _loading ? null : refresh,
-                icon: const Icon(Icons.refresh),
-              ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 12,
             runSpacing: 12,
