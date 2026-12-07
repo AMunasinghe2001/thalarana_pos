@@ -65,6 +65,7 @@ class PosDialogHeader extends StatelessWidget {
     required this.subtitle,
     required this.onClose,
     this.accent,
+    this.showCloseButton = true,
   });
 
   final IconData icon;
@@ -72,6 +73,7 @@ class PosDialogHeader extends StatelessWidget {
   final String subtitle;
   final VoidCallback onClose;
   final Color? accent;
+  final bool showCloseButton;
 
   @override
   Widget build(BuildContext context) {
@@ -124,15 +126,16 @@ class PosDialogHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Close',
-            onPressed: onClose,
-            constraints: BoxConstraints(
-              minWidth: compact ? 44 : 48,
-              minHeight: compact ? 44 : 48,
+          if (showCloseButton)
+            IconButton(
+              tooltip: 'Close',
+              onPressed: onClose,
+              constraints: BoxConstraints(
+                minWidth: compact ? 44 : 48,
+                minHeight: compact ? 44 : 48,
+              ),
+              icon: const Icon(Icons.close_rounded),
             ),
-            icon: const Icon(Icons.close_rounded),
-          ),
         ],
       ),
     );

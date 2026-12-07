@@ -1,5 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/data/app_data_sync.dart';
+import '../../../core/security/admin_pin_verifier.dart';
+import '../../../core/widgets/admin_passcode_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../auth/presentation/pages/sign_in_page.dart';
 import '../../../core/theme/app_theme.dart';
@@ -68,8 +74,18 @@ class AdminHomePage extends StatefulWidget {
   State<AdminHomePage> createState() => _AdminHomePageState();
 }
 
-class _AdminHomePageState extends State<AdminHomePage> {
+class _AdminHomePageState extends State<AdminHomePage>
+    with WidgetsBindingObserver {
+  static const _adminIdleLimit = Duration(minutes: 5);
+  static const _adminHeartbeatInterval = Duration(seconds: 45);
   late final AppAutoRefresh _autoRefresh;
+  Timer? _adminIdleTimer;
+  Timer? _adminSessionHeartbeat;
+  DateTime _lastAdminActivity = DateTime.now();
+  bool _adminPinProtected = false;
+  bool _adminSessionLocked = false;
+  bool _adminLockDialogShowing = false;
+  bool _adminSessionRefreshInFlight = false;
   bool _opening = false, _loading = true, _refreshing = false;
   bool _navigationVisible = true;
   ReportPeriod _period = ReportPeriod.day;
@@ -117,6 +133,10 @@ class _AdminHomePageState extends State<AdminHomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onAdminPointerEvent);
+    HardwareKeyboard.instance.addHandler(_onAdminKeyEvent);
+    _initializeAdminSessionGuard();
     _autoRefresh = AppAutoRefresh(
       areas: {AppDataArea.orders, AppDataArea.accounts},
       refresh: _load,
@@ -160,8 +180,115 @@ class _AdminHomePageState extends State<AdminHomePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(
+      _onAdminPointerEvent,
+    );
+    HardwareKeyboard.instance.removeHandler(_onAdminKeyEvent);
+    _adminIdleTimer?.cancel();
+    _adminSessionHeartbeat?.cancel();
     _autoRefresh.dispose();
     super.dispose();
+  }
+
+  Future<void> _initializeAdminSessionGuard() async {
+    final status = await adminPinVerifier.policyStatus();
+    if (!mounted || status != AdminPinPolicyStatus.enabled) return;
+    _adminPinProtected = true;
+    _lastAdminActivity = DateTime.now();
+    _startAdminSessionTimers();
+  }
+
+  void _onAdminPointerEvent(PointerEvent event) {
+    if (event is PointerDownEvent ||
+        event is PointerMoveEvent ||
+        event is PointerSignalEvent) {
+      _recordAdminActivity();
+    }
+  }
+
+  bool _onAdminKeyEvent(KeyEvent event) {
+    _recordAdminActivity();
+    return false;
+  }
+
+  void _recordAdminActivity() {
+    if (!_adminPinProtected || _adminSessionLocked) return;
+    _lastAdminActivity = DateTime.now();
+  }
+
+  void _startAdminSessionTimers() {
+    _adminIdleTimer?.cancel();
+    _adminSessionHeartbeat?.cancel();
+    _adminIdleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_adminSessionLocked &&
+          DateTime.now().difference(_lastAdminActivity) >= _adminIdleLimit) {
+        _lockAdminSession();
+      }
+    });
+    _adminSessionHeartbeat = Timer.periodic(
+      _adminHeartbeatInterval,
+      (_) => _refreshAdminSessionWhileActive(),
+    );
+  }
+
+  Future<void> _refreshAdminSessionWhileActive() async {
+    if (!_adminPinProtected ||
+        _adminSessionLocked ||
+        _adminSessionRefreshInFlight) {
+      return;
+    }
+    if (DateTime.now().difference(_lastAdminActivity) >= _adminIdleLimit) {
+      _lockAdminSession();
+      return;
+    }
+    if (DateTime.now().difference(_lastAdminActivity) >
+        _adminHeartbeatInterval + const Duration(seconds: 15)) {
+      return;
+    }
+    _adminSessionRefreshInFlight = true;
+    try {
+      final active = await adminPinVerifier.refreshActiveSession();
+      if (mounted && !active) _lockAdminSession();
+    } catch (_) {
+      // A transient network failure should not interrupt active work. The
+      // next heartbeat retries; the server still enforces the five-minute TTL.
+    } finally {
+      _adminSessionRefreshInFlight = false;
+    }
+  }
+
+  Future<void> _lockAdminSession() async {
+    if (!_adminPinProtected || _adminLockDialogShowing || !mounted) return;
+    _adminSessionLocked = true;
+    _adminIdleTimer?.cancel();
+    _adminSessionHeartbeat?.cancel();
+    _adminLockDialogShowing = true;
+    bool? unlocked;
+    while (mounted && unlocked == null) {
+      unlocked = await showAdminSessionLockDialog(context);
+    }
+    if (!mounted) return;
+    if (unlocked == false) {
+      _adminLockDialogShowing = false;
+      _adminSessionLocked = false;
+      Navigator.of(context).pop();
+      return;
+    }
+    _adminLockDialogShowing = false;
+    _adminSessionLocked = false;
+    _lastAdminActivity = DateTime.now();
+    _startAdminSessionTimers();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_adminPinProtected) return;
+    if (DateTime.now().difference(_lastAdminActivity) >= _adminIdleLimit) {
+      _lockAdminSession();
+    } else {
+      _refreshAdminSessionWhileActive();
+    }
   }
 
   Future<void> _signOut() async {

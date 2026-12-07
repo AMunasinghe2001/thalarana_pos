@@ -6,6 +6,7 @@ import '../../../core/widgets/pos_date_picker.dart';
 import '../../../core/widgets/pos_dialog.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import '../data/business_report.dart';
+import 'business_date_controls.dart';
 import '../../admin/presentation/admin_dashboard.dart';
 
 class WalletPage extends StatefulWidget {
@@ -23,7 +24,13 @@ class WalletPageState extends State<WalletPage> {
   bool _loading = true;
   bool _saving = false;
   String? _error;
+  bool _errorCanRetry = true;
   String _filter = 'all';
+  AdminDatePreset _datePreset = AdminDatePreset.day;
+  DateTimeRange? _dateRange = DateTimeRange(
+    start: BusinessDate.today(),
+    end: BusinessDate.today(),
+  );
 
   @override
   void initState() {
@@ -36,6 +43,7 @@ class WalletPageState extends State<WalletPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _errorCanRetry = true;
     });
     try {
       final entries = await _client
@@ -61,10 +69,10 @@ class WalletPageState extends State<WalletPage> {
   Future<void> _prepareCash() async {
     final selected = await showPosDatePicker(
       context: context,
-      initialDate: BusinessDate.today().subtract(const Duration(days: 1)),
+      initialDate: _dateRange?.end ?? BusinessDate.today(),
       firstDate: DateTime(2000),
       lastDate: BusinessDate.today(),
-      helpText: 'Prepare daily cash income',
+      helpText: 'Choose the day for cash income',
     );
     if (!mounted || selected == null) return;
     await _run(
@@ -72,6 +80,7 @@ class WalletPageState extends State<WalletPage> {
         'prepare_wallet_cash_summary',
         params: {'p_date': BusinessDate.iso(selected)},
       ),
+      cashSummaryDate: selected,
     );
   }
 
@@ -101,16 +110,32 @@ class WalletPageState extends State<WalletPage> {
     ),
   );
 
-  Future<void> _run(Future<dynamic> Function() action) async {
+  Future<void> _run(
+    Future<dynamic> Function() action, {
+    DateTime? cashSummaryDate,
+  }) async {
     setState(() {
       _saving = true;
       _error = null;
+      _errorCanRetry = true;
     });
     try {
       await action();
       await refresh(force: true);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        final noCashSales =
+            cashSummaryDate != null &&
+            error is PostgrestException &&
+            error.code == 'P0001' &&
+            error.message.toLowerCase().contains('no cash sales found');
+        setState(() {
+          _error = noCashSales
+              ? 'No completed cash sales were found for ${BusinessDate.iso(cashSummaryDate)}. Nothing was added to the Wallet.'
+              : error.toString();
+          _errorCanRetry = !noCashSales;
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -121,16 +146,27 @@ class WalletPageState extends State<WalletPage> {
     return 'Rs. ${(cents ~/ 100).toString()}.${(cents % 100).toString().padLeft(2, '0')}';
   }
 
-  List<Map<String, dynamic>> get _visibleEntries => _entries
-      .where((entry) {
-        return _filter == 'all' || entry['status'] == _filter;
-      })
+  bool _isInSelectedDateRange(Map<String, dynamic> entry) {
+    final range = _dateRange;
+    if (range == null) return true;
+    final rawDate = entry['event_date']?.toString();
+    final date = rawDate == null ? null : DateTime.tryParse(rawDate);
+    if (date == null) return false;
+    final day = BusinessDate.date(date);
+    return !day.isBefore(range.start) && !day.isAfter(range.end);
+  }
+
+  List<Map<String, dynamic>> get _dateFilteredEntries =>
+      _entries.where(_isInSelectedDateRange).toList(growable: false);
+
+  List<Map<String, dynamic>> get _visibleEntries => _dateFilteredEntries
+      .where((entry) => _filter == 'all' || entry['status'] == _filter)
       .toList(growable: false);
 
   @override
   Widget build(BuildContext context) {
     final palette = PosPalette.of(context);
-    final pending = _entries
+    final pending = _dateFilteredEntries
         .where((entry) => entry['status'] == 'pending')
         .length;
     return SingleChildScrollView(
@@ -166,6 +202,29 @@ class WalletPageState extends State<WalletPage> {
             ],
           ),
           const SizedBox(height: 14),
+          const Text(
+            'Filter wallet activity',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          AdminDateFilterBar(
+            preset: _datePreset,
+            range: _dateRange,
+            showAllDates: true,
+            showLastSeven: true,
+            lastDate: BusinessDate.today(),
+            dateFieldLabel: 'wallet entry date',
+            onChanged: (preset, range) => setState(() {
+              _datePreset = preset;
+              _dateRange = range;
+            }),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'The date filter changes the activity list and pending count. Wallet balance remains the current accepted total.',
+            style: TextStyle(color: palette.muted, fontSize: 11),
+          ),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -185,6 +244,11 @@ class WalletPageState extends State<WalletPage> {
             ],
           ),
           const SizedBox(height: 14),
+          const Text(
+            'Wallet actions',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -197,46 +261,50 @@ class WalletPageState extends State<WalletPage> {
               OutlinedButton.icon(
                 onPressed: _saving ? null : _prepareCash,
                 icon: const Icon(Icons.today_outlined),
-                label: const Text('Prepare cash summary'),
-              ),
-              PosSelectField<String>(
-                label: 'Status',
-                value: _filter,
-                options: const [
-                  PosSelectOption(
-                    'all',
-                    'All entries',
-                    Icons.list_alt_outlined,
-                  ),
-                  PosSelectOption(
-                    'pending',
-                    'Pending',
-                    Icons.schedule_outlined,
-                  ),
-                  PosSelectOption(
-                    'accepted',
-                    'Accepted',
-                    Icons.check_circle_outline,
-                  ),
-                  PosSelectOption(
-                    'rejected',
-                    'Rejected',
-                    Icons.cancel_outlined,
-                  ),
-                ],
-                onChanged: (value) => setState(() => _filter = value),
+                label: const Text('Prepare daily cash income'),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'This creates a Pending entry from completed cash sales on one date. The balance changes only after you accept it.',
+            style: TextStyle(color: palette.muted, fontSize: 11),
+          ),
+          const SizedBox(height: 12),
+          PosSelectField<String>(
+            label: 'Entry status',
+            value: _filter,
+            options: const [
+              PosSelectOption('all', 'All entries', Icons.list_alt_outlined),
+              PosSelectOption('pending', 'Pending', Icons.schedule_outlined),
+              PosSelectOption(
+                'accepted',
+                'Accepted',
+                Icons.check_circle_outline,
+              ),
+              PosSelectOption('rejected', 'Rejected', Icons.cancel_outlined),
+            ],
+            onChanged: (value) => setState(() => _filter = value),
           ),
           if (_error != null) ...[
             const SizedBox(height: 14),
             DashboardPanel(
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline, color: Colors.deepOrange),
+                  Icon(
+                    _errorCanRetry
+                        ? Icons.error_outline
+                        : Icons.info_outline_rounded,
+                    color: Colors.deepOrange,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(child: Text(_error!)),
-                  TextButton(onPressed: refresh, child: const Text('Retry')),
+                  TextButton(
+                    onPressed: _errorCanRetry
+                        ? refresh
+                        : () => setState(() => _error = null),
+                    child: Text(_errorCanRetry ? 'Retry' : 'Dismiss'),
+                  ),
                 ],
               ),
             ),

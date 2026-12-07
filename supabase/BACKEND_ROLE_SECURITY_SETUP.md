@@ -31,6 +31,12 @@ protection and set/confirm a six-digit PIN in Admin Settings. After that,
 Admin entry requires the PIN; entering all six digits verifies and opens
 Admin automatically.
 
+Apply `admin_pin_activity_refresh.sql` after `admin_pin_policy.sql` to enable
+the Admin workspace's five-minute inactivity lock and active-session renewal.
+PIN-protected Admin sessions renew while the user is active and lock for PIN
+re-entry after five minutes without input. PIN-disabled installations remain
+unlocked and do not need this RPC for normal use.
+
 Apply `assets.sql` after `backend_role_security.sql` and the applicable Admin
 PIN policy (`admin_pin_policy.sql`, or `fix_admin_writes_when_pin_disabled.sql`
 for installations that already use backend hardening). This creates the

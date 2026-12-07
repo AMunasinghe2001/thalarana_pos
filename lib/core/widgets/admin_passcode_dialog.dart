@@ -19,6 +19,18 @@ Future<bool> showAdminPasscodeDialog(
       false;
 }
 
+Future<bool?> showAdminSessionLockDialog(
+  BuildContext context, {
+  AdminPinVerifier? verifier,
+}) => showPosDialog<bool>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => AdminPasscodeDialog(
+    verifier: verifier ?? adminPinVerifier,
+    lockScreen: true,
+  ),
+);
+
 /// Retries an Admin write once after the database reports an expired PIN
 /// session. PIN-disabled setups continue through the normal database policy.
 Future<bool> runAdminWriteWithPinRetry(
@@ -57,8 +69,13 @@ Future<bool> openAdminProtectedPage(
 }
 
 class AdminPasscodeDialog extends StatefulWidget {
-  const AdminPasscodeDialog({super.key, required this.verifier});
+  const AdminPasscodeDialog({
+    super.key,
+    required this.verifier,
+    this.lockScreen = false,
+  });
   final AdminPinVerifier verifier;
+  final bool lockScreen;
   @override
   State<AdminPasscodeDialog> createState() => _AdminPasscodeDialogState();
 }
@@ -157,10 +174,13 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
         actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
         title: PosDialogHeader(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin access',
-          subtitle: 'Protected access to Thal Arana Restaurant',
+          title: widget.lockScreen ? 'Admin session locked' : 'Admin access',
+          subtitle: widget.lockScreen
+              ? 'Enter your Admin PIN to continue'
+              : 'Protected access to Thal Arana Restaurant',
           accent: const Color(0xFFED7836),
           onClose: () => Navigator.pop(context, false),
+          showCloseButton: !widget.lockScreen,
         ),
         content: SizedBox(
           width: 380,
@@ -169,7 +189,9 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Enter your 6-digit PIN to continue.',
+                widget.lockScreen
+                    ? 'This Admin session locked after 5 minutes without activity.'
+                    : 'Enter your 6-digit PIN to continue.',
                 style: TextStyle(color: palette.muted, height: 1.5),
               ),
               const SizedBox(height: 20),
@@ -235,7 +257,9 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                         },
                         child: Listener(
                           onPointerDown: (_) {
-                            if (remaining == 0) setState(() => _showPin = true);
+                            if (remaining == 0) {
+                              setState(() => _showPin = true);
+                            }
                           },
                           onPointerUp: (_) {
                             if (_showPin) setState(() => _showPin = false);
@@ -310,11 +334,18 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            style: TextButton.styleFrom(minimumSize: const Size(88, 48)),
-            child: const Text('Cancel'),
-          ),
+          if (widget.lockScreen)
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, false),
+              icon: const Icon(Icons.point_of_sale_outlined, size: 18),
+              label: const Text('Return to POS'),
+            )
+          else
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              style: TextButton.styleFrom(minimumSize: const Size(88, 48)),
+              child: const Text('Cancel'),
+            ),
           FilledButton.icon(
             onPressed: remaining > 0 || _submitting ? null : _submit,
             style: FilledButton.styleFrom(

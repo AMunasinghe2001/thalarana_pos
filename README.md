@@ -618,11 +618,17 @@ Admin PINs are verified by Supabase and are never configured in the client
 [`supabase/BACKEND_ROLE_SECURITY_SETUP.md`](supabase/BACKEND_ROLE_SECURITY_SETUP.md).
 The server enforces the four-digit PIN and a 30-second failed-attempt cooldown.
 
+For the five-minute inactivity lock and activity-based Admin session renewal,
+apply `supabase/admin_pin_activity_refresh.sql` after
+`supabase/admin_pin_policy.sql`. Active Admin use renews the verified session;
+five minutes without input displays a PIN lock screen across the Admin workspace.
+
 This is a local convenience gate, not backend authorization. `.env` is packaged
 as an app asset and a determined user can inspect it; do not rely on this PIN to
 secure Supabase data. Keep approved staff authentication/RLS in production and
 remove the temporary anonymous development policies when deploying. No database
-schema or Supabase policy is changed by this feature.
+schema or existing Supabase policy is changed by this feature; the separate
+session-refresh SQL function is required for activity-based renewal.
 
 ## Order History & Receipt Reprint
 

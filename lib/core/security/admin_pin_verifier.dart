@@ -66,6 +66,9 @@ class AdminPinVerifier {
       return AdminPinResult.invalidConfiguration;
     }
   }
+
+  Future<bool> refreshActiveSession() async =>
+      await _client.rpc('refresh_admin_pin_session') == true;
 }
 
 final adminPinVerifier = AdminPinVerifier();
