@@ -28,6 +28,7 @@ import '../../suppliers/data/supplier_repository.dart';
 import '../../suppliers/presentation/suppliers_page.dart';
 import 'reports_page.dart';
 import '../../accounts/presentation/cash_drawer_page.dart';
+import '../../accounts/presentation/wallet_page.dart';
 import '../../printer/presentation/receipt_design_page.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
@@ -81,6 +82,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   int _request = 0;
   late ReportRange _range;
   bool _finance = false;
+  bool _wallet = false, _walletOpened = false;
   bool _dailyReport = false;
   bool _financeCategories = false;
   bool _history = false, _historyOpened = false;
@@ -106,6 +108,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   final _suppliersKey = GlobalKey<SuppliersPageState>();
   final _auditKey = GlobalKey<AuditLogPageState>();
   final _cashDrawerKey = GlobalKey<CashDrawerPageState>();
+  final _walletKey = GlobalKey<WalletPageState>();
   final _receiptDesignKey = GlobalKey<ReceiptDesignPageState>();
   final _profileKey = GlobalKey<AdminProfilePageState>();
   final _reportsKey = GlobalKey<ReportsPageState>();
@@ -129,7 +132,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_receiptDesign &&
           !_reports &&
           !_profile &&
-          !_financeCategories,
+          !_financeCategories &&
+          !_wallet,
       canPoll: () =>
           mounted &&
           !_loading &&
@@ -144,7 +148,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
           !_receiptDesign &&
           !_reports &&
           !_profile &&
-          !_financeCategories,
+          !_financeCategories &&
+          !_wallet,
     );
     _finance = widget.initialFinance;
     _period = widget.initialPeriod;
@@ -286,6 +291,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _wallet = false;
       _reports = false;
       _history = false;
       _inventory = false;
@@ -320,6 +326,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _wallet = false;
       _history = false;
       _inventory = false;
       _inventoryStockValuation = false;
@@ -342,6 +349,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _wallet = false;
       _history = false;
       _inventory = false;
       _inventoryStockValuation = false;
@@ -364,6 +372,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _wallet = false;
       _reports = false;
       _history = false;
       _inventory = false;
@@ -385,6 +394,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _wallet = false;
       _history = false;
       _inventory = false;
       _suppliers = false;
@@ -405,6 +415,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _wallet = false;
       _reports = false;
       _inventory = false;
       _suppliers = false;
@@ -425,6 +436,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       _dailyReport = false;
       _finance = false;
       _financeCategories = false;
+      _wallet = false;
       _reports = false;
       _history = false;
       _inventory = false;
@@ -495,6 +507,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ? label == 'Audit log'
       : _cashDrawer
       ? label == 'Cash drawer'
+      : _wallet
+      ? label == 'Wallet'
       : _receiptDesign
       ? label == 'Receipt design'
       : _reports
@@ -560,6 +574,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       ('Suppliers', Icons.storefront_outlined, null),
       ('Audit log', Icons.fact_check_outlined, null),
       ('Cash drawer', Icons.point_of_sale_outlined, null),
+      ('Wallet', Icons.account_balance_wallet_outlined, null),
       ('Receipt design', Icons.receipt_long_outlined, null),
       ('Reports', Icons.assessment_outlined, null),
       if (_reports)
@@ -593,6 +608,28 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ),
               onPressed: () {
                 FocusManager.instance.primaryFocus?.unfocus();
+                if (entry.$1 == 'Wallet') {
+                  setState(() {
+                    _wallet = true;
+                    _walletOpened = true;
+                    _dailyReport = false;
+                    _finance = false;
+                    _financeCategories = false;
+                    _history = false;
+                    _inventory = false;
+                    _suppliers = false;
+                    _audit = false;
+                    _cashDrawer = false;
+                    _receiptDesign = false;
+                    _reports = false;
+                    _assets = false;
+                    _assetCategories = false;
+                    _profile = false;
+                    _wallet = true;
+                  });
+                  _walletKey.currentState?.refresh();
+                  return;
+                }
                 if (entry.$1 == 'Assets') {
                   _openAssets();
                   return;
@@ -623,6 +660,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -644,6 +682,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = true;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -672,6 +711,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = false;
                     _finance = true;
                     _financeCategories = false;
+                    _wallet = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -688,6 +728,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _reports = false;
                     _inventory = false;
                     _suppliers = false;
@@ -705,6 +746,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _reports = false;
                     _history = false;
                     _suppliers = false;
@@ -752,6 +794,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _reports = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -766,6 +809,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _reports = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -781,6 +825,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -803,6 +848,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _history = false;
                     _inventory = false;
                     _suppliers = false;
@@ -821,6 +867,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     _dailyReport = false;
                     _finance = false;
                     _financeCategories = false;
+                    _wallet = false;
                     _reports = false;
                     _history = false;
                     _inventory = false;
@@ -905,6 +952,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                         ? 'ADMIN · INVENTORY & MENU'
                         : _cashDrawer
                         ? 'ADMIN · CASH DRAWER'
+                        : _wallet
+                        ? 'ADMIN · WALLET'
                         : _history
                         ? 'ADMIN · ORDER HISTORY'
                         : _financeCategories
@@ -957,6 +1006,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     ? 'Refresh daily report'
                     : _cashDrawer
                     ? 'Refresh cash drawer'
+                    : _wallet
+                    ? 'Refresh wallet'
                     : _receiptDesign
                     ? 'Reload receipt design'
                     : _reports
@@ -982,6 +1033,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     ? () => _profileKey.currentState?.refresh()
                     : _cashDrawer
                     ? () => _cashDrawerKey.currentState?.refresh()
+                    : _wallet
+                    ? () => _walletKey.currentState?.refresh()
                     : _receiptDesign
                     ? () => _receiptDesignKey.currentState?.refresh()
                     : _reports
@@ -1104,6 +1157,8 @@ class _AdminHomePageState extends State<AdminHomePage> {
                 child: IndexedStack(
                   index: _financeCategories
                       ? 4
+                      : _wallet
+                      ? 12
                       : _profile
                       ? 8
                       : _reports
@@ -1394,6 +1449,15 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       AssetCategoriesPage(
                         key: _assetCategoriesKey,
                         repository: AssetRepository(Supabase.instance.client),
+                        navigation: wide || !_navigationVisible
+                            ? null
+                            : _navigation(compact: true),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (_walletOpened)
+                      WalletPage(
+                        key: _walletKey,
                         navigation: wide || !_navigationVisible
                             ? null
                             : _navigation(compact: true),

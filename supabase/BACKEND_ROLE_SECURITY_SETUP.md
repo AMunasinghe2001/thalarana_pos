@@ -1,4 +1,4 @@
-﻿# Backend role and secrets hardening
+# Backend role and secrets hardening
 
 ## Migration order
 
@@ -144,3 +144,28 @@ that Auth session.
 
 
 
+
+## Wallet approvals
+
+Apply `wallet_approvals.sql` after `backend_role_security.sql`,
+`business_accounts.sql`, `cashier_shifts.sql`, `split_payments.sql`,
+`finance_categories.sql`, and the supplier/asset finance-link scripts. It adds an
+Admin Wallet page and a separate approval ledger. Admin writes pass through
+`private.is_admin_session()`, so an Admin can use it directly when the PIN is
+disabled and must have a verified PIN session when PIN protection is enabled.
+Cashiers and anonymous clients cannot read or write wallet entries.
+
+Card and bank-transfer orders (including split-payment lines) create pending
+inflows with source keys to prevent duplicate queue entries. Installing the
+migration also queues existing completed card/transfer orders and existing
+cash receipts as one pending summary per business date. For the requested
+manual deposits in this restaurant, run
+`wallet_initial_owner_topups.sql` after the wallet migration; it records two
+pending Rs. 50,000 owner-capital entries (Rs. 100,000 total). Cash is aggregated
+from cash orders and cash split lines only when an Admin prepares a dated daily
+summary; card/transfer payments are excluded. Every new finance expense creates
+a pending wallet deduction. Accepting an expense checks that the accepted wallet
+balance covers it. Owner top-ups also enter the approval queue. Rejected or
+pending rows do not change the wallet balance; accepted rows form the balance
+ledger. The migration does not rewrite checkout, finance, supplier, asset, or
+daily-email workflows.

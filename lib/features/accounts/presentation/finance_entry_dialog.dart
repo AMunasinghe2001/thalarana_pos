@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/cents_input_formatter.dart';
 import '../../../core/widgets/pos_date_picker.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import 'package:uuid/uuid.dart';
@@ -25,7 +26,7 @@ class FinanceEntryDialog extends StatefulWidget {
 class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
   final _requestId = const Uuid().v4();
   final _form = GlobalKey<FormState>();
-  final _amount = TextEditingController();
+  final _amount = TextEditingController(text: '0.00');
   final _note = TextEditingController();
   String? _categoryId;
   String _paymentMethod = 'cash';
@@ -134,6 +135,7 @@ class _FinanceEntryDialogState extends State<FinanceEntryDialog> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
+                  inputFormatters: const [CentsInputFormatter()],
                   decoration: const InputDecoration(labelText: 'Amount (Rs.)'),
                   validator: (v) {
                     final cents = parseMoneyCents(v ?? '');
