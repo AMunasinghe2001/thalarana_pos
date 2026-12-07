@@ -1,0 +1,9 @@
+﻿Thal Arana POS - Windows x64
+
+Install:
+1. Extract the entire ThalAranaPOS-Windows-x64.zip to the tablet.
+2. Open the extracted folder and run Install-ThalAranaPOS.bat.
+3. The installer copies the app to your user profile, creates Start Menu and Desktop shortcuts, and opens POS.
+
+The app is installed for the current Windows user; administrator permission is not required.
+Do not move or delete the installed folder under %LOCALAPPDATA%\Programs\ThalAranaPOS after installation.

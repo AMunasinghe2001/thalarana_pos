@@ -660,118 +660,148 @@ class _SignInPageState extends State<SignInPage> {
             .toInt();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _cream,
-    body: SafeArea(
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final wide = box.maxWidth >= 900;
-          return Column(
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wide ? 44 : 24,
-                  vertical: 12,
+  Widget build(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
+    return Scaffold(
+      backgroundColor: _cream,
+      // On smaller tablets the keyboard can leave less height than the sign-in
+      // card needs.  Let the page resize and scroll instead of overflowing.
+      resizeToAvoidBottomInset: true,
+      body: SafeArea(
+        child: keyboardOpen
+            ? LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight - 36),
+                    child: Center(child: _login(compact: true)),
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    const RestaurantLogo(size: 60),
-                    const SizedBox(width: 13),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'THAL ARANA',
-                          style: TextStyle(
-                            color: _ink,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
-                          ),
+              )
+            : LayoutBuilder(
+                builder: (context, box) {
+                  final wide = box.maxWidth >= 900;
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: wide ? 44 : 24,
+                          vertical: 12,
                         ),
-                        Text(
-                          'RESTAURANT',
-                          style: TextStyle(
-                            color: Color(0xFF7D857E),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    if (box.maxWidth > 450)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 15,
-                          vertical: 9,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(30),
-                          border: Border.all(color: const Color(0xFFE7E9E1)),
-                        ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(
-                              Icons.lock_outline_rounded,
-                              size: 14,
-                              color: _ink,
-                            ),
-                            SizedBox(width: 7),
-                            Text(
-                              'Staff workspace',
-                              style: TextStyle(color: _ink, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, contentBox) {
-                    final compact = contentBox.maxHeight < 760;
-                    return Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        wide ? 60 : 24,
-                        compact ? 4 : 16,
-                        wide ? 60 : 24,
-                        compact ? 4 : 16,
-                      ),
-                      child: wide
-                          ? Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            const RestaurantLogo(size: 60),
+                            const SizedBox(width: 13),
+                            const Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(child: _welcome(compact: compact)),
-                                SizedBox(width: compact ? 32 : 64),
-                                Expanded(
-                                  child: Center(
-                                    child: _login(compact: compact),
+                                Text(
+                                  'THAL ARANA',
+                                  style: TextStyle(
+                                    color: _ink,
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 2,
+                                  ),
+                                ),
+                                Text(
+                                  'RESTAURANT',
+                                  style: TextStyle(
+                                    color: Color(0xFF7D857E),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 2,
                                   ),
                                 ),
                               ],
-                            )
-                          : Center(child: _login(compact: compact)),
-                    );
-                  },
-                ),
+                            ),
+                            const Spacer(),
+                            if (box.maxWidth > 450)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 15,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(30),
+                                  border: Border.all(
+                                    color: const Color(0xFFE7E9E1),
+                                  ),
+                                ),
+                                child: const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 14,
+                                      color: _ink,
+                                    ),
+                                    SizedBox(width: 7),
+                                    Text(
+                                      'Staff workspace',
+                                      style: TextStyle(
+                                        color: _ink,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, contentBox) {
+                            final compact = contentBox.maxHeight < 760;
+                            return Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                wide ? 60 : 24,
+                                compact ? 4 : 16,
+                                wide ? 60 : 24,
+                                compact ? 4 : 16,
+                              ),
+                              child: wide
+                                  ? Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Expanded(
+                                          child: _welcome(compact: compact),
+                                        ),
+                                        SizedBox(width: compact ? 32 : 64),
+                                        Expanded(
+                                          child: Center(
+                                            child: _login(compact: compact),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Center(child: _login(compact: compact)),
+                            );
+                          },
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 18),
+                        child: Text(
+                          'Thal Arana POS  •  Made for a great service',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF68756D),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 18),
-                child: Text(
-                  'Thal Arana POS  •  Made for a great service',
-                  style: TextStyle(fontSize: 11, color: Color(0xFF68756D)),
-                ),
-              ),
-            ],
-          );
-        },
       ),
-    ),
-  );
+    );
+  }
 
   Widget _welcome({required bool compact}) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 600),

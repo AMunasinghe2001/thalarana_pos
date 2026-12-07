@@ -930,6 +930,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
       ];
       return DashboardPanel(
         color: PosPalette.of(context).bar,
+        compact: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -951,7 +952,7 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
                 fontSize: 12,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             if (data.errors.isNotEmpty) ...[
               Text(
                 'Some alerts are unavailable: ${data.errors.join(', ')}. Refresh to retry.',
@@ -962,7 +963,28 @@ class _ActionNeededPanelState extends State<_ActionNeededPanel> {
               ),
               const SizedBox(height: 12),
             ],
-            Wrap(spacing: 12, runSpacing: 12, children: tiles),
+            LayoutBuilder(
+              builder: (context, box) {
+                const spacing = 8.0;
+                final columns = box.maxWidth >= 960
+                    ? 4
+                    : box.maxWidth >= 620
+                    ? 3
+                    : box.maxWidth >= 400
+                    ? 2
+                    : 1;
+                final tileWidth =
+                    (box.maxWidth - spacing * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: [
+                    for (final tile in tiles)
+                      SizedBox(width: tileWidth, child: tile),
+                  ],
+                );
+              },
+            ),
           ],
         ),
       );
@@ -1044,7 +1066,7 @@ class ActionNeededTile extends StatelessWidget {
     final palette = PosPalette.of(context);
     final child = Container(
       height: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: palette.panel,
         border: Border.all(color: palette.border),
@@ -1053,13 +1075,13 @@ class ActionNeededTile extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 28,
+            height: 28,
             decoration: BoxDecoration(
               color: color.withValues(alpha: .12),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, color: color, size: 17),
+            child: Icon(icon, color: color, size: 16),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1099,11 +1121,11 @@ class ActionNeededTile extends StatelessWidget {
       ),
     );
     if (onTap == null) {
-      return SizedBox(width: 218, height: 96, child: child);
+      return SizedBox(width: 218, height: 88, child: child);
     }
     return SizedBox(
       width: 218,
-      height: 96,
+      height: 88,
       child: Material(
         color: Colors.transparent,
         child: InkWell(

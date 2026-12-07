@@ -611,8 +611,10 @@ class PosWorkspace extends StatelessWidget {
                           Expanded(child: _menu(context)),
                           const SizedBox(width: 12),
                           SizedBox(
-                            width: box.maxWidth < 1200 ? 350 : 410,
-                            child: _bill(),
+                            // Keep the bill panel compact on landscape tablets
+                            // so the menu grid has room for more products.
+                            width: box.maxWidth < 1200 ? 330 : 380,
+                            child: _bill(dense: true),
                           ),
                         ],
                       ),
@@ -653,23 +655,30 @@ class PosWorkspace extends StatelessWidget {
         child: child,
       );
 
-  Widget _categories(BuildContext context, {bool closeDrawer = false}) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(18),
-            child: Text(
-              'CATEGORIES',
-              style: TextStyle(
-                fontSize: 12,
-                letterSpacing: 1.5,
-                color: PosPalette.of(context).muted,
-              ),
+  Widget _categories(BuildContext context, {bool closeDrawer = false}) {
+    // The drawer needs an inset so category tiles do not touch its edges.
+    final horizontalInset = closeDrawer ? 12.0 : 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.all(18),
+          child: Text(
+            'CATEGORIES',
+            style: TextStyle(
+              fontSize: 12,
+              letterSpacing: 1.5,
+              color: PosPalette.of(context).muted,
             ),
           ),
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: horizontalInset),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             selected: categoryId == null,
             selectedTileColor: PosPalette.of(
               context,
@@ -692,61 +701,69 @@ class PosWorkspace extends StatelessWidget {
               if (closeDrawer) Navigator.pop(context);
             },
           ),
-          Expanded(
-            child: ListView(
-              children: categories.map((category) {
-                final children = items
-                    .where((i) => i.categoryId == category.id)
-                    .toList();
-                return ExpansionTile(
-                  key: ValueKey('${category.id}-${categoryId == category.id}'),
-                  initiallyExpanded: categoryId == category.id,
-                  leading: CategorySymbol(iconKey: category.iconKey, size: 21),
-                  title: Text(
-                    category.name,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalInset,
+              6,
+              horizontalInset,
+              12,
+            ),
+            children: categories.map((category) {
+              final children = items
+                  .where((i) => i.categoryId == category.id)
+                  .toList();
+              return ExpansionTile(
+                key: ValueKey('${category.id}-${categoryId == category.id}'),
+                initiallyExpanded: categoryId == category.id,
+                leading: CategorySymbol(iconKey: category.iconKey, size: 21),
+                title: Text(
+                  category.name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-                  onExpansionChanged: (expanded) {
-                    if (expanded) onCategory(category.id);
-                  },
-                  children: [
-                    ListTile(
+                ),
+                tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                onExpansionChanged: (expanded) {
+                  if (expanded) onCategory(category.id);
+                },
+                children: [
+                  ListTile(
+                    dense: true,
+                    title: Text(
+                      'View category',
+                      style: TextStyle(
+                        color: PosPalette.of(context).accent,
+                        fontSize: 12,
+                      ),
+                    ),
+                    onTap: () {
+                      onCategory(category.id);
+                      if (closeDrawer) Navigator.pop(context);
+                    },
+                  ),
+                  ...children.map(
+                    (item) => ListTile(
                       dense: true,
                       title: Text(
-                        'View category',
-                        style: TextStyle(
-                          color: PosPalette.of(context).accent,
-                          fontSize: 12,
-                        ),
+                        item.name,
+                        style: const TextStyle(fontSize: 12),
                       ),
-                      onTap: () {
-                        onCategory(category.id);
-                        if (closeDrawer) Navigator.pop(context);
-                      },
+                      trailing: const Icon(Icons.add, size: 16),
+                      enabled: !busy && !item.isSoldOut,
+                      onTap: () => onAdd(item),
                     ),
-                    ...children.map(
-                      (item) => ListTile(
-                        dense: true,
-                        title: Text(
-                          item.name,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(Icons.add, size: 16),
-                        enabled: !busy && !item.isSoldOut,
-                        onTap: () => onAdd(item),
-                      ),
-                    ),
-                  ],
-                );
-              }).toList(),
-            ),
+                  ),
+                ],
+              );
+            }).toList(),
           ),
-        ],
-      );
+        ),
+      ],
+    );
+  }
 
   Widget _menu(BuildContext context) {
     final filtered = items
@@ -983,22 +1000,29 @@ class PosWorkspace extends StatelessWidget {
     );
   }
 
-  Widget _bill() => Builder(
+  Widget _bill({bool dense = false}) => Builder(
     builder: (context) => HeightSafePanel(
-      minHeight: 480 + (MediaQuery.textScalerOf(context).scale(160) - 160),
+      minHeight:
+          (dense ? 430 : 480) +
+          (MediaQuery.textScalerOf(context).scale(160) - 160),
       child: _surface(
         context,
         Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+              padding: EdgeInsets.fromLTRB(
+                14,
+                dense ? 10 : 14,
+                6,
+                dense ? 3 : 6,
+              ),
               child: Row(
                 children: [
                   Icon(
                     Icons.receipt_long,
                     color: PosPalette.of(context).accent,
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: dense ? 8 : 10),
                   Expanded(
                     child: Text(
                       correctionMode ? 'Correct bill' : 'Current bill',
@@ -1017,7 +1041,7 @@ class PosWorkspace extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(horizontal: dense ? 12 : 14),
               child: Row(
                 children: [
                   Expanded(
@@ -1048,7 +1072,7 @@ class PosWorkspace extends StatelessWidget {
                             },
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: dense ? 8 : 10),
                   Expanded(
                     child: PosSelectField<String>(
                       value: payment,
@@ -1085,9 +1109,12 @@ class PosWorkspace extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            SizedBox(height: dense ? 7 : 12),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: dense ? 14 : 16,
+                vertical: dense ? 4 : 8,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -1135,7 +1162,12 @@ class PosWorkspace extends StatelessWidget {
                       children: cart.lines.values
                           .map(
                             (line) => Container(
-                              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                              padding: EdgeInsets.fromLTRB(
+                                dense ? 12 : 14,
+                                dense ? 7 : 10,
+                                6,
+                                dense ? 7 : 10,
+                              ),
                               decoration: BoxDecoration(
                                 border: Border(
                                   bottom: BorderSide(
@@ -1328,7 +1360,7 @@ class PosWorkspace extends StatelessWidget {
                     ),
             ),
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(dense ? 12 : 16),
               decoration: BoxDecoration(
                 color: PosPalette.of(context).bar,
                 borderRadius: const BorderRadius.vertical(
@@ -1338,7 +1370,7 @@ class PosWorkspace extends StatelessWidget {
               child: Column(
                 children: [
                   _amount(context, 'Subtotal', _money(cart.totalCents)),
-                  const SizedBox(height: 6),
+                  SizedBox(height: dense ? 4 : 6),
                   Row(
                     children: [
                       Expanded(
@@ -1366,7 +1398,7 @@ class PosWorkspace extends StatelessWidget {
                     _money(cart.payableCents),
                     large: true,
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: dense ? 10 : 16),
                   if (saveError != null) ...[
                     Text(
                       saveError!,
@@ -1587,35 +1619,38 @@ class PosWorkspace extends StatelessWidget {
     required IconData icon,
     required VoidCallback? onPressed,
     bool filled = false,
-  }) => SizedBox(
-    width: double.infinity,
-    height: 52,
-    child: filled
-        ? FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: PosPalette.of(context).accent,
-              foregroundColor: PosPalette.of(context).onAccent,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+  }) {
+    final dense = MediaQuery.sizeOf(context).width >= 950;
+    return SizedBox(
+      width: double.infinity,
+      height: dense ? 44 : 52,
+      child: filled
+          ? FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: PosPalette.of(context).accent,
+                foregroundColor: PosPalette.of(context).onAccent,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
-            ),
-            onPressed: onPressed,
-            child: _billActionContent(icon, label),
-          )
-        : OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: PosPalette.of(context).accent,
-              side: BorderSide(color: PosPalette.of(context).accent),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+              onPressed: onPressed,
+              child: _billActionContent(icon, label),
+            )
+          : OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: PosPalette.of(context).accent,
+                side: BorderSide(color: PosPalette.of(context).accent),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
+              onPressed: onPressed,
+              child: _billActionContent(icon, label),
             ),
-            onPressed: onPressed,
-            child: _billActionContent(icon, label),
-          ),
-  );
+    );
+  }
 
   Widget _billActionContent(IconData icon, String label) => Row(
     mainAxisAlignment: MainAxisAlignment.center,

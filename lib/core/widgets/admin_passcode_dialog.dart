@@ -164,14 +164,30 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
   Widget build(BuildContext context) {
     final remaining = widget.verifier.remainingSeconds;
     final palette = PosPalette.of(context);
+    final compact = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Theme(
       data: Theme.of(context),
       child: AlertDialog(
         scrollable: true,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        // A tablet keyboard removes most of the vertical space. Use a denser
+        // dialog then, so the PIN field and actions stay comfortably visible.
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: 24,
+          vertical: compact ? 12 : 20,
+        ),
+        titlePadding: EdgeInsets.fromLTRB(24, compact ? 16 : 24, 24, 0),
+        contentPadding: EdgeInsets.fromLTRB(
+          24,
+          compact ? 14 : 24,
+          24,
+          compact ? 6 : 12,
+        ),
+        actionsPadding: EdgeInsets.fromLTRB(
+          24,
+          compact ? 4 : 8,
+          24,
+          compact ? 16 : 24,
+        ),
         title: PosDialogHeader(
           icon: Icons.admin_panel_settings_outlined,
           title: widget.lockScreen ? 'Admin session locked' : 'Admin access',
@@ -183,7 +199,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
           showCloseButton: !widget.lockScreen,
         ),
         content: SizedBox(
-          width: 380,
+          width: compact ? 350 : 380,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,12 +210,12 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                     : 'Enter your 6-digit PIN to continue.',
                 style: TextStyle(color: palette.muted, height: 1.5),
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: compact ? 12 : 20),
               const Text(
                 'Admin PIN',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: compact ? 8 : 10),
               Semantics(
                 label: '6-digit admin PIN',
                 child: TextField(
@@ -234,7 +250,9 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                   decoration: InputDecoration(
                     hintText: '••••••',
                     hintStyle: TextStyle(color: palette.muted),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 20),
+                    contentPadding: EdgeInsets.symmetric(
+                      vertical: compact ? 14 : 20,
+                    ),
                     // Equal icon areas keep the entered digits centered.
                     prefixIconConstraints: const BoxConstraints.tightFor(
                       width: 56,
@@ -312,24 +330,26 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
                   onSubmitted: (_) => _submit(),
                 ),
               ),
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.shield_outlined, size: 16, color: palette.muted),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Protected access to inventory, accounts and order history.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: palette.muted,
-                        height: 1.5,
+              if (!compact) ...[
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.shield_outlined, size: 16, color: palette.muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Protected access to inventory, accounts and order history.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.muted,
+                          height: 1.5,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -343,7 +363,9 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
           else
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              style: TextButton.styleFrom(minimumSize: const Size(88, 48)),
+              style: TextButton.styleFrom(
+                minimumSize: Size(88, compact ? 44 : 48),
+              ),
               child: const Text('Cancel'),
             ),
           FilledButton.icon(
@@ -351,7 +373,7 @@ class _AdminPasscodeDialogState extends State<AdminPasscodeDialog> {
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFE87736),
               foregroundColor: Colors.white,
-              minimumSize: const Size(132, 48),
+              minimumSize: Size(132, compact ? 44 : 48),
             ),
             icon: Icon(Icons.lock_open_rounded, size: 18),
             label: const Text('Unlock'),

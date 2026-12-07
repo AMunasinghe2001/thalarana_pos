@@ -681,7 +681,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       label == 'Stock valuation' ||
       _reportSubItems.any((e) => e.$2 == label);
 
-  Widget _navigation({required bool compact}) {
+  Widget _navigation({required bool compact, bool closeOnSelect = false}) {
     final entries = [
       ('Dashboard', Icons.space_dashboard_outlined, null),
       ('Daily report', Icons.today_outlined, null),
@@ -735,6 +735,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               ),
               onPressed: () {
                 FocusManager.instance.primaryFocus?.unfocus();
+                if (closeOnSelect) Navigator.of(context).pop();
                 if (entry.$1 == 'Wallet') {
                   setState(() {
                     _wallet = true;
@@ -1039,18 +1040,27 @@ class _AdminHomePageState extends State<AdminHomePage>
         data: AppTheme.adminControls(Theme.of(context)),
         child: Scaffold(
           appBar: AppBar(
-            leading: IconButton(
-              tooltip: _navigationVisible
-                  ? 'Hide navigation'
-                  : 'Show navigation',
-              onPressed: () =>
-                  setState(() => _navigationVisible = !_navigationVisible),
-              icon: Icon(
-                _navigationVisible
-                    ? Icons.menu_open_rounded
-                    : Icons.menu_rounded,
-              ),
-            ),
+            leading: wide
+                ? IconButton(
+                    tooltip: _navigationVisible
+                        ? 'Hide navigation'
+                        : 'Show navigation',
+                    onPressed: () => setState(
+                      () => _navigationVisible = !_navigationVisible,
+                    ),
+                    icon: Icon(
+                      _navigationVisible
+                          ? Icons.menu_open_rounded
+                          : Icons.menu_rounded,
+                    ),
+                  )
+                : Builder(
+                    builder: (context) => IconButton(
+                      tooltip: 'Open navigation',
+                      onPressed: () => Scaffold.of(context).openDrawer(),
+                      icon: const Icon(Icons.menu_rounded),
+                    ),
+                  ),
             title: Row(
               children: [
                 if (!wide) ...[
@@ -1202,6 +1212,73 @@ class _AdminHomePageState extends State<AdminHomePage>
               ),
             ],
           ),
+          drawer: wide
+              ? null
+              : Drawer(
+                  child: SafeArea(
+                    child: Column(
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(24, 24, 24, 16),
+                          child: Row(
+                            children: [
+                              RestaurantLogo(size: 38),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'THAL ARANA',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.4,
+                                      ),
+                                    ),
+                                    SizedBox(height: 3),
+                                    Text(
+                                      'ADMIN WORKSPACE',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.all(12),
+                            children: [
+                              _navigation(compact: false, closeOnSelect: true),
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
+                          child: SoftwareAttribution(
+                            centered: true,
+                            fontSize: 9,
+                            maxLines: 2,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: TextButton.icon(
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.point_of_sale),
+                            label: const Text('Return to POS'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
           body: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1340,13 +1417,6 @@ class _AdminHomePageState extends State<AdminHomePage>
                               fontSize: 12,
                             ),
                           ),
-                          if (!wide && _navigationVisible) ...[
-                            const SizedBox(height: 12),
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 200),
-                              child: _navigation(compact: true),
-                            ),
-                          ],
                           const SizedBox(height: 14),
                           if (_dailyReport)
                             _DailyReportDateControls(

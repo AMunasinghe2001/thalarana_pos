@@ -273,6 +273,14 @@ class CashDrawerPageState extends State<CashDrawerPage> {
         }
 
         return AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 16,
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+          contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
           title: PosDialogHeader(
             icon: Icons.point_of_sale_outlined,
             title: title,
@@ -281,34 +289,24 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           ),
           content: SizedBox(
             width: 400,
-            child: SingleChildScrollView(
-              child: Form(
-                key: form,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(message),
-                    const SizedBox(height: 18),
-                    TextFormField(
-                      onSaved: (value) => cents = parseMoneyCents(value ?? ''),
-                      autofocus: true,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => submit(),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(labelText: amountLabel),
-                      validator: (value) {
-                        final cents = parseMoneyCents(value ?? '');
-                        if (cents == null || cents < (allowZero ? 0 : 1)) {
-                          return 'Enter a valid amount';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
+            child: Form(
+              key: form,
+              child: TextFormField(
+                onSaved: (value) => cents = parseMoneyCents(value ?? ''),
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => submit(),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
+                decoration: InputDecoration(labelText: amountLabel),
+                validator: (value) {
+                  final cents = parseMoneyCents(value ?? '');
+                  if (cents == null || cents < (allowZero ? 0 : 1)) {
+                    return 'Enter a valid amount';
+                  }
+                  return null;
+                },
               ),
             ),
           ),
@@ -317,9 +315,14 @@ class CashDrawerPageState extends State<CashDrawerPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
+              style: TextButton.styleFrom(minimumSize: const Size(88, 44)),
               child: const Text('Cancel'),
             ),
-            FilledButton(onPressed: submit, child: const Text('Continue')),
+            FilledButton(
+              onPressed: submit,
+              style: FilledButton.styleFrom(minimumSize: const Size(126, 44)),
+              child: const Text('Continue'),
+            ),
           ],
         );
       },
