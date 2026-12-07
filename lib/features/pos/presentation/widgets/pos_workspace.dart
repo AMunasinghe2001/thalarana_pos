@@ -222,20 +222,23 @@ class PosWorkspace extends StatelessWidget {
                         child: const Icon(Icons.warning_amber_rounded),
                       ),
                     ),
+                  if (box.maxWidth < 600 && !correctionMode)
+                    IconButton(
+                      tooltip: 'New order',
+                      onPressed: busy ? null : onClear,
+                      icon: const Icon(Icons.add),
+                    ),
                   if (box.maxWidth < 600)
                     PopupMenuButton<VoidCallback>(
                       tooltip: 'POS actions',
                       enabled: !busy,
                       onSelected: (action) => action(),
                       itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: correctionMode
-                              ? (onCancelCorrection ?? onClear)
-                              : onClear,
-                          child: Text(
-                            correctionMode ? 'Back to POS' : 'New order',
+                        if (correctionMode)
+                          PopupMenuItem(
+                            value: onCancelCorrection ?? onClear,
+                            child: const Text('Back to POS'),
                           ),
-                        ),
                         if (onCashDrawer != null)
                           PopupMenuItem(
                             value: onCashDrawer,
@@ -435,17 +438,25 @@ class PosWorkspace extends StatelessWidget {
                         onPressed: busy ? null : onClear,
                         icon: const Icon(Icons.add),
                         label: const Text('New order'),
+                      )
+                    else
+                      IconButton(
+                        tooltip: 'New order',
+                        onPressed: busy ? null : onClear,
+                        icon: const Icon(Icons.add),
                       ),
-                    IconButton(
-                      tooltip: 'Refresh menu',
-                      onPressed: busy ? null : onRefresh,
-                      icon: const Icon(Icons.refresh),
-                    ),
-                    IconButton(
-                      tooltip: 'Printer setup',
-                      onPressed: busy ? null : onPrinter,
-                      icon: const Icon(Icons.print_outlined),
-                    ),
+                    if (box.maxWidth >= 600)
+                      IconButton(
+                        tooltip: 'Refresh menu',
+                        onPressed: busy ? null : onRefresh,
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    if (box.maxWidth >= 600)
+                      IconButton(
+                        tooltip: 'Printer setup',
+                        onPressed: busy ? null : onPrinter,
+                        icon: const Icon(Icons.print_outlined),
+                      ),
                   ],
                   PopupMenuButton<ThemeMode>(
                     tooltip: 'Appearance',
