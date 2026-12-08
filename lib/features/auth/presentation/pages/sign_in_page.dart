@@ -36,6 +36,7 @@ class _SignInPageState extends State<SignInPage> {
   bool _otpIsSignup = false;
   bool _otpIsPasswordReset = false;
   String _pendingEmail = '';
+  String? _otpError;
   int _resendSeconds = 0;
   DateTime? _resendDeadline;
   Timer? _resendTimer;
@@ -389,6 +390,7 @@ class _SignInPageState extends State<SignInPage> {
         setState(() {
           _otpPending = true;
           _otpIsSignup = true;
+          _otpError = null;
           _pendingEmail = email;
           _otp.clear();
         });
@@ -431,6 +433,7 @@ class _SignInPageState extends State<SignInPage> {
       setState(() {
         _otpPending = true;
         _otpIsSignup = false;
+        _otpError = null;
         _pendingEmail = email;
         _otp.clear();
       });
@@ -459,7 +462,10 @@ class _SignInPageState extends State<SignInPage> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _otpError = null;
+    });
     try {
       final client = Supabase.instance.client;
       await client.auth.verifyOTP(
@@ -540,15 +546,27 @@ class _SignInPageState extends State<SignInPage> {
         MaterialPageRoute<void>(builder: (_) => const PosPage()),
       );
     } on AuthException catch (e) {
-      _message(
-        _friendlyAuthError(
-          e,
-          registrationAttempt: _otpIsSignup,
-          otpLoginAttempt: !_otpIsSignup && !_otpIsPasswordReset,
-        ),
-      );
+      if (mounted) {
+        setState(() {
+          final message = e.message.toLowerCase();
+          _otpError =
+              message.contains('token has expired') ||
+                  message.contains('invalid token')
+              ? 'That code was not accepted. If you requested another code, enter the newest code from your email. The countdown is only the resend wait.'
+              : _friendlyAuthError(
+                  e,
+                  registrationAttempt: _otpIsSignup,
+                  otpLoginAttempt: !_otpIsSignup && !_otpIsPasswordReset,
+                );
+        });
+      }
     } catch (_) {
-      _message('Invalid or expired code. Please try again.');
+      if (mounted) {
+        setState(() {
+          _otpError =
+              'That code was not accepted. Use the newest code from your email. The countdown below is only the wait before you can request another code.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -556,18 +574,21 @@ class _SignInPageState extends State<SignInPage> {
 
   Future<void> _resendOtp() async {
     if (_busy || _cooldownRemaining > 0) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _otpError = null;
+    });
     try {
       final client = Supabase.instance.client;
-      if (_otpIsSignup) {
-        await client.auth.resend(type: OtpType.signup, email: _pendingEmail);
-      } else {
-        await client.auth.signInWithOtp(
-          email: _pendingEmail,
-          shouldCreateUser: false,
-        );
-      }
+      await client.auth.signInWithOtp(
+        email: _pendingEmail,
+        shouldCreateUser: _otpIsSignup && !_otpIsPasswordReset,
+        data: _otpIsSignup && _displayName.text.trim().isNotEmpty
+            ? {'display_name': _displayName.text.trim()}
+            : null,
+      );
       if (!mounted) return;
+      setState(() => _otpError = null);
       _startResendCooldown();
       _message(
         _otpIsPasswordReset
@@ -1189,6 +1210,11 @@ class _SignInPageState extends State<SignInPage> {
                                 TextFormField(
                                   controller: _otp,
                                   enabled: !_busy,
+                                  onChanged: (_) {
+                                    if (_otpError != null) {
+                                      setState(() => _otpError = null);
+                                    }
+                                  },
                                   autofocus: true,
                                   keyboardType: TextInputType.number,
                                   maxLength: 8,
@@ -1210,6 +1236,20 @@ class _SignInPageState extends State<SignInPage> {
                                     compact: compact,
                                   ).copyWith(counterText: ''),
                                 ),
+                                if (_otpError != null) ...[
+                                  const SizedBox(height: 6),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      _otpError!,
+                                      style: const TextStyle(
+                                        color: Color(0xFF9B351B),
+                                        fontSize: 12,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 SizedBox(height: compact ? 12 : 16),
                                 SizedBox(
                                   height: compact ? 48 : 54,
@@ -1256,6 +1296,7 @@ class _SignInPageState extends State<SignInPage> {
                                                   _cancelResendCooldown();
                                                   _otpPending = false;
                                                   _otpIsPasswordReset = false;
+                                                  _otpError = null;
                                                   _otp.clear();
                                                 }),
                                           style: TextButton.styleFrom(
@@ -1284,6 +1325,8 @@ class _SignInPageState extends State<SignInPage> {
                                               : _resendOtp,
                                           style: TextButton.styleFrom(
                                             foregroundColor: _orange,
+                                            disabledForegroundColor:
+                                                const Color(0xFF69756E),
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 12,
                                               vertical: 10,
@@ -1307,6 +1350,9 @@ class _SignInPageState extends State<SignInPage> {
                                                   _resendSeconds > 0,
                                                 ),
                                                 textAlign: TextAlign.right,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.fade,
                                                 softWrap: false,
