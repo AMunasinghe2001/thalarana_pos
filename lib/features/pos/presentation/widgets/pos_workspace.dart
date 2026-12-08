@@ -3,6 +3,7 @@ import '../../data/models/menu_models.dart';
 import '../bloc/cart_cubit.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/pos_select_field.dart';
+import '../../../../core/widgets/clearable_search_field.dart';
 import '../../../../core/widgets/height_safe_panel.dart';
 import '../../../../core/widgets/restaurant_logo.dart';
 import '../../../../core/widgets/software_attribution.dart';
@@ -778,7 +779,7 @@ class PosWorkspace extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextFormField(
+          ClearableSearchField(
             initialValue: search,
             onChanged: onSearch,
             decoration: const InputDecoration(

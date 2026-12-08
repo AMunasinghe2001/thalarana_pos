@@ -14,6 +14,34 @@ String businessDateRangeLabel(DateTimeRange? range) {
   return start == end ? start : '$start → $end';
 }
 
+/// Shared custom range picker used by report date filters.
+Future<DateTimeRange?> showAdminDateRangePicker({
+  required BuildContext context,
+  required DateTimeRange? initialDateRange,
+  required String dateFieldLabel,
+  DateTime? lastDate,
+}) async {
+  final range = await showDateRangePicker(
+    context: context,
+    builder: AppTheme.dateRangePickerBuilder,
+    firstDate: DateTime(1999),
+    lastDate: lastDate ?? BusinessDate.calendarEnd,
+    selectableDayPredicate: lastDate == null
+        ? BusinessDate.selectableRangeDay
+        : null,
+    initialDateRange: initialDateRange,
+    helpText: 'Filter $dateFieldLabel',
+  );
+  if (!context.mounted || range == null) return null;
+  if (range.end.difference(range.start).inDays > 3660) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Choose a period of 10 years or less.')),
+    );
+    return null;
+  }
+  return range;
+}
+
 class AdminDateFilterBar extends StatelessWidget {
   const AdminDateFilterBar({
     super.key,
@@ -87,26 +115,15 @@ class AdminDateFilterBar extends StatelessWidget {
 
   Future<void> _pick(BuildContext context, {bool custom = false}) async {
     if (custom || preset == AdminDatePreset.custom) {
-      final value = await showDateRangePicker(
+      final value = await showAdminDateRangePicker(
         context: context,
-        builder: AppTheme.dateRangePickerBuilder,
-        firstDate: DateTime(1999),
-        lastDate: lastDate ?? BusinessDate.calendarEnd,
-        selectableDayPredicate: lastDate == null
-            ? BusinessDate.selectableRangeDay
-            : null,
         initialDateRange: range == null || range!.end.isAfter(_last)
             ? null
             : range,
-        helpText: 'Filter $dateFieldLabel',
+        dateFieldLabel: dateFieldLabel,
+        lastDate: lastDate,
       );
       if (!context.mounted || value == null) return;
-      if (value.end.difference(value.start).inDays > 3660) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Choose a period of 10 years or less.')),
-        );
-        return;
-      }
       onChanged(AdminDatePreset.custom, value);
       return;
     }

@@ -7,14 +7,24 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/clearable_search_field.dart';
+import '../../../core/widgets/pos_select_field.dart';
+import '../../accounts/data/business_report.dart';
+import '../../accounts/presentation/business_date_controls.dart';
 import '../../admin/presentation/reports/report_widgets.dart';
 import '../data/grn_repository.dart';
 
 /// Full-page GRN sub-report within the Admin Reports workspace.
 class GrnStockReportPage extends StatefulWidget {
-  const GrnStockReportPage({super.key, this.navigation, this.subPage = false});
+  const GrnStockReportPage({
+    super.key,
+    this.navigation,
+    this.subPage = false,
+    this.onSelectorVisibilityChanged,
+  });
   final Widget? navigation;
   final bool subPage;
+  final ValueChanged<bool>? onSelectorVisibilityChanged;
 
   @override
   State<GrnStockReportPage> createState() => GrnStockReportPageState();
@@ -22,11 +32,109 @@ class GrnStockReportPage extends StatefulWidget {
 
 class GrnStockReportPageState extends State<GrnStockReportPage> {
   late final _repo = GrnRepository(Supabase.instance.client);
-  late Future<List<Map<String, dynamic>>> _history = _repo.history();
+  DateTimeRange _dateRange = DateTimeRange(
+    start: BusinessDate.today(),
+    end: BusinessDate.today(),
+  );
+  AdminDatePreset _datePreset = AdminDatePreset.day;
+  late Future<List<Map<String, dynamic>>> _history = _fetchHistory();
   String? _selectedId, _error;
   List<Map<String, dynamic>> _lines = const [];
   bool _loadingLines = false;
+  bool _selectorVisible = true;
   String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.onSelectorVisibilityChanged?.call(_selectorVisible);
+      }
+    });
+  }
+
+  bool get selectorVisible => _selectorVisible;
+
+  void _setSelectorVisible(bool visible) {
+    if (!mounted || _selectorVisible == visible) return;
+    setState(() => _selectorVisible = visible);
+    widget.onSelectorVisibilityChanged?.call(visible);
+  }
+
+  void toggleSelector() => _setSelectorVisible(!_selectorVisible);
+
+  void closeSelector() => _setSelectorVisible(false);
+
+  Future<List<Map<String, dynamic>>> _fetchHistory() =>
+      _repo.history(startDate: _dateRange.start, endDate: _dateRange.end);
+
+  DateTimeRange _presetRange(AdminDatePreset preset) {
+    final today = BusinessDate.today();
+    if (preset == AdminDatePreset.lastSeven) {
+      return DateTimeRange(
+        start: today.subtract(const Duration(days: 6)),
+        end: today,
+      );
+    }
+    final period = switch (preset) {
+      AdminDatePreset.week => ReportPeriod.week,
+      AdminDatePreset.month => ReportPeriod.month,
+      AdminDatePreset.year => ReportPeriod.year,
+      _ => ReportPeriod.day,
+    };
+    final range = ReportRange.forPeriod(period, today);
+    return DateTimeRange(
+      start: range.start,
+      end: range.end.isAfter(today) ? today : range.end,
+    );
+  }
+
+  void _applyDateRange(AdminDatePreset preset, DateTimeRange range) {
+    final normalized = DateTimeRange(
+      start: BusinessDate.date(range.start),
+      end: BusinessDate.date(range.end),
+    );
+    if (normalized.start == _dateRange.start &&
+        normalized.end == _dateRange.end) {
+      setState(() => _datePreset = preset);
+      return;
+    }
+    setState(() {
+      _datePreset = preset;
+      _dateRange = normalized;
+      _selectedId = null;
+      _lines = const [];
+      _loadingLines = false;
+      _error = null;
+      _history = _fetchHistory();
+    });
+  }
+
+  Future<void> _chooseCustomRange() async {
+    final today = BusinessDate.today();
+    final initialRange = DateTimeRange(
+      start: _dateRange.start.isAfter(today) ? today : _dateRange.start,
+      end: _dateRange.end.isAfter(today) ? today : _dateRange.end,
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    final range = await showAdminDateRangePicker(
+      context: context,
+      initialDateRange: initialRange,
+      dateFieldLabel: 'GRN reports by received date',
+      lastDate: BusinessDate.today(),
+    );
+    if (!mounted || range == null) return;
+    _applyDateRange(AdminDatePreset.custom, range);
+  }
+
+  Future<void> _selectDatePreset(AdminDatePreset preset) async {
+    if (preset == AdminDatePreset.custom) {
+      await _chooseCustomRange();
+      return;
+    }
+    _applyDateRange(preset, _presetRange(preset));
+  }
 
   String _money(int cents) =>
       '${cents < 0 ? '-' : ''}Rs. ${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
@@ -99,7 +207,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
 
   void refresh() {
     setState(() {
-      _history = _repo.history();
+      _history = _fetchHistory();
     });
   }
 
@@ -128,7 +236,9 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
       _selectedId = row['id'] as String;
       _loadingLines = true;
       _error = null;
+      _selectorVisible = false;
     });
+    widget.onSelectorVisibilityChanged?.call(false);
     try {
       final lines = await _repo.lines(_selectedId!);
       if (mounted && _selectedId == row['id']) {
@@ -386,12 +496,34 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
       builder: (context, box) {
         final wide = box.maxWidth >= 900;
         return Padding(
-          padding: EdgeInsets.all(wide ? 24 : 16),
+          // On the embedded report page the selector drawer must reach the
+          // workspace edges. The report content itself is inset below.
+          padding: widget.subPage
+              ? EdgeInsets.zero
+              : EdgeInsets.all(wide ? 24 : 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.navigation != null) ...[
-                widget.navigation!,
+                if (widget.subPage)
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: _selectorVisible
+                            ? 'Hide GRN list'
+                            : 'Show GRN list',
+                        onPressed: toggleSelector,
+                        icon: Icon(
+                          _selectorVisible
+                              ? Icons.view_sidebar_rounded
+                              : Icons.view_sidebar_outlined,
+                        ),
+                      ),
+                      Expanded(child: widget.navigation!),
+                    ],
+                  )
+                else
+                  widget.navigation!,
                 const SizedBox(height: 18),
               ],
               if (!widget.subPage) ...[
@@ -420,13 +552,6 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                       );
                     }
                     final rows = snapshot.data ?? const [];
-                    if (rows.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'No goods received notes have been recorded yet.',
-                        ),
-                      );
-                    }
                     final selected = rows
                         .where((row) => row['id'] == _selectedId)
                         .cast<Map<String, dynamic>>()
@@ -446,9 +571,12 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                                 return haystack.contains(query);
                               })
                               .toList(growable: false);
+                    final compactMenu =
+                        MediaQuery.viewInsetsOf(context).bottom > 0 ||
+                        box.maxHeight < 520;
                     final menu = Container(
-                      width: wide ? 300 : null,
-                      padding: const EdgeInsets.all(12),
+                      width: wide ? 330 : null,
+                      padding: EdgeInsets.all(compactMenu ? 7 : 12),
                       decoration: BoxDecoration(
                         color: PosPalette.of(context).panel,
                         borderRadius: BorderRadius.circular(16),
@@ -460,7 +588,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(10),
+                            padding: EdgeInsets.all(compactMenu ? 6 : 10),
                             decoration: BoxDecoration(
                               color: PosPalette.of(context).tileTop,
                               borderRadius: BorderRadius.circular(12),
@@ -471,8 +599,8 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                             child: Row(
                               children: [
                                 Container(
-                                  width: 40,
-                                  height: 40,
+                                  width: compactMenu ? 34 : 40,
+                                  height: compactMenu ? 34 : 40,
                                   decoration: BoxDecoration(
                                     color: PosPalette.of(
                                       context,
@@ -485,31 +613,121 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                                     size: 20,
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                const Expanded(
+                                SizedBox(width: compactMenu ? 7 : 10),
+                                Expanded(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
+                                      const Text(
                                         'GRN Stock Report',
                                         style: TextStyle(
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
-                                      SizedBox(height: 2),
-                                      Text(
-                                        'Goods received / stock in',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
+                                      if (!compactMenu) ...[
+                                        SizedBox(height: 2),
+                                        Text(
+                                          'Goods received / stock in',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ],
                                     ],
                                   ),
+                                ),
+                                IconButton(
+                                  visualDensity: compactMenu
+                                      ? VisualDensity.compact
+                                      : VisualDensity.standard,
+                                  constraints: BoxConstraints.tightFor(
+                                    width: compactMenu ? 36 : 48,
+                                    height: compactMenu ? 36 : 48,
+                                  ),
+                                  tooltip: 'Close GRN list',
+                                  onPressed: () {
+                                    FocusManager.instance.primaryFocus
+                                        ?.unfocus();
+                                    _setSelectorVisible(false);
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
                                 ),
                               ],
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+                            padding: EdgeInsets.only(
+                              top: compactMenu ? 6 : 10,
+                              bottom: compactMenu ? 2 : 6,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: PosSelectField<AdminDatePreset>(
+                                    label: 'Date range',
+                                    value: _datePreset,
+                                    onChanged: _selectDatePreset,
+                                    options: const [
+                                      PosSelectOption(
+                                        AdminDatePreset.day,
+                                        'Today',
+                                        Icons.today_outlined,
+                                      ),
+                                      PosSelectOption(
+                                        AdminDatePreset.lastSeven,
+                                        'Last 7 days',
+                                        Icons.date_range_outlined,
+                                      ),
+                                      PosSelectOption(
+                                        AdminDatePreset.week,
+                                        'This week',
+                                        Icons.calendar_view_week_outlined,
+                                      ),
+                                      PosSelectOption(
+                                        AdminDatePreset.month,
+                                        'This month',
+                                        Icons.calendar_month_outlined,
+                                      ),
+                                      PosSelectOption(
+                                        AdminDatePreset.year,
+                                        'This year',
+                                        Icons.event_note_outlined,
+                                      ),
+                                      PosSelectOption(
+                                        AdminDatePreset.custom,
+                                        'Custom range',
+                                        Icons.edit_calendar_outlined,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  tooltip: 'Choose date range',
+                                  onPressed: _chooseCustomRange,
+                                  icon: const Icon(Icons.date_range_outlined),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                            child: Text(
+                              businessDateRangeLabel(_dateRange),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: PosPalette.of(context).muted,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              4,
+                              compactMenu ? 6 : 14,
+                              4,
+                              compactMenu ? 4 : 8,
+                            ),
                             child: Row(
                               children: [
                                 const Expanded(
@@ -532,19 +750,31 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                               ],
                             ),
                           ),
-                          TextField(
+                          ClearableSearchField(
                             decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.search),
+                              prefixIcon: Icon(Icons.search, size: 20),
                               hintText: 'Search GRN, supplier, invoice, date',
+                              hintStyle: TextStyle(fontSize: 13),
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
                               isDense: true,
                             ),
+                            style: const TextStyle(fontSize: 13),
                             onChanged: (value) =>
                                 setState(() => _query = value),
                           ),
-                          const SizedBox(height: 8),
+                          SizedBox(height: compactMenu ? 4 : 8),
                           Expanded(
                             child: filteredRows.isEmpty
-                                ? const Center(child: Text('No matching GRNs'))
+                                ? Center(
+                                    child: Text(
+                                      rows.isEmpty
+                                          ? 'No GRNs in this date range'
+                                          : 'No matching GRNs',
+                                    ),
+                                  )
                                 : ListView.separated(
                                     itemCount: filteredRows.length,
                                     separatorBuilder: (_, _) =>
@@ -600,6 +830,7 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                         ],
                       ),
                     );
+                    final showSelector = _selectorVisible;
                     final detail = _selectedId == null || selected == null
                         ? const Center(
                             child: Text(
@@ -641,21 +872,58 @@ class GrnStockReportPageState extends State<GrnStockReportPage> {
                               ),
                             ],
                           );
-                    return wide
-                        ? Row(
-                            children: [
-                              menu,
-                              const SizedBox(width: 18),
-                              Expanded(child: detail),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              SizedBox(height: 250, child: menu),
-                              const SizedBox(height: 14),
-                              Expanded(child: detail),
-                            ],
-                          );
+                    final drawerWidth = box.maxWidth < 280
+                        ? box.maxWidth
+                        : (box.maxWidth * .88).clamp(280.0, 380.0).toDouble();
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: Padding(
+                            padding: EdgeInsets.all(wide ? 24 : 16),
+                            child: detail,
+                          ),
+                        ),
+                        if (showSelector)
+                          Positioned.fill(
+                            top: -80,
+                            bottom: 0,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: closeSelector,
+                              child: ColoredBox(
+                                color: Colors.black.withValues(alpha: .12),
+                              ),
+                            ),
+                          ),
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          // Extend past the local report body so the drawer
+                          // aligns with the surrounding workspace navigation.
+                          top: -68,
+                          right: showSelector ? 8 : -drawerWidth - 16,
+                          bottom: 12,
+                          width: drawerWidth,
+                          child: IgnorePointer(
+                            ignoring: !showSelector,
+                            child: AnimatedOpacity(
+                              duration: const Duration(milliseconds: 180),
+                              opacity: showSelector ? 1 : 0,
+                              child: Material(
+                                color: PosPalette.of(context).panel,
+                                elevation: 18,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: menu,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
                   },
                 ),
               ),

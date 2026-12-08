@@ -225,19 +225,17 @@ class _IncomeExpensesPanelState extends State<IncomeExpensesPanel> {
                 }),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _search.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          tooltip: 'Clear search',
-                          onPressed: () {
-                            setState(() {
-                              _search = '';
-                              _selectedCategory = null;
-                              _searchController.clear();
-                            });
-                          },
-                        )
-                      : null,
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear, size: 18),
+                    tooltip: 'Clear search',
+                    onPressed: () {
+                      setState(() {
+                        _search = '';
+                        _selectedCategory = null;
+                        _searchController.clear();
+                      });
+                    },
+                  ),
                   hintText: 'Search loaded entries by category or note',
                 ),
               ),

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/widgets/admin_passcode_dialog.dart';
+import '../../../core/widgets/clearable_search_field.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cents_input_formatter.dart';
 import '../../../core/widgets/pos_select_field.dart';
@@ -51,6 +52,7 @@ class SuppliersPageState extends State<SuppliersPage> {
   );
   late final AppAutoRefresh _autoRefresh;
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   List<Map<String, dynamic>> _suppliers = [];
   List<Map<String, dynamic>> _purchases = [];
   List<Map<String, dynamic>> _returns = [];
@@ -108,6 +110,7 @@ class SuppliersPageState extends State<SuppliersPage> {
   void dispose() {
     _autoRefresh.dispose();
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -475,6 +478,9 @@ class SuppliersPageState extends State<SuppliersPage> {
         final header = _header();
         final listPanel = _supplierList(filtered, wide: wide);
         final compactDetail = constraints.maxHeight < 820;
+        // The keyboard shrinks the admin page behind modal forms. Keep the
+        // selected supplier panel out of that tiny background viewport so
+        // purchase cards cannot be laid out at only a few pixels high.
         final detail = _selected == null
             ? _emptyDetail()
             : _supplierDetail(_selected!, compact: compactDetail);
@@ -568,8 +574,9 @@ class SuppliersPageState extends State<SuppliersPage> {
     padding: const EdgeInsets.all(12),
     child: Column(
       children: [
-        TextField(
+        ClearableSearchField(
           controller: _search,
+          focusNode: _searchFocus,
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             hintText: 'Search suppliers',
@@ -874,30 +881,9 @@ class SuppliersPageState extends State<SuppliersPage> {
         ),
         Padding(
           padding: EdgeInsets.fromLTRB(16, compact ? 8 : 14, 16, 8),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              SegmentedButton<_SupplierHistoryView>(
-                segments: const [
-                  ButtonSegment(
-                    value: _SupplierHistoryView.purchases,
-                    icon: Icon(Icons.inventory_2_outlined),
-                    label: Text('Purchased stock'),
-                  ),
-                  ButtonSegment(
-                    value: _SupplierHistoryView.returns,
-                    icon: Icon(Icons.keyboard_return),
-                    label: Text('Returned stock'),
-                  ),
-                ],
-                selected: {_historyView},
-                onSelectionChanged: (selection) =>
-                    setState(() => _historyView = selection.first),
-              ),
-              Wrap(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final actions = Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
@@ -915,6 +901,11 @@ class SuppliersPageState extends State<SuppliersPage> {
                           ),
                     icon: const Icon(Icons.analytics_outlined, size: 18),
                     label: const Text('View analysis'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   ),
                   if (_historyView == _SupplierHistoryView.returns)
                     FilledButton.icon(
@@ -923,6 +914,11 @@ class SuppliersPageState extends State<SuppliersPage> {
                           : null,
                       icon: const Icon(Icons.keyboard_return, size: 18),
                       label: const Text('Return goods'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        visualDensity: VisualDensity.compact,
+                      ),
                     )
                   else
                     FilledButton.icon(
@@ -931,10 +927,54 @@ class SuppliersPageState extends State<SuppliersPage> {
                           : null,
                       icon: const Icon(Icons.add, size: 18),
                       label: const Text('Record purchase'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        visualDensity: VisualDensity.compact,
+                      ),
                     ),
                 ],
-              ),
-            ],
+              );
+              final selector = SegmentedButton<_SupplierHistoryView>(
+                segments: const [
+                  ButtonSegment(
+                    value: _SupplierHistoryView.purchases,
+                    icon: Icon(Icons.inventory_2_outlined),
+                    label: Text('Purchased stock'),
+                  ),
+                  ButtonSegment(
+                    value: _SupplierHistoryView.returns,
+                    icon: Icon(Icons.keyboard_return),
+                    label: Text('Returned stock'),
+                  ),
+                ],
+                selected: {_historyView},
+                onSelectionChanged: (selection) =>
+                    setState(() => _historyView = selection.first),
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                ),
+              );
+              if (constraints.maxWidth >= 900) {
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [actions, const SizedBox(width: 10), selector],
+                  ),
+                );
+              }
+              return Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [actions, selector],
+              );
+            },
           ),
         ),
         if (!compact)
@@ -1439,87 +1479,92 @@ class _SupplierProfileDialogState extends State<SupplierProfileDialog> {
     ),
     content: SizedBox(
       width: 500,
-      child: Form(
-        key: _form,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: _name,
-                enabled: !_saving,
-                maxLength: 120,
-                decoration: const InputDecoration(
-                  labelText: 'Supplier / business name',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: _supplierDialogContentHeight(context),
+        ),
+        child: Form(
+          key: _form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _name,
+                  enabled: !_saving,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    labelText: 'Supplier / business name',
+                  ),
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? 'Enter a supplier name'
+                      : null,
                 ),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'Enter a supplier name'
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _contact,
-                enabled: !_saving,
-                maxLength: 120,
-                decoration: const InputDecoration(
-                  labelText: 'Contact person (optional)',
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _contact,
+                  enabled: !_saving,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    labelText: 'Contact person (optional)',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _phone,
-                enabled: !_saving,
-                keyboardType: TextInputType.phone,
-                maxLength: 32,
-                decoration: const InputDecoration(labelText: 'Phone'),
-                validator: (value) {
-                  final phone = value?.trim() ?? '';
-                  if (phone.isEmpty) return null;
-                  if (!RegExp(r'^[0-9+().\s-]+$').hasMatch(phone) ||
-                      phone.replaceAll(RegExp(r'\D'), '').length < 7 ||
-                      phone.replaceAll(RegExp(r'\D'), '').length > 15) {
-                    return 'Enter a valid phone number';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _email,
-                enabled: !_saving,
-                keyboardType: TextInputType.emailAddress,
-                maxLength: 254,
-                decoration: const InputDecoration(labelText: 'Email'),
-                validator: (value) {
-                  final email = value?.trim() ?? '';
-                  if (email.isEmpty) return null;
-                  return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
-                      ? null
-                      : 'Enter a valid email address';
-                },
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _address,
-                enabled: !_saving,
-                maxLines: 2,
-                maxLength: 500,
-                decoration: const InputDecoration(labelText: 'Address'),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _note,
-                enabled: !_saving,
-                maxLines: 2,
-                maxLength: 500,
-                decoration: const InputDecoration(labelText: 'Notes'),
-              ),
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: const TextStyle(color: Colors.orangeAccent),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _phone,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 32,
+                  decoration: const InputDecoration(labelText: 'Phone'),
+                  validator: (value) {
+                    final phone = value?.trim() ?? '';
+                    if (phone.isEmpty) return null;
+                    if (!RegExp(r'^[0-9+().\s-]+$').hasMatch(phone) ||
+                        phone.replaceAll(RegExp(r'\D'), '').length < 7 ||
+                        phone.replaceAll(RegExp(r'\D'), '').length > 15) {
+                      return 'Enter a valid phone number';
+                    }
+                    return null;
+                  },
                 ),
-            ],
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _email,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.emailAddress,
+                  maxLength: 254,
+                  decoration: const InputDecoration(labelText: 'Email'),
+                  validator: (value) {
+                    final email = value?.trim() ?? '';
+                    if (email.isEmpty) return null;
+                    return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
+                        ? null
+                        : 'Enter a valid email address';
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _address,
+                  enabled: !_saving,
+                  maxLines: 2,
+                  maxLength: 500,
+                  decoration: const InputDecoration(labelText: 'Address'),
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _note,
+                  enabled: !_saving,
+                  maxLines: 2,
+                  maxLength: 500,
+                  decoration: const InputDecoration(labelText: 'Notes'),
+                ),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: const TextStyle(color: Colors.orangeAccent),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1536,6 +1581,13 @@ class _SupplierProfileDialogState extends State<SupplierProfileDialog> {
       ),
     ],
   );
+}
+
+double _supplierDialogContentHeight(BuildContext context) {
+  final availableHeight =
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.viewInsetsOf(context).bottom;
+  return (availableHeight - 220).clamp(100.0, 560.0);
 }
 
 class _PurchaseDraft {
@@ -1851,445 +1903,458 @@ class _SupplierPurchaseDialogState extends State<SupplierPurchaseDialog> {
     ),
     content: SizedBox(
       width: 620,
-      child: Scrollbar(
-        controller: _formScroll,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: _supplierDialogContentHeight(context),
+        ),
+        child: Scrollbar(
           controller: _formScroll,
-          padding: const EdgeInsets.only(right: 14, bottom: 12),
-          child: Form(
-            key: _form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _chooseDate,
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.centerLeft,
-                  ),
-                  label: Text(
-                    'Purchase date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _invoice,
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: 'Supplier invoice / reference (optional)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (var i = 0; i < _lines.length; i++)
-                  Container(
-                    key: _lines[i].key,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: PosPalette.of(context).border),
-                      borderRadius: BorderRadius.circular(10),
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _formScroll,
+            padding: const EdgeInsets.only(right: 14, bottom: 12),
+            child: Form(
+              key: _form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _chooseDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.centerLeft,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: PosSelectField<String>(
-                                label: 'Tracked inventory item',
-                                hint: _trackedItems.isEmpty
-                                    ? 'No tracked items available'
-                                    : 'Select an item',
-                                value: _lines[i].item?.id,
-                                options: _trackedItems
-                                    .map(
-                                      (item) => PosSelectOption(
-                                        item.id,
-                                        item.name,
-                                        Icons.inventory_2_outlined,
-                                      ),
-                                    )
-                                    .toList(growable: false),
-                                onChanged: _trackedItems.isEmpty
+                    label: Text(
+                      'Purchase date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _invoice,
+                    maxLength: 100,
+                    decoration: const InputDecoration(
+                      labelText: 'Supplier invoice / reference (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < _lines.length; i++)
+                    Container(
+                      key: _lines[i].key,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: PosPalette.of(context).border,
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: PosSelectField<String>(
+                                  label: 'Tracked inventory item',
+                                  hint: _trackedItems.isEmpty
+                                      ? 'No tracked items available'
+                                      : 'Select an item',
+                                  value: _lines[i].item?.id,
+                                  options: _trackedItems
+                                      .map(
+                                        (item) => PosSelectOption(
+                                          item.id,
+                                          item.name,
+                                          Icons.inventory_2_outlined,
+                                        ),
+                                      )
+                                      .toList(growable: false),
+                                  onChanged: _trackedItems.isEmpty
+                                      ? null
+                                      : (itemId) => setState(() {
+                                          final item = _trackedItems.firstWhere(
+                                            (candidate) =>
+                                                candidate.id == itemId,
+                                          );
+                                          _lines[i].item = item;
+                                          _lines[i].newSellingPrice.clear();
+                                          _error = null;
+                                        }),
+                                  validator: (value) => value == null
+                                      ? 'Select a tracked item'
+                                      : null,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove line',
+                                onPressed: _lines.length == 1
                                     ? null
-                                    : (itemId) => setState(() {
-                                        final item = _trackedItems.firstWhere(
-                                          (candidate) => candidate.id == itemId,
-                                        );
-                                        _lines[i].item = item;
-                                        _lines[i].newSellingPrice.clear();
-                                        _error = null;
+                                    : () => setState(() {
+                                        _lines.removeAt(i).dispose();
                                       }),
-                                validator: (value) => value == null
-                                    ? 'Select a tracked item'
-                                    : null,
+                                icon: const Icon(
+                                  Icons.close,
+                                  color: Colors.redAccent,
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'Remove line',
-                              onPressed: _lines.length == 1
-                                  ? null
-                                  : () => setState(() {
-                                      _lines.removeAt(i).dispose();
-                                    }),
-                              icon: const Icon(
-                                Icons.close,
-                                color: Colors.redAccent,
-                              ),
+                            ],
+                          ),
+                          if (_lines[i].item case final item?) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: InputDecorator(
+                                    decoration: const InputDecoration(
+                                      labelText: 'Current selling price',
+                                    ),
+                                    child: Text(
+                                      'Rs. ${item.price.toStringAsFixed(2)}',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _lines[i].newSellingPrice,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    decoration: const InputDecoration(
+                                      labelText:
+                                          'New selling price Rs. (optional)',
+                                      helperText:
+                                          'Leave blank to keep the current price for this stock.',
+                                    ),
+                                    validator: (value) => _moneyError(
+                                      value,
+                                      'selling price',
+                                      optional: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
-                        ),
-                        if (_lines[i].item case final item?) ...[
                           const SizedBox(height: 8),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
-                                child: InputDecorator(
+                                flex: 2,
+                                child: PosSelectField<String>(
+                                  label: 'Purchase as',
+                                  value: _lines[i].purchaseUnit,
+                                  options: _purchaseUnits.entries
+                                      .map(
+                                        (entry) => PosSelectOption(
+                                          entry.key,
+                                          entry.value,
+                                          Icons.inventory_2_outlined,
+                                        ),
+                                      )
+                                      .toList(growable: false),
+                                  onChanged: (value) => setState(() {
+                                    _lines[i].purchaseUnit = value;
+                                    if (value == 'unit') {
+                                      _lines[i].unitsPerPurchase.text = '1';
+                                      _lines[i].nestedPackaging = false;
+                                    }
+                                  }),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _lines[i].quantity,
+                                  onChanged: (_) => setState(() {}),
+                                  keyboardType: TextInputType.number,
                                   decoration: const InputDecoration(
-                                    labelText: 'Current selling price',
+                                    labelText: 'Qty bought',
                                   ),
-                                  child: Text(
-                                    'Rs. ${item.price.toStringAsFixed(2)}',
+                                  validator: (value) =>
+                                      _wholeNumberError(value, 'quantity'),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _lines[i].unitsPerPurchase,
+                                  enabled: _lines[i].purchaseUnit != 'unit',
+                                  onChanged: (_) => setState(() {}),
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText: _lines[i].nestedPackaging
+                                        ? 'Packs inside'
+                                        : 'Items inside',
+                                  ),
+                                  validator: (value) => _wholeNumberError(
+                                    value,
+                                    'items per purchase unit',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                flex: 2,
+                                child: TextFormField(
+                                  controller: _lines[i].unitCost,
+                                  onChanged: (_) => setState(() {}),
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: const [
+                                    CentsInputFormatter(),
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Cost per purchase unit Rs.',
+                                  ),
+                                  validator: (value) =>
+                                      _moneyError(value, 'unit cost'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (const {
+                            'case',
+                            'carton',
+                            'crate',
+                          }.contains(_lines[i].purchaseUnit))
+                            Theme(
+                              data: Theme.of(context).copyWith(
+                                splashColor: Colors.transparent,
+                                highlightColor: Colors.transparent,
+                                hoverColor: Colors.transparent,
+                                focusColor: Colors.transparent,
+                              ),
+                              child: SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                hoverColor: Colors.transparent,
+                                title: const Text(
+                                  'Contains inner packs / boxes',
+                                ),
+                                subtitle: const Text(
+                                  'Enable for conversions such as carton → packets → singles.',
+                                ),
+                                value: _lines[i].nestedPackaging,
+                                onChanged: (value) => setState(() {
+                                  _lines[i].nestedPackaging = value;
+                                  if (value &&
+                                      _lines[i].unitsPerPurchase.text.trim() ==
+                                          '1') {
+                                    _lines[i].unitsPerPurchase.clear();
+                                  }
+                                }),
+                              ),
+                            ),
+                          if (_lines[i].nestedPackaging) ...[
+                            const SizedBox(height: 7),
+                            TextFormField(
+                              controller: _lines[i].unitsPerInnerPackage,
+                              onChanged: (_) => setState(() {}),
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText:
+                                    'Single items inside each pack / box',
+                                helperText:
+                                    'Example: 20 cigarettes inside one packet.',
+                              ),
+                              validator: (value) => _wholeNumberError(
+                                value,
+                                'items per inner pack',
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 7),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _lines[i].batchNumber,
+                                  maxLength: 100,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Batch / lot number (optional)',
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 7),
                               Expanded(
                                 child: TextFormField(
-                                  controller: _lines[i].newSellingPrice,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
+                                  key: ValueKey(_lines[i].expiryDate),
+                                  initialValue: _lines[i].expiryDate == null
+                                      ? null
+                                      : _isoDate(_lines[i].expiryDate!),
+                                  readOnly: true,
+                                  showCursor: false,
+                                  onTap: () => _chooseExpiry(_lines[i]),
                                   decoration: const InputDecoration(
-                                    labelText:
-                                        'New selling price Rs. (optional)',
-                                    helperText:
-                                        'Leave blank to keep the current price for this stock.',
-                                  ),
-                                  validator: (value) => _moneyError(
-                                    value,
-                                    'selling price',
-                                    optional: true,
+                                    labelText: 'Expiry date (optional)',
+                                    contentPadding: EdgeInsets.fromLTRB(
+                                      12,
+                                      12,
+                                      10,
+                                      12,
+                                    ),
+                                    prefixIcon: Icon(
+                                      Icons.event_outlined,
+                                      size: 18,
+                                    ),
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                        const SizedBox(height: 8),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: PosSelectField<String>(
-                                label: 'Purchase as',
-                                value: _lines[i].purchaseUnit,
-                                options: _purchaseUnits.entries
-                                    .map(
-                                      (entry) => PosSelectOption(
-                                        entry.key,
-                                        entry.value,
-                                        Icons.inventory_2_outlined,
-                                      ),
-                                    )
-                                    .toList(growable: false),
-                                onChanged: (value) => setState(() {
-                                  _lines[i].purchaseUnit = value;
-                                  if (value == 'unit') {
-                                    _lines[i].unitsPerPurchase.text = '1';
-                                    _lines[i].nestedPackaging = false;
-                                  }
-                                }),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _lines[i].quantity,
-                                onChanged: (_) => setState(() {}),
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Qty bought',
-                                ),
-                                validator: (value) =>
-                                    _wholeNumberError(value, 'quantity'),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _lines[i].unitsPerPurchase,
-                                enabled: _lines[i].purchaseUnit != 'unit',
-                                onChanged: (_) => setState(() {}),
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: _lines[i].nestedPackaging
-                                      ? 'Packs inside'
-                                      : 'Items inside',
-                                ),
-                                validator: (value) => _wholeNumberError(
-                                  value,
-                                  'items per purchase unit',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Expanded(
-                              flex: 2,
-                              child: TextFormField(
-                                controller: _lines[i].unitCost,
-                                onChanged: (_) => setState(() {}),
-                                keyboardType: TextInputType.number,
-                                inputFormatters: const [CentsInputFormatter()],
-                                decoration: const InputDecoration(
-                                  labelText: 'Cost per purchase unit Rs.',
-                                ),
-                                validator: (value) =>
-                                    _moneyError(value, 'unit cost'),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (const {
-                          'case',
-                          'carton',
-                          'crate',
-                        }.contains(_lines[i].purchaseUnit))
-                          Theme(
-                            data: Theme.of(context).copyWith(
-                              splashColor: Colors.transparent,
-                              highlightColor: Colors.transparent,
-                              hoverColor: Colors.transparent,
-                              focusColor: Colors.transparent,
-                            ),
-                            child: SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              hoverColor: Colors.transparent,
-                              title: const Text('Contains inner packs / boxes'),
-                              subtitle: const Text(
-                                'Enable for conversions such as carton → packets → singles.',
-                              ),
-                              value: _lines[i].nestedPackaging,
-                              onChanged: (value) => setState(() {
-                                _lines[i].nestedPackaging = value;
-                                if (value &&
-                                    _lines[i].unitsPerPurchase.text.trim() ==
-                                        '1') {
-                                  _lines[i].unitsPerPurchase.clear();
-                                }
-                              }),
-                            ),
-                          ),
-                        if (_lines[i].nestedPackaging) ...[
-                          const SizedBox(height: 7),
+                          const SizedBox(height: 10),
                           TextFormField(
-                            controller: _lines[i].unitsPerInnerPackage,
+                            controller: _lines[i].freeStockUnits,
                             onChanged: (_) => setState(() {}),
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
-                              labelText: 'Single items inside each pack / box',
+                              labelText: 'Free individual items',
                               helperText:
-                                  'Example: 20 cigarettes inside one packet.',
+                                  'Enter free bottles/singles added to stock. Use 0 if none.',
                             ),
                             validator: (value) => _wholeNumberError(
                               value,
-                              'items per inner pack',
+                              'free item quantity',
+                              minimum: 0,
                             ),
                           ),
-                        ],
-                        const SizedBox(height: 7),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _lines[i].batchNumber,
-                                maxLength: 100,
-                                decoration: const InputDecoration(
-                                  labelText: 'Batch / lot number (optional)',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Expanded(
-                              child: TextFormField(
-                                key: ValueKey(_lines[i].expiryDate),
-                                initialValue: _lines[i].expiryDate == null
-                                    ? null
-                                    : _isoDate(_lines[i].expiryDate!),
-                                readOnly: true,
-                                showCursor: false,
-                                onTap: () => _chooseExpiry(_lines[i]),
-                                decoration: const InputDecoration(
-                                  labelText: 'Expiry date (optional)',
-                                  contentPadding: EdgeInsets.fromLTRB(
-                                    12,
-                                    12,
-                                    10,
-                                    12,
-                                  ),
-                                  prefixIcon: Icon(
-                                    Icons.event_outlined,
-                                    size: 18,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        TextFormField(
-                          controller: _lines[i].freeStockUnits,
-                          onChanged: (_) => setState(() {}),
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Free individual items',
-                            helperText:
-                                'Enter free bottles/singles added to stock. Use 0 if none.',
-                          ),
-                          validator: (value) => _wholeNumberError(
-                            value,
-                            'free item quantity',
-                            minimum: 0,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _stockUnits(_lines[i]) == null
-                              ? 'Enter the pack conversion to calculate stock.'
-                              : 'Stock to add · ${_paidStockUnits(_lines[i])} paid + ${_freeStockUnits(_lines[i])} free = ${_stockUnits(_lines[i])} individual items',
-                          style: const TextStyle(
-                            color: Color(0xFF99A69B),
-                            fontSize: 11,
-                          ),
-                        ),
-                        if (_baseUnitCost(_lines[i]) case final baseCost?)
+                          const SizedBox(height: 6),
                           Text(
-                            'Effective supplier cost per stocked item · Rs. ${baseCost.toStringAsFixed(2)}',
+                            _stockUnits(_lines[i]) == null
+                                ? 'Enter the pack conversion to calculate stock.'
+                                : 'Stock to add · ${_paidStockUnits(_lines[i])} paid + ${_freeStockUnits(_lines[i])} free = ${_stockUnits(_lines[i])} individual items',
                             style: const TextStyle(
-                              color: AppTheme.posGreen,
+                              color: Color(0xFF99A69B),
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        if (_pendingReturnFor(_lines[i].item)
-                            case final pending?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
+                          if (_baseUnitCost(_lines[i]) case final baseCost?)
+                            Text(
+                              'Effective supplier cost per stocked item · Rs. ${baseCost.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                color: AppTheme.posGreen,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
                               ),
-                              decoration: BoxDecoration(
-                                color: Colors.orangeAccent.withValues(
-                                  alpha: .10,
+                            ),
+                          if (_pendingReturnFor(_lines[i].item)
+                              case final pending?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
                                 ),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
+                                decoration: BoxDecoration(
                                   color: Colors.orangeAccent.withValues(
-                                    alpha: .35,
+                                    alpha: .10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: Colors.orangeAccent.withValues(
+                                      alpha: .35,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Previous return awaiting this item · ${pending['pending_stock_units']} individual items · Credit ${_returnCredit(pending)}. The available credit is automatically deducted when this purchase is saved.',
+                                  style: const TextStyle(
+                                    color: Colors.orangeAccent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
-                              child: Text(
-                                'Previous return awaiting this item · ${pending['pending_stock_units']} individual items · Credit ${_returnCredit(pending)}. The available credit is automatically deducted when this purchase is saved.',
-                                style: const TextStyle(
-                                  color: Colors.orangeAccent,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _lines.length >= 100
-                        ? null
-                        : () => setState(
-                            () => _lines.add(_PurchaseLineControllers()),
-                          ),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add purchase line'),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _poNumber,
-                        maxLength: 100,
-                        decoration: const InputDecoration(
-                          labelText: 'PO number (optional)',
-                        ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _receiver,
-                        maxLength: 120,
-                        decoration: const InputDecoration(
-                          labelText: 'Received by (optional)',
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _lines.length >= 100
+                          ? null
+                          : () => setState(
+                              () => _lines.add(_PurchaseLineControllers()),
+                            ),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add purchase line'),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _poNumber,
+                          maxLength: 100,
+                          decoration: const InputDecoration(
+                            labelText: 'PO number (optional)',
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _qualityNote,
-                  maxLength: 500,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Quality / condition note (optional)',
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _receiver,
+                          maxLength: 120,
+                          decoration: const InputDecoration(
+                            labelText: 'Received by (optional)',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _note,
-                  maxLines: 2,
-                  maxLength: 500,
-                  decoration: const InputDecoration(
-                    labelText: 'Notes (optional)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Purchase total · Rs. ${_total.toStringAsFixed(2)}',
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Saving records the invoice and adds the converted individual quantities to tracked stock.',
-                  style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
-                ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.orangeAccent),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _qualityNote,
+                    maxLength: 500,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Quality / condition note (optional)',
                     ),
                   ),
-              ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _note,
+                    maxLines: 2,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Purchase total · Rs. ${_total.toStringAsFixed(2)}',
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Saving records the invoice and adds the converted individual quantities to tracked stock.',
+                    style: TextStyle(color: Color(0xFF99A69B), fontSize: 11),
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: Colors.orangeAccent),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -2361,6 +2426,9 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
       .toList(growable: false);
   String? _selectedItemId;
   int? _selectedIndex;
+  final _itemSearchController = TextEditingController();
+  final _itemSearchFocus = FocusNode();
+  bool _showItemOptions = false;
   final _note = TextEditingController();
   DateTime _date = DateTime.now();
   String? _error;
@@ -2380,6 +2448,8 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
 
   @override
   void dispose() {
+    _itemSearchController.dispose();
+    _itemSearchFocus.dispose();
     _note.dispose();
     for (final item in _items) {
       item.dispose();
@@ -2528,351 +2598,339 @@ class _SupplierStockReturnDialogState extends State<SupplierStockReturnDialog> {
       subtitle: 'Review items before saving',
       onClose: () => Navigator.pop(context),
     ),
-    content: SizedBox(
-      width: 680,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Select the exact purchase batch being returned. Its supplier cost calculates the credit automatically, and stock is removed from that old/new price batch.',
-              style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _chooseDate,
-              icon: const Icon(Icons.calendar_today_outlined),
-              label: Text(
-                'Return date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Autocomplete<_SupplierReturnLineControllers>(
-              displayStringForOption: (item) =>
-                  item.source['item_name'] as String,
-              optionsBuilder: (value) {
-                final query = value.text.trim().toLowerCase();
-                if (query.isEmpty) return _itemOptions;
-                return _itemOptions.where(
-                  (item) => (item.source['item_name'] as String)
-                      .toLowerCase()
-                      .contains(query),
-                );
-              },
-              optionsViewBuilder: (context, onSelected, options) {
-                final palette = PosPalette.of(context);
-                final matches = options.toList(growable: false);
-                return Align(
-                  alignment: Alignment.topLeft,
-                  child: Material(
-                    color: palette.panel,
-                    surfaceTintColor: Colors.transparent,
-                    elevation: 12,
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: palette.border),
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 300),
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(6),
-                        shrinkWrap: true,
-                        itemCount: matches.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 2),
-                        itemBuilder: (context, index) {
-                          final item = matches[index];
-                          final highlighted =
-                              AutocompleteHighlightedOption.of(context) ==
-                              index;
-                          final selected =
-                              item.source['item_id'] == _selectedItemId;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(9),
-                            onTap: () => onSelected(item),
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: selected || highlighted
-                                    ? palette.accent.withValues(alpha: .13)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.inventory_2_outlined,
-                                    size: 18,
-                                    color: selected || highlighted
-                                        ? palette.accent
-                                        : palette.muted,
-                                  ),
-                                  const SizedBox(width: 9),
-                                  Expanded(
-                                    child: Text(
-                                      item.source['item_name'] as String,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: selected || highlighted
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                  if (selected)
-                                    Icon(
-                                      Icons.check_rounded,
-                                      size: 17,
-                                      color: palette.accent,
-                                    ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                );
-              },
-              onSelected: (item) => setState(() {
-                _selectedItemId = item.source['item_id'] as String;
-                final batches = _selectedBatches;
-                _selectedIndex = batches.length == 1
-                    ? batches.single.key
-                    : null;
-                _error = null;
-              }),
-              fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
-                  TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    onChanged: (value) => setState(() {
-                      final selectedName = _selectedItemId == null
-                          ? null
-                          : _items
-                                .firstWhere(
-                                  (item) =>
-                                      item.source['item_id'] == _selectedItemId,
-                                )
-                                .source['item_name'];
-                      if (selectedName != value) {
-                        _selectedItemId = null;
-                        _selectedIndex = null;
-                      }
-                      _error = null;
-                    }),
-                    onSubmitted: (_) => onSubmitted(),
-                    decoration: const InputDecoration(
-                      labelText: 'Item supplied by this supplier',
-                      hintText: 'Type to search or open the list',
-                      prefixIcon: Icon(Icons.inventory_2_outlined),
-                      suffixIcon: Icon(Icons.arrow_drop_down),
-                    ),
-                  ),
-            ),
-            const SizedBox(height: 10),
-            if (_selectedItemId != null) ...[
-              PosSelectField<int>(
-                label: 'Purchase batch (old / new stock)',
-                hint: 'Select purchase batch',
-                value: _selectedIndex,
-                options: _selectedBatches
-                    .map(
-                      (entry) => PosSelectOption<int>(
-                        entry.key,
-                        _batchLabel(entry.value.source),
-                        Icons.inventory_2_outlined,
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: (value) => setState(() {
-                  _selectedIndex = value;
-                  _error = null;
-                }),
+    content: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: _supplierDialogContentHeight(context),
+      ),
+      child: SizedBox(
+        width: 680,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Select the exact purchase batch being returned. Its supplier cost calculates the credit automatically, and stock is removed from that old/new price batch.',
+                style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
               ),
               const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _chooseDate,
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text(
+                  'Return date · ${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _itemSearchController,
+                focusNode: _itemSearchFocus,
+                onTap: () => setState(() => _showItemOptions = true),
+                onChanged: (value) => setState(() {
+                  final selectedName = _selectedItemId == null
+                      ? null
+                      : _items
+                            .firstWhere(
+                              (item) =>
+                                  item.source['item_id'] == _selectedItemId,
+                            )
+                            .source['item_name'];
+                  if (selectedName != value) {
+                    _selectedItemId = null;
+                    _selectedIndex = null;
+                  }
+                  _showItemOptions = true;
+                  _error = null;
+                }),
+                decoration: InputDecoration(
+                  labelText: 'Item supplied by this supplier',
+                  hintText: 'Type to search or open the list',
+                  prefixIcon: const Icon(Icons.inventory_2_outlined),
+                  suffixIcon: IconButton(
+                    onPressed: () =>
+                        setState(() => _showItemOptions = !_showItemOptions),
+                    icon: Icon(
+                      _showItemOptions
+                          ? Icons.arrow_drop_up
+                          : Icons.arrow_drop_down,
+                    ),
+                  ),
+                ),
+              ),
+              if (_showItemOptions) ...[
+                const SizedBox(height: 4),
+                Builder(
+                  builder: (context) {
+                    final query = _itemSearchController.text
+                        .trim()
+                        .toLowerCase();
+                    final matches = _itemOptions
+                        .where(
+                          (item) => (item.source['item_name'] as String)
+                              .toLowerCase()
+                              .contains(query),
+                        )
+                        .take(30)
+                        .toList(growable: false);
+                    final palette = PosPalette.of(context);
+                    return Container(
+                      constraints: const BoxConstraints(maxHeight: 192),
+                      decoration: BoxDecoration(
+                        color: palette.panel,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: matches.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: Text('No matching items'),
+                            )
+                          : ListView.separated(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.all(5),
+                              itemCount: matches.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 2),
+                              itemBuilder: (context, index) {
+                                final item = matches[index];
+                                final selected =
+                                    item.source['item_id'] == _selectedItemId;
+                                return ListTile(
+                                  dense: true,
+                                  visualDensity: VisualDensity.compact,
+                                  selected: selected,
+                                  leading: const Icon(
+                                    Icons.inventory_2_outlined,
+                                    size: 18,
+                                  ),
+                                  title: Text(
+                                    item.source['item_name'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: selected
+                                      ? const Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                        )
+                                      : null,
+                                  onTap: () => setState(() {
+                                    _selectedItemId =
+                                        item.source['item_id'] as String;
+                                    _itemSearchController.text =
+                                        item.source['item_name'] as String;
+                                    _showItemOptions = false;
+                                    final batches = _selectedBatches;
+                                    _selectedIndex = batches.length == 1
+                                        ? batches.single.key
+                                        : null;
+                                    _error = null;
+                                  }),
+                                );
+                              },
+                            ),
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(height: 10),
+              if (_selectedItemId != null) ...[
+                PosSelectField<int>(
+                  label: 'Purchase batch (old / new stock)',
+                  hint: 'Select purchase batch',
+                  value: _selectedIndex,
+                  options: _selectedBatches
+                      .map(
+                        (entry) => PosSelectOption<int>(
+                          entry.key,
+                          _batchLabel(entry.value.source),
+                          Icons.inventory_2_outlined,
+                        ),
+                      )
+                      .toList(growable: false),
+                  onChanged: (value) => setState(() {
+                    _selectedIndex = value;
+                    _error = null;
+                  }),
+                ),
+                const SizedBox(height: 10),
+              ],
+              for (final item in _items.where(
+                (item) =>
+                    _selectedIndex != null &&
+                    identical(item, _items[_selectedIndex!]),
+              ))
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.white12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.source['item_name'] as String,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        'Current total stock · ${item.source['stock_quantity']} · Selected batch remaining · ${item.source['batch_stock_quantity']} items',
+                        style: const TextStyle(
+                          color: Color(0xFF99A69B),
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: PosSelectField<String>(
+                              label: 'Return as',
+                              value: item.purchaseUnit,
+                              options:
+                                  const [
+                                        'unit',
+                                        'pack',
+                                        'case',
+                                        'carton',
+                                        'crate',
+                                      ]
+                                      .map(
+                                        (unit) => PosSelectOption<String>(
+                                          unit,
+                                          unit == 'unit'
+                                              ? 'Single units'
+                                              : '${unit[0].toUpperCase()}${unit.substring(1)}',
+                                          Icons.assignment_return_outlined,
+                                        ),
+                                      )
+                                      .toList(),
+                              onChanged: (value) => setState(
+                                () => _changeReturnUnit(item, value),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: item.quantity,
+                              onChanged: (_) => setState(() => _error = null),
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Return qty',
+                                floatingLabelBehavior:
+                                    FloatingLabelBehavior.always,
+                                contentPadding: EdgeInsets.fromLTRB(
+                                  12,
+                                  12,
+                                  10,
+                                  12,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: item.unitsInside,
+                              enabled: item.purchaseUnit != 'unit',
+                              onChanged: (_) => setState(() => _error = null),
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Items inside',
+                                floatingLabelBehavior:
+                                    FloatingLabelBehavior.always,
+                                contentPadding: EdgeInsets.fromLTRB(
+                                  12,
+                                  12,
+                                  10,
+                                  12,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 3,
+                            child: TextField(
+                              controller: item.credit,
+                              readOnly: true,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: InputDecoration(
+                                labelText:
+                                    'Credit per ${_unitName(item.purchaseUnit)} Rs.',
+                                floatingLabelBehavior:
+                                    FloatingLabelBehavior.always,
+                                contentPadding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  12,
+                                  10,
+                                  12,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Stock to remove · ${(int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0)} individual items',
+                        style: const TextStyle(
+                          color: Color(0xFF99A69B),
+                          fontSize: 11,
+                        ),
+                      ),
+                      Text(
+                        'Selected batch after return · ${((item.source['batch_stock_quantity'] as num?)?.toInt() ?? 0) - ((int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0))} items',
+                        style: const TextStyle(
+                          color: AppTheme.posGreen,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              TextField(
+                controller: _note,
+                maxLength: 300,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Return reason / note',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Stock decrease · $_stockUnits items',
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Text(
+                'Supplier credit · ${_money(_creditCents)}',
+                textAlign: TextAlign.end,
+                style: const TextStyle(
+                  color: Colors.orangeAccent,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Colors.orangeAccent),
+                  ),
+                ),
             ],
-            for (final item in _items.where(
-              (item) =>
-                  _selectedIndex != null &&
-                  identical(item, _items[_selectedIndex!]),
-            ))
-              Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.source['item_name'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      'Current total stock · ${item.source['stock_quantity']} · Selected batch remaining · ${item.source['batch_stock_quantity']} items',
-                      style: const TextStyle(
-                        color: Color(0xFF99A69B),
-                        fontSize: 11,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: PosSelectField<String>(
-                            label: 'Return as',
-                            value: item.purchaseUnit,
-                            options:
-                                const [
-                                      'unit',
-                                      'pack',
-                                      'case',
-                                      'carton',
-                                      'crate',
-                                    ]
-                                    .map(
-                                      (unit) => PosSelectOption<String>(
-                                        unit,
-                                        unit == 'unit'
-                                            ? 'Single units'
-                                            : '${unit[0].toUpperCase()}${unit.substring(1)}',
-                                        Icons.assignment_return_outlined,
-                                      ),
-                                    )
-                                    .toList(),
-                            onChanged: (value) =>
-                                setState(() => _changeReturnUnit(item, value)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 2,
-                          child: TextField(
-                            controller: item.quantity,
-                            onChanged: (_) => setState(() => _error = null),
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Return qty',
-                              floatingLabelBehavior:
-                                  FloatingLabelBehavior.always,
-                              contentPadding: EdgeInsets.fromLTRB(
-                                12,
-                                12,
-                                10,
-                                12,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 2,
-                          child: TextField(
-                            controller: item.unitsInside,
-                            enabled: item.purchaseUnit != 'unit',
-                            onChanged: (_) => setState(() => _error = null),
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Items inside',
-                              floatingLabelBehavior:
-                                  FloatingLabelBehavior.always,
-                              contentPadding: EdgeInsets.fromLTRB(
-                                12,
-                                12,
-                                10,
-                                12,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 3,
-                          child: TextField(
-                            controller: item.credit,
-                            readOnly: true,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: InputDecoration(
-                              labelText:
-                                  'Credit per ${_unitName(item.purchaseUnit)} Rs.',
-                              floatingLabelBehavior:
-                                  FloatingLabelBehavior.always,
-                              contentPadding: const EdgeInsets.fromLTRB(
-                                12,
-                                12,
-                                10,
-                                12,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Stock to remove · ${(int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0)} individual items',
-                      style: const TextStyle(
-                        color: Color(0xFF99A69B),
-                        fontSize: 11,
-                      ),
-                    ),
-                    Text(
-                      'Selected batch after return · ${((item.source['batch_stock_quantity'] as num?)?.toInt() ?? 0) - ((int.tryParse(item.quantity.text) ?? 0) * (int.tryParse(item.unitsInside.text) ?? 0))} items',
-                      style: const TextStyle(
-                        color: AppTheme.posGreen,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            TextField(
-              controller: _note,
-              maxLength: 300,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Return reason / note',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Stock decrease · $_stockUnits items',
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            Text(
-              'Supplier credit · ${_money(_creditCents)}',
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                color: Colors.orangeAccent,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: const TextStyle(color: Colors.orangeAccent),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     ),

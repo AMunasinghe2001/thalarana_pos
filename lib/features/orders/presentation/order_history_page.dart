@@ -6,7 +6,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_dialog.dart';
+import '../../../core/widgets/clearable_search_field.dart';
 import '../../../core/widgets/pos_select_field.dart';
+import '../../../core/widgets/app_notice.dart';
+import '../../../core/widgets/payment_status_badge.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
 import '../data/order_history_repository.dart';
@@ -56,6 +59,7 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
   Map<String, dynamic>? _bill;
   bool _busy = false;
   String? _feedback;
+  AppNoticeTone _feedbackTone = AppNoticeTone.warning;
 
   @override
   void initState() {
@@ -142,15 +146,20 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
         );
       }
       if (mounted) {
-        setState(
-          () => _feedback = order.isCustomerInvoice && asInvoice
+        setState(() {
+          _feedbackTone = AppNoticeTone.success;
+          _feedback = order.isCustomerInvoice && asInvoice
               ? 'Invoice sent to printer.'
-              : 'Bill sent to printer.',
-        );
+              : 'Bill sent to printer.';
+        });
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _feedback = 'Could not print invoice: $error');
+        setState(() {
+          _feedbackTone = AppNoticeTone.warning;
+          _feedback =
+              'Could not print ${order.isCustomerInvoice ? 'invoice' : 'receipt'}: $error';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -219,7 +228,11 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {
-        setState(() => _feedback = 'Could not settle invoice: $error');
+        setState(() {
+          _feedbackTone = AppNoticeTone.error;
+          _feedback =
+              'Could not mark this ${order.isCustomerInvoice ? 'invoice' : 'order'} as paid: $error';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -265,7 +278,11 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Could not load order details: ${snapshot.error}'),
+                      AppNotice(
+                        tone: AppNoticeTone.error,
+                        message:
+                            'Could not load order details: ${snapshot.error}',
+                      ),
                       TextButton(
                         onPressed: _reloadDetails,
                         child: const Text('Retry'),
@@ -329,7 +346,7 @@ class _UnpaidHistoryDialogState extends State<_UnpaidHistoryDialog> {
                     OrderChangeHistory(edits: snapshot.data!.edits),
                     if (_feedback != null) ...[
                       const SizedBox(height: 12),
-                      Text(_feedback!),
+                      AppNotice(tone: _feedbackTone, message: _feedback!),
                     ],
                   ],
                 ),
@@ -646,9 +663,10 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                           future: _unpaidSummaryFuture,
                           builder: (context, snapshot) {
                             if (snapshot.hasError) {
-                              return const Text(
-                                'Unpaid summary unavailable. Refresh to retry.',
-                                style: TextStyle(color: Colors.orangeAccent),
+                              return const AppNotice(
+                                compact: true,
+                                message:
+                                    'Unpaid summary unavailable. Refresh to retry.',
                               );
                             }
                             if (!snapshot.hasData) {
@@ -695,7 +713,7 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                       const SizedBox(height: 14),
                       LayoutBuilder(
                         builder: (_, box) {
-                          final search = TextField(
+                          final search = ClearableSearchField(
                             controller: _search,
                             onChanged: (_) {
                               _debounce?.cancel();
@@ -787,11 +805,17 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                   color: Colors.grey,
                                 ),
                                 const SizedBox(height: 12),
-                                Text(
-                                  state.error ??
-                                      'No orders match these filters.',
-                                  textAlign: TextAlign.center,
-                                ),
+                                if (state.error != null)
+                                  AppNotice(
+                                    compact: true,
+                                    tone: AppNoticeTone.error,
+                                    message: state.error!,
+                                  )
+                                else
+                                  const Text(
+                                    'No orders match these filters.',
+                                    textAlign: TextAlign.center,
+                                  ),
                                 if (state.error != null)
                                   TextButton(
                                     onPressed: _apply,
@@ -811,11 +835,10 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                         return Column(
                           children: [
                             if (state.error != null)
-                              Text(
-                                state.error!,
-                                style: const TextStyle(
-                                  color: Colors.orangeAccent,
-                                ),
+                              AppNotice(
+                                compact: true,
+                                tone: AppNoticeTone.error,
+                                message: state.error!,
                               ),
                             if (state.hasMore)
                               Padding(
@@ -861,102 +884,77 @@ class OrderHistoryPageState extends State<OrderHistoryPage> {
                                   ),
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: LayoutBuilder(
-                              builder: (_, box) {
-                                final identity = Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    Text(
-                                      order.isCustomerInvoice
-                                          ? 'Invoice ${order.invoiceNumber}'
-                                          : 'Order ${order.displayNumber}',
-                                      style: const TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      order.id,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        color: Color(0xFF99A69B),
-                                      ),
-                                    ),
-                                    if (order.isCustomerInvoice &&
-                                        order.customerName != null)
-                                      Text(
-                                        '${order.customerName} · Due ${order.dueDate ?? '—'}',
+                                    Expanded(
+                                      child: Text(
+                                        order.isCustomerInvoice
+                                            ? 'Invoice ${order.invoiceNumber}'
+                                            : 'Order ${order.displayNumber}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                      ),
-                                  ],
-                                );
-                                if (box.maxWidth >= 900) {
-                                  return Row(
-                                    children: [
-                                      Expanded(flex: 3, child: identity),
-                                      Expanded(
-                                        flex: 2,
-                                        child: Text(
-                                          sriLankaDateTime(order.createdAt),
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                      ),
-                                      Expanded(child: Text(order.type)),
-                                      Expanded(
-                                        child: Text(
-                                          order.isUnpaid
-                                              ? 'UNPAID'
-                                              : 'PAID · ${order.payment}',
-                                        ),
-                                      ),
-                                      Text(
-                                        money(order.totalCents),
                                         style: const TextStyle(
-                                          color: AppTheme.posGreen,
+                                          fontSize: 16,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
-                                      const SizedBox(width: 12),
-                                      const Icon(Icons.chevron_right),
-                                    ],
-                                  );
-                                }
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    identity,
-                                    const SizedBox(height: 10),
+                                    ),
+                                    const SizedBox(width: 8),
                                     Text(
-                                      '${sriLankaDateTime(order.createdAt)} · ${order.type} · ${order.isUnpaid ? 'UNPAID' : 'PAID · ${order.payment}'}',
+                                      money(order.totalCents),
                                       style: const TextStyle(
-                                        fontSize: 12,
-                                        color: Color(0xFF99A69B),
+                                        fontSize: 16,
+                                        color: AppTheme.posGreen,
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            money(order.totalCents),
-                                            style: const TextStyle(
-                                              fontSize: 18,
-                                              color: AppTheme.posGreen,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
+                                    const SizedBox(width: 4),
+                                    const Icon(Icons.chevron_right),
+                                  ],
+                                ),
+                                if (order.isCustomerInvoice &&
+                                    order.customerName != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${order.customerName} · Due ${order.dueDate ?? '—'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF68766D),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 5),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${sriLankaDateTime(order.createdAt)} · ${order.type}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF99A69B),
                                         ),
-                                        const Icon(Icons.chevron_right),
-                                      ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    PaymentStatusBadge(
+                                      paid: !order.isUnpaid,
+                                      paymentMethod: order.payment,
+                                      compact: true,
                                     ),
                                   ],
-                                );
-                              },
+                                ),
+                              ],
                             ),
                           ),
                         ),

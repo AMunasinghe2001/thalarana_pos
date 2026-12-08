@@ -4,6 +4,38 @@ import 'package:thalarana_pos/features/inventory/presentation/inventory_workspac
 import 'package:thalarana_pos/features/pos/data/models/menu_models.dart';
 
 void main() {
+  testWidgets('compact inventory opens category form and edit action', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var newCategoryOpens = 0;
+    Category? editedCategory;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: InventoryWorkspace(
+          items: const [],
+          categories: const [Category(id: 'food', name: 'Rice')],
+          loading: false,
+          onRefresh: () {},
+          onNewItem: () {},
+          onNewCategory: () => newCategoryOpens++,
+          onEditCategory: (category) => editedCategory = category,
+          onAddStock: (_) {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('New category').first);
+    expect(newCategoryOpens, 1);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Rice'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Edit selected category'));
+    expect(editedCategory?.id, 'food');
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in [
     const Size(1280, 800),
     const Size(1024, 600),

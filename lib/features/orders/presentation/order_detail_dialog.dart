@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/admin_passcode_dialog.dart';
+import '../../../core/widgets/app_notice.dart';
+import '../../../core/widgets/payment_status_badge.dart';
 import '../../../core/widgets/pos_dialog.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../accounts/data/business_report.dart';
@@ -438,12 +440,16 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
               : _error != null && _receipt == null
               ? Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(_error!),
+                    AppNotice(tone: AppNoticeTone.error, message: _error!),
                     TextButton(onPressed: _load, child: const Text('Retry')),
                   ],
                 )
               : SingleChildScrollView(
+                  // Keep the final notice clear of the scroll edge and action
+                  // bar on tablet-height dialogs.
+                  padding: const EdgeInsets.only(bottom: 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -458,8 +464,19 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                       Text(
                         '${sriLankaDateTime(_receipt!.order.createdAt)} · Sri Lanka',
                       ),
-                      Text(
-                        '${_receipt!.order.type.toUpperCase()} · ${_receipt!.order.payment.toUpperCase()}',
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(_receipt!.order.type.toUpperCase()),
+                          PaymentStatusBadge(
+                            paid: !_receipt!.order.isUnpaid,
+                            paymentMethod: _receipt!.order.payment,
+                            compact: true,
+                          ),
+                        ],
                       ),
                       if (_receipt!.order.isCustomerInvoice) ...[
                         if ((_receipt!.order.customerName ?? '').isNotEmpty)
@@ -474,12 +491,10 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                       if (_receipt!.hasLegacyNames)
                         const Padding(
                           padding: EdgeInsets.only(top: 12),
-                          child: Text(
-                            'Legacy receipt: original prices are retained; item names use the current menu and line ordering may differ.',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.orangeAccent,
-                            ),
+                          child: AppNotice(
+                            compact: true,
+                            message:
+                                'Legacy receipt: original prices are retained; item names use the current menu and line ordering may differ.',
                           ),
                         ),
                       const Divider(height: 28),
@@ -556,16 +571,21 @@ class _OrderDetailDialogState extends State<OrderDetailDialog> {
                         edits: [..._unpaidEdits, ..._paidCorrections],
                       ),
                       if (!_receipt!.canReprint)
-                        const Text(
-                          'Receipt lines are missing or do not match the stored total. Reprint is disabled; check order_items read permissions.',
-                          style: TextStyle(color: Colors.orangeAccent),
+                        const AppNotice(
+                          message:
+                              'Receipt lines are missing or do not match the stored total. Reprint is disabled; check order_items read permissions.',
                         ),
                       if (_printMessage != null)
                         Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            _printMessage!,
-                            style: const TextStyle(color: Color(0xFFFFD6AA)),
+                          padding: const EdgeInsets.only(top: 12, bottom: 4),
+                          child: AppNotice(
+                            tone:
+                                _printMessage!.startsWith('Bill was not voided')
+                                ? AppNoticeTone.error
+                                : _printMessage!.startsWith('Could not')
+                                ? AppNoticeTone.warning
+                                : AppNoticeTone.success,
+                            message: _printMessage!,
                           ),
                         ),
                     ],

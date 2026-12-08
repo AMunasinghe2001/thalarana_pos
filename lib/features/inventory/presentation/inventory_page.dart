@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/pos_dialog.dart';
+import '../../../core/widgets/app_notice.dart';
 import '../../../core/data/app_data_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../pos/data/models/menu_models.dart';
@@ -229,17 +230,22 @@ class InventoryPageState extends State<InventoryPage> {
     try {
       final amount = await showPosDialog<double>(
         context: context,
+        barrierDismissible: true,
         builder: (dialogContext) => Theme(
           data: Theme.of(context),
           child: AlertDialog(
-            title: Text('Party surcharge · ${item.name}'),
+            title: PosDialogHeader(
+              icon: Icons.celebration_outlined,
+              title: 'Party surcharge',
+              subtitle: item.name,
+              onClose: () => Navigator.pop(dialogContext),
+            ),
             content: SizedBox(
               width: 400,
               child: Form(
                 key: formKey,
                 child: TextFormField(
                   controller: controller,
-                  autofocus: true,
                   keyboardType: TextInputType.number,
                   inputFormatters: const [CentsInputFormatter()],
                   onTap: () => controller.selection = TextSelection(
@@ -322,11 +328,18 @@ class InventoryPageState extends State<InventoryPage> {
         builder: (context, setDialogState) => Theme(
           data: Theme.of(context),
           child: AlertDialog(
-            title: Text('Add-ons · ${item.name}'),
+            scrollable: true,
+            title: PosDialogHeader(
+              icon: Icons.tune_rounded,
+              title: 'Add-ons',
+              subtitle: item.name,
+              onClose: () => Navigator.pop(dialogContext),
+            ),
             content: SizedBox(
               width: 480,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Align(
                     alignment: Alignment.centerLeft,
@@ -335,9 +348,12 @@ class InventoryPageState extends State<InventoryPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 230),
+                  SizedBox(
+                    height: modifiers.isEmpty
+                        ? 52
+                        : (modifiers.length * 68.0).clamp(68.0, 204.0),
                     child: ListView(
+                      shrinkWrap: true,
                       children: [
                         for (final modifier in modifiers)
                           ListTile(
@@ -412,14 +428,10 @@ class InventoryPageState extends State<InventoryPage> {
                       ),
                     ],
                   ),
-                  if (error != null)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        error!,
-                        style: const TextStyle(color: Colors.redAccent),
-                      ),
-                    ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    AppNotice(tone: AppNoticeTone.error, message: error!),
+                  ],
                 ],
               ),
             ),
@@ -679,360 +691,373 @@ class _InventoryFormState extends State<_InventoryForm> {
         ),
         content: SizedBox(
           width: widget.mode == _FormMode.category ? 560 : 460,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(top: 12, bottom: 6),
-            child: Form(
-              key: _form,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!stock)
-                    TextFormField(
-                      controller: _name,
-                      enabled: !_saving,
-                      decoration: InputDecoration(
-                        labelText: item ? 'Food / item name' : 'Name',
-                        border: OutlineInputBorder(),
-                      ),
-                      maxLength: 120,
-                      validator: (v) =>
-                          (v?.trim().isEmpty ?? true) ? 'Enter a name' : null,
-                    ),
-                  if (widget.mode == _FormMode.category) ...[
-                    const SizedBox(height: 12),
-                    CategoryIconPicker(
-                      value: _iconKey,
-                      onChanged: _saving
-                          ? null
-                          : (key) => setState(() => _iconKey = key),
-                    ),
-                  ],
-                  if (item) ...[
-                    const SizedBox(height: 12),
-                    PosSelectField<String>(
-                      value: _category,
-                      label: 'Category',
-                      hint: 'Select a category',
-                      options: widget.categories
-                          .map(
-                            (c) => PosSelectOption(
-                              c.id,
-                              c.name,
-                              CategoryIcons.resolve(c.iconKey).icon,
-                              leading: CategorySymbol(
-                                iconKey: c.iconKey,
-                                size: 18,
-                                color: AppTheme.posGreen,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: _saving
-                          ? null
-                          : (v) => setState(() => _category = v),
-                      validator: (v) => v == null
-                          ? 'Create and select a category first'
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _price,
-                      enabled: !_saving,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: const [CentsInputFormatter()],
-                      onTap: () => _price.selection = TextSelection(
-                        baseOffset: 0,
-                        extentOffset: _price.text.length,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Selling price (Rs.)',
-                        helperText: 'Enter the selling price for this item.',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (v) {
-                        final value = double.tryParse(v?.trim() ?? '');
-                        return value == null ||
-                                !value.isFinite ||
-                                value < 0 ||
-                                value > 99999999.99 ||
-                                !RegExp(
-                                  r'^\d+(\.\d{1,2})?$',
-                                ).hasMatch(v!.trim())
-                            ? 'Enter a valid price with up to 2 decimals'
-                            : null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _defaultCost,
-                      enabled: !_saving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Default / estimated unit cost (optional)',
-                        helperText:
-                            'Used when no supplier cost is available; for prepared items enter a recipe estimate.',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.isEmpty) return null;
-                        final amount = double.tryParse(text);
-                        return amount == null ||
-                                !amount.isFinite ||
-                                amount < 0 ||
-                                amount > 99999999.99 ||
-                                !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
-                            ? 'Enter a valid cost with up to 2 decimals'
-                            : null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _partySurcharge,
-                      enabled: !_saving,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: const [CentsInputFormatter()],
-                      onTap: () => _partySurcharge.selection = TextSelection(
-                        baseOffset: 0,
-                        extentOffset: _partySurcharge.text.length,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Party surcharge per item (Rs.)',
-                        helperText:
-                            'Added only to party orders. Use 0 for none.',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        final amount = double.tryParse(text);
-                        return amount == null ||
-                                !amount.isFinite ||
-                                amount < 0 ||
-                                amount > 99999999.99 ||
-                                !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
-                            ? 'Enter a valid amount with up to 2 decimals'
-                            : null;
-                      },
-                    ),
-                    const SizedBox(height: 18),
-                    Material(
-                      color: PosPalette.of(context).field,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: PosPalette.of(context).border),
-                      ),
-                      child: SwitchListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        title: const Text(
-                          'Track stock',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: const Padding(
-                          padding: EdgeInsets.only(top: 5),
-                          child: Text(
-                            'Enable for drinks, cigarettes and counted items. Shared items are tracked from their base stock.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.4,
-                              color: Color(0xFF99A69B),
-                            ),
-                          ),
-                        ),
-                        value: _trackStock,
-                        onChanged: _saving
-                            ? null
-                            : (v) => setState(() {
-                                _trackStock = v;
-                                if (!v) {
-                                  _useSharedStock = false;
-                                  _stockSourceItemId = null;
-                                }
-                              }),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Material(
-                      color: PosPalette.of(context).field,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: PosPalette.of(context).border),
-                      ),
-                      child: SwitchListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        title: const Text(
-                          'Sell from another item\'s stock',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: const Padding(
-                          padding: EdgeInsets.only(top: 5),
-                          child: Text(
-                            'Use for packet/box products that consume a shared base stock.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.4,
-                              color: Color(0xFF99A69B),
-                            ),
-                          ),
-                        ),
-                        value: _useSharedStock,
-                        onChanged: _saving
-                            ? null
-                            : (v) => setState(() {
-                                _useSharedStock = v;
-                                // A shared item is still stock-tracked; its
-                                // quantity is derived from the selected base
-                                // item instead of owning a separate balance.
-                                if (v) _trackStock = true;
-                                if (!v) _stockSourceItemId = null;
-                              }),
-                      ),
-                    ),
-                    if (_useSharedStock) ...[
-                      const SizedBox(height: 12),
-                      PosSelectField<String>(
-                        value: _stockSourceItemId,
-                        label: 'Base stock item',
-                        hint: 'Select the single-unit inventory item',
-                        options: widget.inventoryItems
-                            .where(
-                              (candidate) =>
-                                  candidate.tracksStockDirectly &&
-                                  candidate.id != widget.item?.id,
-                            )
-                            .map(
-                              (candidate) => PosSelectOption(
-                                candidate.id,
-                                '${candidate.name} · ${candidate.stockQuantity} base units',
-                                Icons.inventory_2_outlined,
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: _saving
-                            ? null
-                            : (value) =>
-                                  setState(() => _stockSourceItemId = value),
-                        validator: (value) => _useSharedStock && value == null
-                            ? 'Select the base stock item'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  (MediaQuery.sizeOf(context).height -
+                          MediaQuery.viewInsetsOf(context).bottom -
+                          240)
+                      .clamp(130.0, 620.0),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 12, bottom: 6),
+              child: Form(
+                key: _form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!stock)
                       TextFormField(
-                        controller: _stockUnitsPerSale,
+                        controller: _name,
                         enabled: !_saving,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Base units used per sale',
-                          helperText:
-                              'Example: one cigarette packet uses 20 single cigarettes.',
+                        decoration: InputDecoration(
+                          labelText: item ? 'Food / item name' : 'Name',
                           border: OutlineInputBorder(),
                         ),
-                        validator: (value) {
-                          if (!_useSharedStock) return null;
-                          final units = int.tryParse(value?.trim() ?? '');
-                          return units == null || units <= 0
-                              ? 'Enter a whole number greater than zero'
+                        maxLength: 120,
+                        validator: (v) =>
+                            (v?.trim().isEmpty ?? true) ? 'Enter a name' : null,
+                      ),
+                    if (widget.mode == _FormMode.category) ...[
+                      const SizedBox(height: 12),
+                      CategoryIconPicker(
+                        value: _iconKey,
+                        onChanged: _saving
+                            ? null
+                            : (key) => setState(() => _iconKey = key),
+                      ),
+                    ],
+                    if (item) ...[
+                      const SizedBox(height: 12),
+                      PosSelectField<String>(
+                        value: _category,
+                        label: 'Category',
+                        hint: 'Select a category',
+                        options: widget.categories
+                            .map(
+                              (c) => PosSelectOption(
+                                c.id,
+                                c.name,
+                                CategoryIcons.resolve(c.iconKey).icon,
+                                leading: CategorySymbol(
+                                  iconKey: c.iconKey,
+                                  size: 18,
+                                  color: AppTheme.posGreen,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _saving
+                            ? null
+                            : (v) => setState(() => _category = v),
+                        validator: (v) => v == null
+                            ? 'Create and select a category first'
+                            : null,
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _price,
+                        enabled: !_saving,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: const [CentsInputFormatter()],
+                        onTap: () => _price.selection = TextSelection(
+                          baseOffset: 0,
+                          extentOffset: _price.text.length,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Selling price (Rs.)',
+                          helperText: 'Enter the selling price for this item.',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (v) {
+                          final value = double.tryParse(v?.trim() ?? '');
+                          return value == null ||
+                                  !value.isFinite ||
+                                  value < 0 ||
+                                  value > 99999999.99 ||
+                                  !RegExp(
+                                    r'^\d+(\.\d{1,2})?$',
+                                  ).hasMatch(v!.trim())
+                              ? 'Enter a valid price with up to 2 decimals'
                               : null;
                         },
                       ),
-                    ],
-                    const SizedBox(height: 16),
-                  ],
-                  if (stock) ...[
-                    Text(
-                      'Current stock: ${widget.item!.stockQuantity ?? 'Not tracked'}',
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Current selling price: Rs. ${widget.item!.price.toStringAsFixed(2)}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'This quantity is added to the current stock. Enter a new selling price only when it must change.',
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _price,
-                      enabled: !_saving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _defaultCost,
+                        enabled: !_saving,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Default / estimated unit cost (optional)',
+                          helperText:
+                              'Used when no supplier cost is available; for prepared items enter a recipe estimate.',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          final text = value?.trim() ?? '';
+                          if (text.isEmpty) return null;
+                          final amount = double.tryParse(text);
+                          return amount == null ||
+                                  !amount.isFinite ||
+                                  amount < 0 ||
+                                  amount > 99999999.99 ||
+                                  !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
+                              ? 'Enter a valid cost with up to 2 decimals'
+                              : null;
+                        },
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'New selling price (optional)',
-                        helperText: 'Leave blank to keep the current price.',
-                        border: OutlineInputBorder(),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _partySurcharge,
+                        enabled: !_saving,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: const [CentsInputFormatter()],
+                        onTap: () => _partySurcharge.selection = TextSelection(
+                          baseOffset: 0,
+                          extentOffset: _partySurcharge.text.length,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Party surcharge per item (Rs.)',
+                          helperText:
+                              'Added only to party orders. Use 0 for none.',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          final text = value?.trim() ?? '';
+                          final amount = double.tryParse(text);
+                          return amount == null ||
+                                  !amount.isFinite ||
+                                  amount < 0 ||
+                                  amount > 99999999.99 ||
+                                  !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
+                              ? 'Enter a valid amount with up to 2 decimals'
+                              : null;
+                        },
                       ),
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.isEmpty) return null;
-                        final amount = double.tryParse(text);
-                        return amount == null ||
-                                !amount.isFinite ||
-                                amount < 0 ||
-                                amount > 99999999.99 ||
-                                !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
-                            ? 'Enter a valid price with up to 2 decimals'
-                            : null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (editingItem && widget.item!.tracksStockDirectly) ...[
-                    Text(
-                      'Current stock: ${widget.item!.stockQuantity}. Use Add stock or Adjust to change this quantity.',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF99A69B),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (stock || needsOpeningStock)
-                    TextFormField(
-                      controller: _quantity,
-                      enabled: !_saving,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: stock ? 'Quantity to add' : 'Opening stock',
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (v) {
-                        final quantity = int.tryParse(v?.trim() ?? '');
-                        return quantity == null ||
-                                quantity < (stock ? 1 : 0) ||
-                                quantity > 2147483647
-                            ? 'Enter a whole number ${stock ? 'greater than zero' : 'zero or greater'}'
-                            : null;
-                      },
-                    ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                      const SizedBox(height: 18),
+                      Material(
+                        color: PosPalette.of(context).field,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: PosPalette.of(context).border,
+                          ),
+                        ),
+                        child: SwitchListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          title: const Text(
+                            'Track stock',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: const Padding(
+                            padding: EdgeInsets.only(top: 5),
+                            child: Text(
+                              'Enable for drinks, cigarettes and counted items. Shared items are tracked from their base stock.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.4,
+                                color: Color(0xFF99A69B),
+                              ),
+                            ),
+                          ),
+                          value: _trackStock,
+                          onChanged: _saving
+                              ? null
+                              : (v) => setState(() {
+                                  _trackStock = v;
+                                  if (!v) {
+                                    _useSharedStock = false;
+                                    _stockSourceItemId = null;
+                                  }
+                                }),
                         ),
                       ),
-                    ),
-                ],
+                      const SizedBox(height: 10),
+                      Material(
+                        color: PosPalette.of(context).field,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: PosPalette.of(context).border,
+                          ),
+                        ),
+                        child: SwitchListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          title: const Text(
+                            'Sell from another item\'s stock',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: const Padding(
+                            padding: EdgeInsets.only(top: 5),
+                            child: Text(
+                              'Use for packet/box products that consume a shared base stock.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.4,
+                                color: Color(0xFF99A69B),
+                              ),
+                            ),
+                          ),
+                          value: _useSharedStock,
+                          onChanged: _saving
+                              ? null
+                              : (v) => setState(() {
+                                  _useSharedStock = v;
+                                  // A shared item is still stock-tracked; its
+                                  // quantity is derived from the selected base
+                                  // item instead of owning a separate balance.
+                                  if (v) _trackStock = true;
+                                  if (!v) _stockSourceItemId = null;
+                                }),
+                        ),
+                      ),
+                      if (_useSharedStock) ...[
+                        const SizedBox(height: 12),
+                        PosSelectField<String>(
+                          value: _stockSourceItemId,
+                          label: 'Base stock item',
+                          hint: 'Select the single-unit inventory item',
+                          options: widget.inventoryItems
+                              .where(
+                                (candidate) =>
+                                    candidate.tracksStockDirectly &&
+                                    candidate.id != widget.item?.id,
+                              )
+                              .map(
+                                (candidate) => PosSelectOption(
+                                  candidate.id,
+                                  '${candidate.name} · ${candidate.stockQuantity} base units',
+                                  Icons.inventory_2_outlined,
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: _saving
+                              ? null
+                              : (value) =>
+                                    setState(() => _stockSourceItemId = value),
+                          validator: (value) => _useSharedStock && value == null
+                              ? 'Select the base stock item'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _stockUnitsPerSale,
+                          enabled: !_saving,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Base units used per sale',
+                            helperText:
+                                'Example: one cigarette packet uses 20 single cigarettes.',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            if (!_useSharedStock) return null;
+                            final units = int.tryParse(value?.trim() ?? '');
+                            return units == null || units <= 0
+                                ? 'Enter a whole number greater than zero'
+                                : null;
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                    ],
+                    if (stock) ...[
+                      Text(
+                        'Current stock: ${widget.item!.stockQuantity ?? 'Not tracked'}',
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Current selling price: Rs. ${widget.item!.price.toStringAsFixed(2)}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'This quantity is added to the current stock. Enter a new selling price only when it must change.',
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _price,
+                        enabled: !_saving,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'New selling price (optional)',
+                          helperText: 'Leave blank to keep the current price.',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          final text = value?.trim() ?? '';
+                          if (text.isEmpty) return null;
+                          final amount = double.tryParse(text);
+                          return amount == null ||
+                                  !amount.isFinite ||
+                                  amount < 0 ||
+                                  amount > 99999999.99 ||
+                                  !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)
+                              ? 'Enter a valid price with up to 2 decimals'
+                              : null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    if (editingItem && widget.item!.tracksStockDirectly) ...[
+                      Text(
+                        'Current stock: ${widget.item!.stockQuantity}. Use Add stock or Adjust to change this quantity.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF99A69B),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (stock || needsOpeningStock)
+                      TextFormField(
+                        controller: _quantity,
+                        enabled: !_saving,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: stock
+                              ? 'Quantity to add'
+                              : 'Opening stock',
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (v) {
+                          final quantity = int.tryParse(v?.trim() ?? '');
+                          return quantity == null ||
+                                  quantity < (stock ? 1 : 0) ||
+                                  quantity > 2147483647
+                              ? 'Enter a whole number ${stock ? 'greater than zero' : 'zero or greater'}'
+                              : null;
+                        },
+                      ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: AppNotice(
+                          tone: AppNoticeTone.error,
+                          message: _error!,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

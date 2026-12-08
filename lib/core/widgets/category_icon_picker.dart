@@ -63,8 +63,16 @@ class _CategoryIconPickerState extends State<CategoryIconPicker> {
             _search = text;
             _page = 0;
           }),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             prefixIcon: Icon(Icons.search),
+            suffixIcon: IconButton(
+              tooltip: 'Clear search',
+              onPressed: () => setState(() {
+                _search = '';
+                _page = 0;
+              }),
+              icon: const Icon(Icons.close),
+            ),
             hintText: 'Search rice, koththu, drinks…',
           ),
         ),

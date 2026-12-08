@@ -459,8 +459,8 @@ class _WalletEntryTile extends StatelessWidget {
                         [
                           if (reference.isNotEmpty) reference,
                           if (date != null)
-                            '${BusinessDate.iso(date)}${timeLabel.isEmpty ? '' : ' · $timeLabel'}',
-                        ].join(' · '),
+                            '${BusinessDate.iso(date)}${timeLabel.isEmpty ? '' : ' Â· $timeLabel'}',
+                        ].join(' Â· '),
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF52675A),
@@ -573,92 +573,125 @@ class _TopUpDialogState extends State<_TopUpDialog> {
 
   int? get _cents => int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), ''));
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: PosDialogHeader(
-      icon: Icons.add_card_outlined,
-      title: 'Owner top-up',
-      subtitle: 'Record funds added to the business',
-      onClose: () => Navigator.pop(context),
-    ),
-    content: SizedBox(
-      width: 420,
-      child: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _amount,
-              keyboardType: TextInputType.number,
-              inputFormatters: const [CentsInputFormatter()],
-              decoration: const InputDecoration(labelText: 'Amount (Rs.)'),
-              validator: (_) =>
-                  (_cents ?? 0) <= 0 ? 'Enter a positive amount' : null,
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final availableHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
+    return AlertDialog(
+      titlePadding: EdgeInsets.fromLTRB(24, compact ? 16 : 24, 24, 0),
+      contentPadding: EdgeInsets.fromLTRB(
+        24,
+        compact ? 10 : 20,
+        24,
+        compact ? 4 : 12,
+      ),
+      actionsPadding: EdgeInsets.fromLTRB(
+        24,
+        compact ? 4 : 8,
+        24,
+        compact ? 12 : 24,
+      ),
+      title: PosDialogHeader(
+        icon: Icons.add_card_outlined,
+        title: 'Owner top-up',
+        subtitle: 'Record funds added to the business',
+        onClose: () => Navigator.pop(context),
+      ),
+      content: SizedBox(
+        width: compact ? 380 : 420,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: (availableHeight - 220).clamp(
+              80.0,
+              MediaQuery.sizeOf(context).height * .62,
             ),
-            const SizedBox(height: 12),
-            PosSelectField<String>(
-              label: 'Source',
-              value: _source,
-              options: const [
-                PosSelectOption(
-                  'owner capital',
-                  'Owner capital',
-                  Icons.person_outline,
-                ),
-                PosSelectOption('cash', 'Cash', Icons.payments_outlined),
-                PosSelectOption(
-                  'bank',
-                  'Bank transfer',
-                  Icons.account_balance_outlined,
-                ),
-              ],
-              onChanged: (value) => setState(() => _source = value),
+          ),
+          child: Form(
+            key: _form,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!compact) const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _amount,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: const [CentsInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: 'Amount (Rs.)',
+                    ),
+                    validator: (_) =>
+                        (_cents ?? 0) <= 0 ? 'Enter a positive amount' : null,
+                  ),
+                  const SizedBox(height: 10),
+                  PosSelectField<String>(
+                    label: 'Source',
+                    value: _source,
+                    options: const [
+                      PosSelectOption(
+                        'owner capital',
+                        'Owner capital',
+                        Icons.person_outline,
+                      ),
+                      PosSelectOption('cash', 'Cash', Icons.payments_outlined),
+                      PosSelectOption(
+                        'bank',
+                        'Bank transfer',
+                        Icons.account_balance_outlined,
+                      ),
+                    ],
+                    onChanged: (value) => setState(() => _source = value),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final value = await showPosDatePicker(
+                        context: context,
+                        initialDate: _date,
+                        firstDate: DateTime(2000),
+                        lastDate: BusinessDate.today(),
+                      );
+                      if (mounted && value != null) {
+                        setState(() => _date = BusinessDate.date(value));
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_month),
+                    label: Text('Date · ${BusinessDate.iso(_date)}'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _note,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Note (optional)',
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final value = await showPosDatePicker(
-                  context: context,
-                  initialDate: _date,
-                  firstDate: DateTime(2000),
-                  lastDate: BusinessDate.today(),
-                );
-                if (mounted && value != null) {
-                  setState(() => _date = BusinessDate.date(value));
-                }
-              },
-              icon: const Icon(Icons.calendar_month),
-              label: Text('Date · ${BusinessDate.iso(_date)}'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _note,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Note (optional)'),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton.icon(
-        onPressed: () {
-          if (_form.currentState!.validate()) {
-            Navigator.pop(
-              context,
-              _TopUpData(_cents!, _source, _date, _note.text.trim()),
-            );
-          }
-        },
-        icon: const Icon(Icons.save_outlined),
-        label: const Text('Save pending'),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          onPressed: () {
+            if (_form.currentState!.validate()) {
+              Navigator.pop(
+                context,
+                _TopUpData(_cents!, _source, _date, _note.text.trim()),
+              );
+            }
+          },
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('Save pending'),
+        ),
+      ],
+    );
+  }
 }

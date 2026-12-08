@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/clearable_search_field.dart';
 import '../../../core/presentation/business_time.dart';
 import '../../accounts/data/business_report.dart';
 import '../../accounts/presentation/business_date_controls.dart';
@@ -294,7 +295,7 @@ class AuditLogPageState extends State<AuditLogPage>
                     .toList(),
               ),
               const SizedBox(height: 10),
-              TextField(
+              ClearableSearchField(
                 controller: _search,
                 onChanged: _searchChanged,
                 decoration: const InputDecoration(

@@ -55,36 +55,15 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
   }
 
   Future<void> _add(String type) async {
-    final controller = TextEditingController();
     final name = await showPosDialog<String>(
       context: context,
       barrierDismissible: true,
-      builder: (context) => AlertDialog(
-        title: PosDialogHeader(
-          icon: Icons.category_outlined,
-          title: 'Add ${type == 'income' ? 'income' : 'expense'} category',
-          subtitle: 'Organize financial entries',
-          onClose: () => Navigator.pop(context),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Category name'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Add category'),
-          ),
-        ],
+      builder: (_) => _CategoryNameDialog(
+        title: 'Add ${type == 'income' ? 'income' : 'expense'} category',
+        subtitle: 'Organize financial entries',
+        submitLabel: 'Add category',
       ),
     );
-    controller.dispose();
     if (name == null || name.isEmpty || !mounted) return;
     try {
       await _repository.saveCategory(type: type, name: name);
@@ -104,48 +83,15 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
   }
 
   Future<void> _edit(FinanceCategory category) async {
-    final controller = TextEditingController(text: category.name);
-    final formKey = GlobalKey<FormState>();
     final name = await showPosDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: PosDialogHeader(
-          icon: Icons.edit_outlined,
-          title: 'Edit category',
-          subtitle: 'New entries use the updated category name',
-          onClose: () => Navigator.pop(context),
-        ),
-        content: SizedBox(
-          width: 420,
-          child: Form(
-            key: formKey,
-            child: TextFormField(
-              controller: controller,
-              autofocus: true,
-              maxLength: 80,
-              decoration: const InputDecoration(labelText: 'Category name *'),
-              validator: (value) => (value ?? '').trim().isEmpty
-                  ? 'Enter a category name.'
-                  : null,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              Navigator.pop(context, controller.text.trim());
-            },
-            child: const Text('Save changes'),
-          ),
-        ],
+      builder: (_) => _CategoryNameDialog(
+        title: 'Edit category',
+        subtitle: 'New entries use the updated category name',
+        initialName: category.name,
+        submitLabel: 'Save changes',
       ),
     );
-    controller.dispose();
     if (name == null || name == category.name || !mounted) return;
     try {
       final saved = await runAdminWriteWithPinRetry(
@@ -260,6 +206,78 @@ class FinanceCategoriesPageState extends State<FinanceCategoriesPage> {
           ],
       ],
     ),
+  );
+}
+
+/// Owns its controller for the complete dialog route lifetime. Keeping it in
+/// the page state caused Android's IME to update a disposed controller while
+/// the dialog closing animation was still in progress.
+class _CategoryNameDialog extends StatefulWidget {
+  const _CategoryNameDialog({
+    required this.title,
+    required this.subtitle,
+    required this.submitLabel,
+    this.initialName = '',
+  });
+
+  final String title;
+  final String subtitle;
+  final String submitLabel;
+  final String initialName;
+
+  @override
+  State<_CategoryNameDialog> createState() => _CategoryNameDialogState();
+}
+
+class _CategoryNameDialogState extends State<_CategoryNameDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialName,
+  );
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.pop(context, _controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: PosDialogHeader(
+      icon: Icons.category_outlined,
+      title: widget.title,
+      subtitle: widget.subtitle,
+      onClose: () => Navigator.pop(context),
+    ),
+    content: SizedBox(
+      width: 420,
+      child: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          autofocus: true,
+          maxLength: 80,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(labelText: 'Category name'),
+          validator: (value) =>
+              (value ?? '').trim().isEmpty ? 'Enter a category name.' : null,
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _submit, child: Text(widget.submitLabel)),
+    ],
   );
 }
 

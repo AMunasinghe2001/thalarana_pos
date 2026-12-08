@@ -1,18 +1,32 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/data/app_data_sync.dart';
+import '../../accounts/data/business_report.dart';
 
 class GrnRepository {
   GrnRepository(this.client);
   final SupabaseClient client;
 
-  Future<List<Map<String, dynamic>>> history() async {
+  Future<List<Map<String, dynamic>>> history({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
     final result = <Map<String, dynamic>>[];
     for (var offset = 0; ; offset += 500) {
-      final page = await client
+      var query = client
           .from('goods_received_notes')
           .select(
             'id,grn_number,received_at,po_number,receiver_name,quality_note,purchase:supplier_purchases(purchase_number,supplier_invoice,supplier:suppliers(name))',
-          )
+          );
+      if (startDate != null) {
+        query = query.gte('received_at', _colomboDayBoundary(startDate));
+      }
+      if (endDate != null) {
+        final dayAfter = BusinessDate.date(
+          endDate,
+        ).add(const Duration(days: 1));
+        query = query.lt('received_at', _colomboDayBoundary(dayAfter));
+      }
+      final page = await query
           .order('received_at', ascending: false)
           .order('id', ascending: false)
           .range(offset, offset + 499);
@@ -21,6 +35,12 @@ class GrnRepository {
     }
     return result;
   }
+
+  String _colomboDayBoundary(DateTime date) => DateTime.utc(
+    date.year,
+    date.month,
+    date.day,
+  ).subtract(const Duration(hours: 5, minutes: 30)).toIso8601String();
 
   Future<List<Map<String, dynamic>>> lines(String grnId) async {
     final rows = await client

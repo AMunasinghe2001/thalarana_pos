@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/clearable_search_field.dart';
 import '../../../core/presentation/category_symbol.dart';
 import '../../pos/data/models/menu_models.dart';
 
@@ -112,9 +113,7 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: OutlinedButton.icon(
-                      onPressed: widget.loading || widget.error != null
-                          ? null
-                          : widget.onNewCategory,
+                      onPressed: widget.onNewCategory,
                       icon: const Icon(
                         Icons.create_new_folder_outlined,
                         size: 18,
@@ -212,11 +211,7 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                                       ),
                                     if (!wide)
                                       OutlinedButton.icon(
-                                        onPressed:
-                                            widget.loading ||
-                                                widget.error != null
-                                            ? null
-                                            : widget.onNewCategory,
+                                        onPressed: widget.onNewCategory,
                                         icon: const Icon(
                                           Icons.create_new_folder_outlined,
                                           size: 18,
@@ -274,7 +269,7 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                               ],
                             ),
                             const SizedBox(height: 16),
-                            TextFormField(
+                            ClearableSearchField(
                               initialValue: _search,
                               onChanged: (value) =>
                                   setState(() => _search = value),
@@ -285,17 +280,23 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
                             ),
                             const SizedBox(height: 10),
                             if (!wide)
-                              SizedBox(
-                                height: 48,
-                                child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    _categoryChip(null, 'All items'),
-                                    ...widget.categories.map(
-                                      (c) => _categoryChip(c.id, c.name),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: 48,
+                                      child: ListView(
+                                        scrollDirection: Axis.horizontal,
+                                        children: [
+                                          _categoryChip(null, 'All items'),
+                                          ...widget.categories.map(
+                                            (c) => _categoryChip(c.id, c.name),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             SizedBox(
                               height: 48,
@@ -492,14 +493,85 @@ class _InventoryWorkspaceState extends State<InventoryWorkspace> {
     ),
     onTap: () => setState(() => _category = id),
   );
-  Widget _categoryChip(String? id, String name) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
-      label: Text(name),
-      selected: _category == id,
-      onSelected: (_) => setState(() => _category = id),
-    ),
-  );
+  Widget _categoryChip(String? id, String name) {
+    final selected = _category == id;
+    final canEdit = id != null && selected && widget.onEditCategory != null;
+    final palette = PosPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected
+            ? AppTheme.posGreen.withValues(alpha: .16)
+            : palette.panel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected
+                ? AppTheme.posGreen.withValues(alpha: .45)
+                : palette.border,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _category = id),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(canEdit ? 12 : 16, 6, 12, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected) ...[
+                      const Icon(Icons.check, size: 17),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(name),
+                  ],
+                ),
+              ),
+            ),
+            if (canEdit)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Semantics(
+                  button: true,
+                  label: 'Edit $name',
+                  child: GestureDetector(
+                    key: const ValueKey('edit-selected-category'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      final category = widget.categories
+                          .where((category) => category.id == id)
+                          .firstOrNull;
+                      if (category != null) widget.onEditCategory!(category);
+                    },
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: palette.panel.withValues(alpha: .82),
+                        border: Border.all(
+                          color: AppTheme.posGreen.withValues(alpha: .3),
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.edit_outlined,
+                        size: 17,
+                        color: AppTheme.posGreen,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _stat(String label, int count, IconData icon, Color color) => _panel(
     Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

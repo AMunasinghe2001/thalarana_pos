@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/pos_dialog.dart';
+import '../../../core/widgets/pos_select_field.dart';
 import '../../pos/data/repositories/offline_order_store.dart';
 import '../../printer/data/printer_service.dart';
 import '../../printer/presentation/printer_setup_dialog.dart';
@@ -387,28 +388,28 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                             : 'Record cash removed from the drawer.',
                       ),
                       const SizedBox(height: 16),
-                      DropdownButtonFormField<String>(
-                        initialValue: mode,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Record as',
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: 'transfer',
-                            child: Text('Cash transfer only'),
+                      PosSelectField<String>(
+                        label: 'Record as',
+                        hint: 'Select how to record this movement',
+                        value: mode,
+                        options: [
+                          const PosSelectOption(
+                            'transfer',
+                            'Cash transfer only',
+                            Icons.swap_horiz_rounded,
                           ),
-                          DropdownMenuItem(
-                            value: 'accounts',
-                            child: Text(
-                              type == 'paid_in'
-                                  ? 'Other income + cash in'
-                                  : 'Expense + cash out',
-                            ),
+                          PosSelectOption(
+                            'accounts',
+                            type == 'paid_in'
+                                ? 'Other income + cash in'
+                                : 'Expense + cash out',
+                            type == 'paid_in'
+                                ? Icons.trending_up_rounded
+                                : Icons.receipt_long_outlined,
                           ),
                         ],
                         onChanged: (value) => updateDialog(() {
-                          mode = value ?? 'transfer';
+                          mode = value;
                           categoryId = null;
                           categoryMissing = false;
                         }),
@@ -425,25 +426,17 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                       ),
                       if (mode == 'accounts') ...[
                         const SizedBox(height: 14),
-                        DropdownButtonFormField<String>(
+                        PosSelectField<String>(
                           key: ValueKey('cash-category-$type'),
-                          initialValue: categoryId,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Category',
-                            errorText: categoryMissing
-                                ? 'Select a category'
-                                : null,
-                          ),
-                          hint: const Text('Select a category'),
-                          items: [
+                          label: 'Category',
+                          hint: 'Select a category',
+                          value: categoryId,
+                          options: [
                             for (final category in categories)
-                              DropdownMenuItem(
-                                value: category.id,
-                                child: Text(
-                                  category.name,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                              PosSelectOption(
+                                category.id,
+                                category.name,
+                                Icons.category_outlined,
                               ),
                           ],
                           onChanged: categories.isEmpty
@@ -453,6 +446,14 @@ class CashDrawerPageState extends State<CashDrawerPage> {
                                   categoryMissing = false;
                                 }),
                         ),
+                        if (categoryMissing)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Select a category',
+                              style: TextStyle(color: Colors.orangeAccent),
+                            ),
+                          ),
                         if (categories.isEmpty)
                           const Padding(
                             padding: EdgeInsets.only(top: 8),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/data/app_data_sync.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/clearable_search_field.dart';
 import '../data/inventory_repository.dart';
 
 class StockAdjustmentHistoryDialog extends StatefulWidget {
@@ -193,7 +194,7 @@ class _StockAdjustmentHistoryDialogState
                   style: TextStyle(color: Color(0xFF99A69B), fontSize: 12),
                 ),
                 const SizedBox(height: 16),
-                TextField(
+                ClearableSearchField(
                   controller: _search,
                   onChanged: (_) {
                     _debounce?.cancel();
@@ -205,16 +206,6 @@ class _StockAdjustmentHistoryDialogState
                   decoration: InputDecoration(
                     hintText: 'Search adjusted item, reason or note',
                     prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _search.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            onPressed: () {
-                              _search.clear();
-                              _reload();
-                            },
-                            icon: const Icon(Icons.close),
-                          ),
                   ),
                 ),
                 const SizedBox(height: 12),

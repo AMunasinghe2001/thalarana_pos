@@ -186,6 +186,15 @@ abstract final class AppTheme {
       backgroundColor: Color(0xFF19211C),
       surfaceTintColor: Colors.transparent,
     ),
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: Color(0xFF3D300B),
+      contentTextStyle: TextStyle(
+        color: Color(0xFFFFF3D6),
+        fontWeight: FontWeight.w600,
+      ),
+      actionTextColor: Color(0xFFFFD166),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: const Color(0xFF151C18),
@@ -235,6 +244,15 @@ abstract final class AppTheme {
         backgroundColor: palette.bar,
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Color(0xFF493300),
+        contentTextStyle: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+        actionTextColor: Color(0xFFFFD166),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: palette.panel,

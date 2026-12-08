@@ -11,6 +11,7 @@ import '../../../core/widgets/pos_date_picker.dart';
 import '../../../core/widgets/pos_dialog.dart';
 import '../../../core/widgets/pos_select_field.dart';
 import '../../../core/widgets/admin_passcode_dialog.dart';
+import '../../../core/widgets/clearable_search_field.dart';
 import '../../admin/presentation/admin_dashboard.dart';
 import '../../admin/presentation/reports/report_widgets.dart';
 import '../../accounts/data/business_report.dart';
@@ -281,29 +282,41 @@ class AssetsPageState extends State<AssetsPage> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              ReportKpiCard(
-                label: 'Total assets',
-                value:
-                    '${_assets.length} records · ${_assets.fold<int>(0, (sum, asset) => sum + asset.quantity)} qty',
-                icon: Icons.inventory_2_outlined,
+              SizedBox(
+                height: 140,
+                child: ReportKpiCard(
+                  label: 'Total assets',
+                  value:
+                      '${_assets.length} records · ${_assets.fold<int>(0, (sum, asset) => sum + asset.quantity)} qty',
+                  icon: Icons.inventory_2_outlined,
+                ),
               ),
-              ReportKpiCard(
-                label: 'Purchase value (excl. disposed)',
-                value: _money(activeCost),
-                icon: Icons.payments_outlined,
-                color: palette.accent,
+              SizedBox(
+                height: 140,
+                child: ReportKpiCard(
+                  label: 'Purchase value (excl. disposed)',
+                  value: _money(activeCost),
+                  icon: Icons.payments_outlined,
+                  color: palette.accent,
+                ),
               ),
-              ReportKpiCard(
-                label: 'Active / in use',
-                value: '$activeQuantity units',
-                icon: Icons.check_circle_outline,
-                color: palette.accent,
+              SizedBox(
+                height: 140,
+                child: ReportKpiCard(
+                  label: 'Active / in use',
+                  value: '$activeQuantity units',
+                  icon: Icons.check_circle_outline,
+                  color: palette.accent,
+                ),
               ),
-              ReportKpiCard(
-                label: 'Repair / damaged',
-                value: '$repairDamagedQuantity units',
-                icon: Icons.build_outlined,
-                color: Colors.orange,
+              SizedBox(
+                height: 140,
+                child: ReportKpiCard(
+                  label: 'Repair / damaged',
+                  value: '$repairDamagedQuantity units',
+                  icon: Icons.build_outlined,
+                  color: Colors.orange,
+                ),
               ),
             ],
           ),
@@ -315,7 +328,7 @@ class AssetsPageState extends State<AssetsPage> {
             children: [
               SizedBox(
                 width: 360,
-                child: TextField(
+                child: ClearableSearchField(
                   onChanged: (value) => setState(() => _query = value),
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
@@ -1000,223 +1013,249 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
   @override
   Widget build(BuildContext context) {
     final palette = PosPalette.of(context);
+    final viewportHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 540,
-          maxHeight: MediaQuery.sizeOf(context).height * .9,
+          maxHeight: (viewportHeight - 32).clamp(220.0, 760.0),
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: SizedBox(
-            width: 500,
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PosDialogHeader(
+        child: SizedBox(
+          width: 500,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                  child: PosDialogHeader(
                     icon: Icons.inventory_2_outlined,
                     title: widget.asset == null ? 'New asset' : 'Edit asset',
                     subtitle: 'Restaurant equipment and fixed assets',
                     onClose: () => Navigator.pop(context, false),
                   ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _name,
-                    autofocus: true,
-                    maxLength: 160,
-                    decoration: const InputDecoration(
-                      labelText: 'Asset name *',
-                      hintText: 'Commercial Gas Stove 2-Burner',
-                    ),
-                    validator: (value) => (value ?? '').trim().isEmpty
-                        ? 'Enter an asset name.'
-                        : null,
-                  ),
-                  const SizedBox(height: 8),
-                  PosSelectField<String>(
-                    label: 'Category',
-                    value: _category,
-                    onChanged: (value) => setState(() => _category = value),
-                    options: [
-                      for (final category in widget.categories.where(
-                        (category) =>
-                            category.isActive || category.name == _category,
-                      ))
-                        PosSelectOption(
-                          category.name,
-                          category.name,
-                          assetCategoryIcon(category.iconKey),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          controller: _name,
+                          autofocus: true,
+                          maxLength: 160,
+                          decoration: const InputDecoration(
+                            labelText: 'Asset name *',
+                            hintText: 'Commercial Gas Stove 2-Burner',
+                          ),
+                          validator: (value) => (value ?? '').trim().isEmpty
+                              ? 'Enter an asset name.'
+                              : null,
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final narrow = constraints.maxWidth < 400;
-                      final quantity = TextFormField(
-                        controller: _quantity,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(8),
-                        ],
-                        decoration: const InputDecoration(
-                          labelText: 'Quantity *',
+                        const SizedBox(height: 8),
+                        PosSelectField<String>(
+                          label: 'Category',
+                          value: _category,
+                          onChanged: (value) =>
+                              setState(() => _category = value),
+                          options: [
+                            for (final category in widget.categories.where(
+                              (category) =>
+                                  category.isActive ||
+                                  category.name == _category,
+                            ))
+                              PosSelectOption(
+                                category.name,
+                                category.name,
+                                assetCategoryIcon(category.iconKey),
+                              ),
+                          ],
                         ),
-                        validator: (value) {
-                          final number = int.tryParse(value ?? '');
-                          return number == null || number < 1
-                              ? 'Enter quantity of at least 1.'
-                              : null;
-                        },
-                      );
-                      final cost = TextFormField(
-                        controller: _cost,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                        const SizedBox(height: 14),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final narrow = constraints.maxWidth < 400;
+                            final quantity = TextFormField(
+                              controller: _quantity,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(8),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Quantity *',
+                              ),
+                              validator: (value) {
+                                final number = int.tryParse(value ?? '');
+                                return number == null || number < 1
+                                    ? 'Enter quantity of at least 1.'
+                                    : null;
+                              },
+                            );
+                            final cost = TextFormField(
+                              controller: _cost,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'^\d{0,10}(?:\.\d{0,2})?$'),
+                                ),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Total purchase cost (Rs.) *',
+                              ),
+                              validator: (value) {
+                                final amount = double.tryParse(value ?? '');
+                                return amount == null ||
+                                        !amount.isFinite ||
+                                        amount < (widget.asset?.paidAmount ?? 0)
+                                    ? 'Enter a valid total at least equal to the amount already paid.'
+                                    : null;
+                              },
+                            );
+                            return narrow
+                                ? Column(
+                                    children: [
+                                      quantity,
+                                      const SizedBox(height: 10),
+                                      cost,
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(child: quantity),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: cost),
+                                    ],
+                                  );
+                          },
                         ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,10}(?:\.\d{0,2})?$'),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Text(
+                            'Total cost for all units in this record.',
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (widget.asset == null) ...[
+                          _PaymentCaptureSection(
+                            amount: _paidNow,
+                            method: _paymentMethod,
+                            paymentDate: _paymentDate,
+                            saving: _saving,
+                            onAmountChanged: (_) => setState(() {}),
+                            onMethodChanged: (value) =>
+                                setState(() => _paymentMethod = value),
+                            onChooseDate: _choosePaymentDate,
+                            validator: (value) {
+                              if ((value ?? '').trim().isEmpty) return null;
+                              final paid = _nonNegativeMoneyCents(value ?? '');
+                              final total = _nonNegativeMoneyCents(_cost.text);
+                              if (paid == null) return 'Enter a valid amount.';
+                              if (total == null || paid > total) {
+                                return 'Paid now cannot exceed the total cost.';
+                              }
+                              return null;
+                            },
+                          ),
+                        ] else ...[
+                          Text(
+                            'Paid ${_money(widget.asset!.paidAmount)}  ·  Outstanding ${_money(widget.asset!.outstandingAmount)}. Record later payments from the asset actions menu.',
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 12,
+                            ),
                           ),
                         ],
-                        decoration: const InputDecoration(
-                          labelText: 'Total purchase cost (Rs.) *',
+                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _chooseDate,
+                          icon: const Icon(
+                            Icons.calendar_today_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _purchaseDate == null
+                                ? 'Purchase date (optional)'
+                                : 'Purchase date · ${_date(_purchaseDate)}',
+                          ),
                         ),
-                        validator: (value) {
-                          final amount = double.tryParse(value ?? '');
-                          return amount == null ||
-                                  !amount.isFinite ||
-                                  amount < (widget.asset?.paidAmount ?? 0)
-                              ? 'Enter a valid total at least equal to the amount already paid.'
-                              : null;
-                        },
-                      );
-                      return narrow
-                          ? Column(
-                              children: [
-                                quantity,
-                                const SizedBox(height: 10),
-                                cost,
-                              ],
-                            )
-                          : Row(
-                              children: [
-                                Expanded(child: quantity),
-                                const SizedBox(width: 12),
-                                Expanded(child: cost),
-                              ],
-                            );
-                    },
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Text(
-                      'Total cost for all units in this record.',
-                      style: TextStyle(color: palette.muted, fontSize: 11),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (widget.asset == null) ...[
-                    _PaymentCaptureSection(
-                      amount: _paidNow,
-                      method: _paymentMethod,
-                      paymentDate: _paymentDate,
-                      saving: _saving,
-                      onAmountChanged: (_) => setState(() {}),
-                      onMethodChanged: (value) =>
-                          setState(() => _paymentMethod = value),
-                      onChooseDate: _choosePaymentDate,
-                      validator: (value) {
-                        if ((value ?? '').trim().isEmpty) return null;
-                        final paid = _nonNegativeMoneyCents(value ?? '');
-                        final total = _nonNegativeMoneyCents(_cost.text);
-                        if (paid == null) return 'Enter a valid amount.';
-                        if (total == null || paid > total) {
-                          return 'Paid now cannot exceed the total cost.';
-                        }
-                        return null;
-                      },
-                    ),
-                  ] else ...[
-                    Text(
-                      'Paid ${_money(widget.asset!.paidAmount)}  ·  Outstanding ${_money(widget.asset!.outstandingAmount)}. Record later payments from the asset actions menu.',
-                      style: TextStyle(color: palette.muted, fontSize: 12),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : _chooseDate,
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text(
-                      _purchaseDate == null
-                          ? 'Purchase date (optional)'
-                          : 'Purchase date · ${_date(_purchaseDate)}',
-                    ),
-                  ),
-                  if (_purchaseDate != null)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() => _purchaseDate = null),
-                        icon: const Icon(Icons.close, size: 16),
-                        label: const Text('Clear date'),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  PosSelectField<AssetStatus>(
-                    label: 'Status',
-                    value: _status,
-                    onChanged: (value) => setState(() => _status = value),
-                    options: [
-                      for (final status in AssetStatus.values)
-                        PosSelectOption(
-                          status,
-                          status.label,
-                          _statusIcon(status),
+                        if (_purchaseDate != null)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: _saving
+                                  ? null
+                                  : () => setState(() => _purchaseDate = null),
+                              icon: const Icon(Icons.close, size: 16),
+                              label: const Text('Clear date'),
+                            ),
+                          ),
+                        const SizedBox(height: 8),
+                        PosSelectField<AssetStatus>(
+                          label: 'Status',
+                          value: _status,
+                          onChanged: (value) => setState(() => _status = value),
+                          options: [
+                            for (final status in AssetStatus.values)
+                              PosSelectOption(
+                                status,
+                                status.label,
+                                _statusIcon(status),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _code,
-                    maxLength: 60,
-                    decoration: const InputDecoration(
-                      labelText: 'Asset code / tag (optional)',
-                      hintText: 'AST-001',
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _code,
+                          maxLength: 60,
+                          decoration: const InputDecoration(
+                            labelText: 'Asset code / tag (optional)',
+                            hintText: 'AST-001',
+                          ),
+                        ),
+                        TextFormField(
+                          controller: _notes,
+                          maxLength: 1000,
+                          minLines: 2,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            labelText: 'Notes (optional)',
+                            hintText: 'Warranty, vendor, or repair note',
+                            alignLabelWithHint: true,
+                          ),
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            _error!,
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ],
+                        if (_saving) ...[
+                          const SizedBox(height: 12),
+                          LinearProgressIndicator(color: palette.accent),
+                        ],
+                      ],
                     ),
                   ),
-                  TextFormField(
-                    controller: _notes,
-                    maxLength: 1000,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (optional)',
-                      hintText: 'Warranty, vendor, or repair note',
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.redAccent),
-                    ),
-                  ],
-                  if (_saving) ...[
-                    const SizedBox(height: 12),
-                    LinearProgressIndicator(color: palette.accent),
-                  ],
-                  const SizedBox(height: 16),
-                  Row(
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
@@ -1243,8 +1282,8 @@ class _AssetFormDialogState extends State<_AssetFormDialog> {
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

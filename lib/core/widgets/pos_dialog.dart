@@ -25,14 +25,56 @@ Future<T?> showPosDialog<T>({
   bool barrierDismissible = true,
 }) {
   final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-  return showGeneralDialog<T>(
+  final dialogResult = showGeneralDialog<T>(
     context: context,
-    barrierDismissible: barrierDismissible,
+    // The framework's default barrier pop can dispose a focused TextField
+    // before Android finishes closing its IME connection. We handle dismiss
+    // taps below, after unfocusing, to keep form controllers alive long
+    // enough for the keyboard transition to finish.
+    barrierDismissible: false,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: .54),
     transitionDuration: Duration(milliseconds: reduceMotion ? 1 : 220),
-    pageBuilder: (dialogContext, _, _) =>
-        SafeArea(child: Builder(builder: builder)),
+    pageBuilder: (dialogContext, _, _) {
+      final keyboardOpen = MediaQuery.viewInsetsOf(dialogContext).bottom > 0;
+      final theme = Theme.of(dialogContext);
+      void dismissFromBarrier() {
+        FocusManager.instance.primaryFocus?.unfocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (dialogContext.mounted) {
+            Navigator.of(dialogContext).maybePop();
+          }
+        });
+      }
+
+      return SafeArea(
+        child: Theme(
+          // AlertDialogs that use this shared entry point keep a safe inset
+          // when a landscape-tablet keyboard leaves little vertical space.
+          data: theme.copyWith(
+            dialogTheme: DialogThemeData(
+              insetPadding: EdgeInsets.symmetric(
+                horizontal: keyboardOpen ? 16 : 24,
+                vertical: keyboardOpen ? 8 : 20,
+              ),
+            ),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (barrierDismissible)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: dismissFromBarrier,
+                  ),
+                ),
+              Positioned.fill(child: Builder(builder: builder)),
+            ],
+          ),
+        ),
+      );
+    },
     transitionBuilder: (context, animation, _, child) {
       if (reduceMotion) return child;
       final curved = CurvedAnimation(
@@ -55,6 +97,13 @@ Future<T?> showPosDialog<T>({
       );
     },
   );
+  // A few legacy callers own field controllers outside their dialog widget.
+  // Navigator.pop completes the route Future before Android has finished the
+  // reverse/IME animation, so keep that controller lease alive briefly.
+  return dialogResult.then((result) async {
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    return result;
+  });
 }
 
 class PosDialogHeader extends StatelessWidget {
@@ -79,7 +128,9 @@ class PosDialogHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = PosPalette.of(context);
     final color = accent ?? palette.accent;
-    final compact = MediaQuery.sizeOf(context).width < 360;
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.viewInsetsOf(context).bottom > 0;
     return Container(
       padding: EdgeInsets.all(compact ? 7 : 10),
       decoration: BoxDecoration(

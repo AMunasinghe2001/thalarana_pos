@@ -82,88 +82,97 @@ class AssetCategoriesPageState extends State<AssetCategoriesPage> {
           ),
           content: SizedBox(
             width: 460,
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextFormField(
-                    controller: controller,
-                    autofocus: true,
-                    maxLength: 80,
-                    decoration: const InputDecoration(
-                      labelText: 'Category name *',
-                    ),
-                    validator: (value) => (value ?? '').trim().isEmpty
-                        ? 'Enter a category name.'
-                        : null,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Choose an icon',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 222,
-                    child: GridView.builder(
-                      itemCount: assetCategoryIconOptions.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 4,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 8,
-                            childAspectRatio: 1.15,
-                          ),
-                      itemBuilder: (context, index) {
-                        final option = assetCategoryIconOptions[index];
-                        final selected = option.key == iconKey;
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () =>
-                              setDialogState(() => iconKey = option.key),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? AppTheme.posGreen.withValues(alpha: .12)
-                                  : Theme.of(context).colorScheme.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: selected
-                                    ? AppTheme.posGreen
-                                    : const Color(0xFFD5E0D7),
-                                width: selected ? 1.5 : 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: _categoryFormContentHeight(context),
+              ),
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: controller,
+                        autofocus: true,
+                        maxLength: 80,
+                        decoration: const InputDecoration(
+                          labelText: 'Category name *',
+                        ),
+                        validator: (value) => (value ?? '').trim().isEmpty
+                            ? 'Enter a category name.'
+                            : null,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Choose an icon',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: MediaQuery.viewInsetsOf(context).bottom > 0
+                            ? 124
+                            : 222,
+                        child: GridView.builder(
+                          itemCount: assetCategoryIconOptions.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 4,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                                childAspectRatio: 1.15,
                               ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  option.icon,
-                                  size: 21,
-                                  color: AppTheme.posGreen,
-                                ),
-                                const SizedBox(height: 4),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 3,
+                          itemBuilder: (context, index) {
+                            final option = assetCategoryIconOptions[index];
+                            final selected = option.key == iconKey;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () =>
+                                  setDialogState(() => iconKey = option.key),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppTheme.posGreen.withValues(alpha: .12)
+                                      : Theme.of(context).colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppTheme.posGreen
+                                        : const Color(0xFFD5E0D7),
+                                    width: selected ? 1.5 : 1,
                                   ),
-                                  child: Text(
-                                    option.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      option.icon,
+                                      size: 21,
+                                      color: AppTheme.posGreen,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3,
+                                      ),
+                                      child: Text(
+                                        option.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 10),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -449,78 +458,96 @@ class _AssetCategoryEditorState extends State<_AssetCategoryEditor> {
     ),
     content: SizedBox(
       width: 460,
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextFormField(
-              controller: _name,
-              autofocus: true,
-              maxLength: 80,
-              decoration: const InputDecoration(labelText: 'Category name *'),
-              validator: (value) => (value ?? '').trim().isEmpty
-                  ? 'Enter a category name.'
-                  : null,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Choose an icon',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 222,
-              child: GridView.builder(
-                itemCount: assetCategoryIconOptions.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1.15,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: _categoryFormContentHeight(context),
+        ),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _name,
+                  autofocus: true,
+                  maxLength: 80,
+                  decoration: const InputDecoration(
+                    labelText: 'Category name *',
+                  ),
+                  validator: (value) => (value ?? '').trim().isEmpty
+                      ? 'Enter a category name.'
+                      : null,
                 ),
-                itemBuilder: (context, index) {
-                  final option = assetCategoryIconOptions[index];
-                  final selected = option.key == _iconKey;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => setState(() => _iconKey = option.key),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? AppTheme.posGreen.withValues(alpha: .12)
-                            : Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: selected
-                              ? AppTheme.posGreen
-                              : const Color(0xFFD5E0D7),
-                          width: selected ? 1.5 : 1,
+                const SizedBox(height: 8),
+                const Text(
+                  'Choose an icon',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: MediaQuery.viewInsetsOf(context).bottom > 0
+                      ? 124
+                      : 222,
+                  child: GridView.builder(
+                    itemCount: assetCategoryIconOptions.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          childAspectRatio: 1.15,
                         ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(option.icon, size: 21, color: AppTheme.posGreen),
-                          const SizedBox(height: 4),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            child: Text(
-                              option.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 10),
+                    itemBuilder: (context, index) {
+                      final option = assetCategoryIconOptions[index];
+                      final selected = option.key == _iconKey;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setState(() => _iconKey = option.key),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppTheme.posGreen.withValues(alpha: .12)
+                                : Theme.of(context).colorScheme.surface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected
+                                  ? AppTheme.posGreen
+                                  : const Color(0xFFD5E0D7),
+                              width: selected ? 1.5 : 1,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                option.icon,
+                                size: 21,
+                                color: AppTheme.posGreen,
+                              ),
+                              const SizedBox(height: 4),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                child: Text(
+                                  option.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 10),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     ),
@@ -541,4 +568,11 @@ class _AssetCategoryEditorState extends State<_AssetCategoryEditor> {
       ),
     ],
   );
+}
+
+double _categoryFormContentHeight(BuildContext context) {
+  final availableHeight =
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.viewInsetsOf(context).bottom;
+  return (availableHeight - 200).clamp(100.0, 440.0);
 }

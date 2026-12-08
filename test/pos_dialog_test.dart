@@ -88,6 +88,34 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('tapping outside a focused form dismisses it safely', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showCashTenderDialog(context, 1000),
+              child: const Text('Open cash'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open cash'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isRegistered, isTrue);
+
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('split and customize forms fit compact tablet width', (
     tester,
   ) async {

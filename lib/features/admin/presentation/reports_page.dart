@@ -19,11 +19,13 @@ class ReportsPage extends StatefulWidget {
     this.navigation,
     this.selectedSection,
     this.onSelectSection,
+    this.onGrnSelectorVisibilityChanged,
     this.inventoryLowStockOnly = false,
   });
   final Widget? navigation;
   final String? selectedSection;
   final ValueChanged<String?>? onSelectSection;
+  final ValueChanged<bool>? onGrnSelectorVisibilityChanged;
   final bool inventoryLowStockOnly;
 
   @override
@@ -44,6 +46,8 @@ class ReportsPageState extends State<ReportsPage> {
       GlobalKey<ProductProfitabilityReportPageState>();
   String? _internalSection;
   final Set<String> _openedSections = <String>{};
+
+  void closeGrnSelector() => _grnKey.currentState?.closeSelector();
 
   // Older navigation may still request the former settings sub-page.
   // Settings now live at the top of the Reports landing page.
@@ -122,11 +126,36 @@ class ReportsPageState extends State<ReportsPage> {
   Widget _reportShell(Widget page) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      TextButton.icon(
-        onPressed: () => setSection(null),
-        icon: const Icon(Icons.arrow_back),
-        label: const Text('Reports'),
-        style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+      Row(
+        children: [
+          TextButton.icon(
+            onPressed: () => setSection(null),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Reports'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.centerLeft,
+            ),
+          ),
+          const Spacer(),
+          if (section == 'grn')
+            IconButton(
+              tooltip: _grnKey.currentState?.selectorVisible == true
+                  ? 'Hide GRN list'
+                  : 'Show GRN list',
+              onPressed: () {
+                _grnKey.currentState?.toggleSelector();
+                setState(() {});
+              },
+              icon: Icon(
+                _grnKey.currentState?.selectorVisible == true
+                    ? Icons.view_sidebar_rounded
+                    : Icons.view_sidebar_outlined,
+              ),
+              color: const Color(0xFF087C50),
+            ),
+        ],
       ),
       const SizedBox(height: 8),
       Expanded(child: page),
@@ -155,8 +184,17 @@ class ReportsPageState extends State<ReportsPage> {
     return Theme(
       data: Theme.of(context),
       child: Padding(
-        padding: EdgeInsets.all(
-          MediaQuery.sizeOf(context).width < 900 ? 16 : 24,
+        padding: EdgeInsets.only(
+          left: section == 'grn'
+              ? 0
+              : (MediaQuery.sizeOf(context).width < 900 ? 16 : 24),
+          right: section == 'grn'
+              ? 0
+              : (MediaQuery.sizeOf(context).width < 900 ? 16 : 24),
+          top: MediaQuery.sizeOf(context).width < 900 ? 16 : 24,
+          bottom: section == 'grn'
+              ? 0
+              : (MediaQuery.sizeOf(context).width < 900 ? 16 : 24),
         ),
         child: IndexedStack(
           index: _pageIndex,
@@ -174,7 +212,15 @@ class ReportsPageState extends State<ReportsPage> {
             _keptPage('suppliers', SupplierReportPage(key: _supplierKey)),
             _keptPage('cash_drawer', CashDrawerReportPage(key: _cashDrawerKey)),
             _keptPage('wastage', WastageReportPage(key: _wastageKey)),
-            _keptPage('grn', GrnStockReportPage(key: _grnKey, subPage: true)),
+            _keptPage(
+              'grn',
+              GrnStockReportPage(
+                key: _grnKey,
+                subPage: true,
+                onSelectorVisibilityChanged:
+                    widget.onGrnSelectorVisibilityChanged,
+              ),
+            ),
             _keptPage(
               'cashier_comparison',
               CashDrawerReportPage(
