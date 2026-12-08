@@ -49,58 +49,20 @@ class _SignInPageState extends State<SignInPage> {
   int _resetCooldownSeconds = 0;
   static const _registeredEmailsKey = 'verified_signup_emails';
   static const _passwordHistoryPrefix = 'password_history_v1_';
-  final Set<String> _registeredEmails = {};
-  bool _registeredEmail = false;
-
-  String _normalizedEmail(String email) => email.trim().toLowerCase();
-  bool get _showRegisteredSignupNotice =>
-      _creatingAccount && !_otpPending && _registeredEmail;
+  bool get _showRegisteredSignupNotice => false;
 
   @override
   void initState() {
     super.initState();
-    _email.addListener(_syncRegisteredEmailState);
-    _loadRegisteredEmails();
+    _clearLegacyRegisteredEmailCache();
   }
 
-  Future<void> _loadRegisteredEmails() async {
+  Future<void> _clearLegacyRegisteredEmailCache() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      _registeredEmails.addAll(
-        (prefs.getStringList(_registeredEmailsKey) ?? []).map(_normalizedEmail),
-      );
-      _syncRegisteredEmailState();
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.remove(_registeredEmailsKey);
     } catch (_) {
-      // This local hint is best-effort and never affects Supabase Auth.
-    }
-  }
-
-  void _syncRegisteredEmailState() {
-    if (!mounted) return;
-    final registered = _registeredEmails.contains(
-      _normalizedEmail(_email.text),
-    );
-    if (_registeredEmail != registered) {
-      setState(() => _registeredEmail = registered);
-    }
-  }
-
-  Future<void> _rememberRegisteredEmail(String email) async {
-    final normalized = _normalizedEmail(email);
-    _registeredEmails.add(normalized);
-    if (mounted) {
-      setState(() {
-        _registeredEmail = _normalizedEmail(_email.text) == normalized;
-      });
-    }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        _registeredEmailsKey,
-        _registeredEmails.toList(growable: false),
-      );
-    } catch (_) {
-      // Keep the in-memory hint if local persistence is unavailable.
+      // Signup never trusts this obsolete local cache.
     }
   }
 
@@ -375,7 +337,6 @@ class _SignInPageState extends State<SignInPage> {
   Future<void> _finishSignup(SupabaseClient client, String email) async {
     await _tryBootstrapFirstAdmin(client);
     if (!mounted) return;
-    await _rememberRegisteredEmail(email);
     await client.auth.signOut(scope: SignOutScope.local);
     if (!mounted) return;
     setState(() {
@@ -391,11 +352,6 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _signIn() async {
-    if (_showRegisteredSignupNotice) {
-      _message('This email is already registered. Please sign in instead.');
-      _switchToSignIn();
-      return;
-    }
     if (_busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
