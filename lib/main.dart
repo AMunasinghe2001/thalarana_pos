@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/app_update/app_update_overlay.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/pages/sign_in_page.dart';
 import 'features/pos/presentation/pages/pos_page.dart';
@@ -41,8 +42,9 @@ class ThalaranaPosApp extends StatelessWidget {
       themeMode: mode,
       // AppBar handles the status bar; protect every route and dialog against
       // tablet cutouts and the gesture/navigation bar in either orientation.
-      builder: (context, child) =>
-          SafeArea(top: false, child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => AppUpdateOverlay(
+        child: SafeArea(top: false, child: child ?? const SizedBox.shrink()),
+      ),
       home: home ?? const _StaffSessionGate(),
     ),
   );

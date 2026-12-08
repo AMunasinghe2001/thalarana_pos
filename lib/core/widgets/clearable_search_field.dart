@@ -7,6 +7,7 @@ class ClearableSearchField extends StatefulWidget {
     required this.decoration,
     this.controller,
     this.initialValue = '',
+    this.style,
     this.onChanged,
     this.onSubmitted,
     this.focusNode,
@@ -16,6 +17,7 @@ class ClearableSearchField extends StatefulWidget {
   final InputDecoration decoration;
   final TextEditingController? controller;
   final String initialValue;
+  final TextStyle? style;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final FocusNode? focusNode;
@@ -49,6 +51,7 @@ class _ClearableSearchFieldState extends State<ClearableSearchField> {
         valueListenable: _controller,
         builder: (context, value, _) => TextField(
           controller: _controller,
+          style: widget.style,
           focusNode: widget.focusNode,
           textInputAction: widget.textInputAction,
           onChanged: widget.onChanged,
