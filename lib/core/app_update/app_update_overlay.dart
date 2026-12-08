@@ -10,6 +10,11 @@ import 'package:path_provider/path_provider.dart';
 
 import '../theme/app_theme.dart';
 
+const _updateMuted = Color(0xFF65736A);
+const _updateSurface = Color(0xFFFFFEFA);
+const _updateBorder = Color(0xFFE3E9DF);
+const _updateSoftGreen = Color(0xFFE9F4E9);
+
 const _releaseOwner = 'AMunasinghe2001';
 const _releaseRepository = 'thalarana_pos';
 const _updateChannel = MethodChannel('com.thalarana.thalarana_pos/app_update');
@@ -280,19 +285,22 @@ class _AppUpdateOverlayState extends State<AppUpdateOverlay>
           right: 14,
           bottom: 14,
           child: SafeArea(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: _UpdateCard(
-                update: _update!,
-                downloading: _downloadProgress,
-                downloaded: _apkPath != null,
-                permissionRequired: _installPermissionRequired,
-                error: _error,
-                onDismiss: () =>
-                    setState(() => _dismissedTag = _update?.releaseTag),
-                onDownload: _downloadUpdate,
-                onInstall: _installUpdate,
-                onRetry: _downloadUpdate,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: _UpdateCard(
+                  update: _update!,
+                  downloading: _downloadProgress,
+                  downloaded: _apkPath != null,
+                  permissionRequired: _installPermissionRequired,
+                  error: _error,
+                  onDismiss: () =>
+                      setState(() => _dismissedTag = _update?.releaseTag),
+                  onDownload: _downloadUpdate,
+                  onInstall: _installUpdate,
+                  onRetry: _downloadUpdate,
+                ),
               ),
             ),
           ),
@@ -322,17 +330,17 @@ class _UpdateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = PosPalette.of(context);
     return Material(
-      color: palette.panel,
-      elevation: 16,
-      borderRadius: BorderRadius.circular(16),
+      color: _updateSurface,
+      elevation: 18,
+      shadowColor: const Color(0x33202C24),
+      borderRadius: BorderRadius.circular(22),
       child: Container(
-        width: 420,
-        padding: const EdgeInsets.all(16),
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
         decoration: BoxDecoration(
-          border: Border.all(color: palette.border),
-          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _updateBorder),
+          borderRadius: BorderRadius.circular(22),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -340,69 +348,149 @@ class _UpdateCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.system_update_alt, color: AppTheme.posGreen),
-                const SizedBox(width: 10),
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: _updateSoftGreen,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(
+                    Icons.system_update_alt_rounded,
+                    color: AppTheme.posGreen,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     'Update available · ${update.versionName}',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      color: Color(0xFF26362E),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Dismiss update',
                   onPressed: onDismiss,
+                  style: IconButton.styleFrom(
+                    foregroundColor: _updateMuted,
+                    minimumSize: const Size(40, 40),
+                    padding: const EdgeInsets.all(8),
+                  ),
                   icon: const Icon(Icons.close_rounded),
                 ),
               ],
             ),
-            if (update.notes.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                update.notes,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: palette.muted, fontSize: 13),
-              ),
-            ],
+            const SizedBox(height: 12),
+            const Text(
+              'A new version of Thal Arana POS is ready. Download it to get the latest improvements.',
+              style: TextStyle(color: _updateMuted, fontSize: 13, height: 1.4),
+            ),
             if (permissionRequired) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Allow installs from Thal Arana POS in Android settings, then return and tap Install.',
-                style: TextStyle(fontSize: 12),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3E7),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: Color(0xFFB85B1B),
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Allow installs from Thal Arana POS in Android settings, then return and tap Install.',
+                        style: TextStyle(
+                          color: Color(0xFF78441F),
+                          fontSize: 12,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
             if (error != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Text(
                 error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: const TextStyle(
+                  color: Color(0xFF9B351B),
+                  fontSize: 12,
+                  height: 1.35,
+                ),
               ),
             ],
             if (downloading != null) ...[
-              const SizedBox(height: 12),
-              LinearProgressIndicator(value: downloading),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: LinearProgressIndicator(
+                  value: downloading,
+                  minHeight: 6,
+                  backgroundColor: _updateSoftGreen,
+                  color: AppTheme.posGreen,
+                ),
+              ),
               const SizedBox(height: 5),
               Text(
                 downloading! > 0
                     ? 'Downloading ${(downloading! * 100).round()}%'
                     : 'Preparing download…',
-                style: TextStyle(color: palette.muted, fontSize: 12),
+                style: const TextStyle(color: _updateMuted, fontSize: 12),
               ),
             ] else ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: downloaded
-                      ? onInstall
-                      : (error == null ? onDownload : onRetry),
-                  icon: Icon(
-                    downloaded ? Icons.install_mobile : Icons.download_rounded,
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: onDismiss,
+                    style: TextButton.styleFrom(
+                      foregroundColor: _updateMuted,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    child: const Text('Later'),
                   ),
-                  label: Text(
-                    downloaded ? 'Install update' : 'Download update',
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: downloaded
+                        ? onInstall
+                        : (error == null ? onDownload : onRetry),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.posGreen,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: Icon(
+                      downloaded
+                          ? Icons.install_mobile_rounded
+                          : Icons.download_rounded,
+                      size: 19,
+                    ),
+                    label: Text(
+                      downloaded ? 'Install update' : 'Download update',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ],
