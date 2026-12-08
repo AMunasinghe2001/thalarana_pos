@@ -350,6 +350,12 @@ class _SignInPageState extends State<SignInPage> {
             normalized.contains('signups not allowed for this instance'))) {
       return 'New account registration is disabled for this project. Enable email sign-ups in Supabase Auth, then create the first account.';
     }
+    if (registrationAttempt &&
+        (error.code == 'user_already_exists' ||
+            normalized.contains('user already registered') ||
+            normalized.contains('already been registered'))) {
+      return 'This email already has an account. Sign in or use Forgot password.';
+    }
     if (!registrationAttempt &&
         normalized.contains('invalid login credentials')) {
       return 'Email or password is incorrect. If this is the first account after setup, choose “Create an account”.';
@@ -366,6 +372,24 @@ class _SignInPageState extends State<SignInPage> {
     }
   }
 
+  Future<void> _finishSignup(SupabaseClient client, String email) async {
+    await _tryBootstrapFirstAdmin(client);
+    if (!mounted) return;
+    await _rememberRegisteredEmail(email);
+    await client.auth.signOut(scope: SignOutScope.local);
+    if (!mounted) return;
+    setState(() {
+      _cancelResendCooldown();
+      _otpPending = false;
+      _otpIsSignup = false;
+      _creatingAccount = false;
+      _password.clear();
+      _confirmPassword.clear();
+      _otp.clear();
+    });
+    _message('Email verified. You can now sign in with your password.');
+  }
+
   Future<void> _signIn() async {
     if (_showRegisteredSignupNotice) {
       _message('This email is already registered. Please sign in instead.');
@@ -379,14 +403,18 @@ class _SignInPageState extends State<SignInPage> {
       final client = Supabase.instance.client;
       final email = _email.text.trim();
       if (_creatingAccount) {
-        await client.auth.signInWithOtp(
+        final response = await client.auth.signUp(
           email: email,
-          shouldCreateUser: true,
+          password: _password.text,
           data: _displayName.text.trim().isEmpty
               ? null
               : {'display_name': _displayName.text.trim()},
         );
         if (!mounted) return;
+        if (response.session != null) {
+          await _finishSignup(client, email);
+          return;
+        }
         setState(() {
           _otpPending = true;
           _otpIsSignup = true;
@@ -471,7 +499,7 @@ class _SignInPageState extends State<SignInPage> {
       await client.auth.verifyOTP(
         email: _pendingEmail,
         token: code,
-        type: OtpType.email,
+        type: _otpIsSignup ? OtpType.signup : OtpType.email,
       );
       if (!mounted) return;
       if (_otpIsPasswordReset) {
@@ -487,47 +515,7 @@ class _SignInPageState extends State<SignInPage> {
         return;
       }
       if (_otpIsSignup) {
-        // The email OTP establishes a real Supabase session. Set the password
-        // supplied during registration through Auth, then return to sign-in.
-        try {
-          await client.auth.updateUser(
-            UserAttributes(password: _password.text),
-          );
-          try {
-            await _recordUsedPassword(_password.text);
-          } catch (_) {
-            // Do not interrupt a completed signup if local history is unavailable.
-          }
-        } on AuthException catch (error) {
-          if (error.message.toLowerCase().contains(
-            'new password should be different from the old password',
-          )) {
-            // An existing account was verified through the signup OTP route.
-            // Do not leave the user on OTP or expose the Auth error wording.
-            await client.auth.signOut();
-            if (!mounted) return;
-            await _rememberRegisteredEmail(_pendingEmail);
-            _switchToSignIn();
-            _message('This email is already registered. Please sign in.');
-            return;
-          }
-          rethrow;
-        }
-        if (!mounted) return;
-        await _tryBootstrapFirstAdmin(client);
-        if (!mounted) return;
-        await _rememberRegisteredEmail(_pendingEmail);
-        await client.auth.signOut();
-        if (!mounted) return;
-        setState(() {
-          _cancelResendCooldown();
-          _otpPending = false;
-          _creatingAccount = false;
-          _password.clear();
-          _confirmPassword.clear();
-          _otp.clear();
-        });
-        _message('Email verified. You can now sign in with your password.');
+        await _finishSignup(client, _pendingEmail);
         return;
       }
 
@@ -580,19 +568,25 @@ class _SignInPageState extends State<SignInPage> {
     });
     try {
       final client = Supabase.instance.client;
-      await client.auth.signInWithOtp(
-        email: _pendingEmail,
-        shouldCreateUser: _otpIsSignup && !_otpIsPasswordReset,
-        data: _otpIsSignup && _displayName.text.trim().isNotEmpty
-            ? {'display_name': _displayName.text.trim()}
-            : null,
-      );
+      if (_otpIsSignup && !_otpIsPasswordReset) {
+        await client.auth.resend(email: _pendingEmail, type: OtpType.signup);
+      } else {
+        await client.auth.signInWithOtp(
+          email: _pendingEmail,
+          shouldCreateUser: false,
+        );
+      }
       if (!mounted) return;
-      setState(() => _otpError = null);
+      setState(() {
+        _otpError = null;
+        _otp.clear();
+      });
       _startResendCooldown();
       _message(
         _otpIsPasswordReset
             ? 'A new password reset code was sent to $_pendingEmail.'
+            : _otpIsSignup
+            ? 'A new verification code was sent. Earlier codes may no longer work.'
             : 'A new code was sent to $_pendingEmail.',
       );
     } on AuthException catch (e) {
