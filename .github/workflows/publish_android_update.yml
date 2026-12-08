@@ -44,6 +44,16 @@ jobs:
               exit 1
             fi
           done
+          # A common copy/paste mistake is using the Data API URL ending in
+          # /rest/v1 instead of the Supabase project URL. Normalize that path.
+          SUPABASE_URL="${SUPABASE_URL%/}"
+          if [[ "$SUPABASE_URL" == */rest/v1 ]]; then
+            SUPABASE_URL="${SUPABASE_URL%/rest/v1}"
+          fi
+          if [[ ! "$SUPABASE_URL" =~ ^https?://[^/]+$ ]]; then
+            echo "SUPABASE_URL must be the project root URL, without an API path." >&2
+            exit 1
+          fi
           umask 077
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
           test -s android/upload-keystore.jks

@@ -10,10 +10,10 @@ import 'features/pos/presentation/pages/pos_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: '.env');
-  final url = dotenv.env['SUPABASE_URL']?.trim();
+  final configuredUrl = dotenv.env['SUPABASE_URL']?.trim();
   final key = dotenv.env['SUPABASE_ANON_KEY']?.trim();
-  if (url == null ||
-      url.isEmpty ||
+  if (configuredUrl == null ||
+      configuredUrl.isEmpty ||
       key == null ||
       key.isEmpty ||
       key == 'your_actual_supabase_anon_key_here') {
@@ -21,6 +21,22 @@ Future<void> main() async {
       'Set SUPABASE_URL and a valid public SUPABASE_ANON_KEY in .env before starting the app.',
     );
   }
+  final projectUri = Uri.tryParse(configuredUrl);
+  if (projectUri == null ||
+      !projectUri.hasScheme ||
+      projectUri.host.isEmpty ||
+      !{'https', 'http'}.contains(projectUri.scheme)) {
+    throw StateError('SUPABASE_URL must be the Supabase project URL.');
+  }
+  final path = projectUri.path.replaceAll(RegExp(r'/+$'), '');
+  if (path.isNotEmpty && path != '/rest/v1') {
+    throw StateError(
+      'SUPABASE_URL must be the project URL, not an API endpoint path.',
+    );
+  }
+  final url = projectUri
+      .replace(path: '', query: null, fragment: null)
+      .toString();
   await Supabase.initialize(url: url, publishableKey: key);
   await AppThemeMode.load();
   runApp(const ThalaranaPosApp());

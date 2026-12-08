@@ -19,7 +19,7 @@ values in the repository:
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `ANDROID_KEY_ALIAS` | Release signing key alias |
 | `ANDROID_KEY_PASSWORD` | Release signing key password |
-| `SUPABASE_URL` | Supabase project URL used to create the CI `.env` file |
+| `SUPABASE_URL` | Supabase project root URL used to create the CI `.env` file (not the Data API URL ending in `/rest/v1`) |
 | `SUPABASE_ANON_KEY` | Supabase anon/publishable key used to create the CI `.env` file |
 
 The workflow uses GitHub's built-in `GITHUB_TOKEN` to publish releases in this
