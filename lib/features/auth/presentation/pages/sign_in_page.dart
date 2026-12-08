@@ -332,6 +332,11 @@ class _SignInPageState extends State<SignInPage> {
   }) {
     final message = error.message;
     final normalized = message.toLowerCase();
+    if (error.code == 'over_email_send_rate_limit' ||
+        normalized.contains('email rate limit exceeded') ||
+        normalized.contains('over_email_send_rate_limit')) {
+      return 'Email sending is temporarily limited by the auth email provider. Please wait and try again. For reliable delivery, configure custom SMTP in Supabase Auth.';
+    }
     if (otpLoginAttempt &&
         (normalized.contains('signups not allowed for otp') ||
             normalized.contains('user not found') ||
@@ -554,13 +559,14 @@ class _SignInPageState extends State<SignInPage> {
     setState(() => _busy = true);
     try {
       final client = Supabase.instance.client;
-      await client.auth.signInWithOtp(
-        email: _pendingEmail,
-        shouldCreateUser: !_otpIsPasswordReset && _otpIsSignup,
-        data: _otpIsSignup && _displayName.text.trim().isNotEmpty
-            ? {'display_name': _displayName.text.trim()}
-            : null,
-      );
+      if (_otpIsSignup) {
+        await client.auth.resend(type: OtpType.signup, email: _pendingEmail);
+      } else {
+        await client.auth.signInWithOtp(
+          email: _pendingEmail,
+          shouldCreateUser: false,
+        );
+      }
       if (!mounted) return;
       _startResendCooldown();
       _message(
